@@ -25,7 +25,7 @@ public class GardenGameView extends View {
     private final int[] crop=new int[COUNT], seeds=new int[TYPES];
     private final long[] planted=new long[COUNT];
     private int coins=100, selected=0, panel=0, selectedPlot=-1;
-    private float camX,camY,downX,downY;
+    private float camX,camY,downX,downY,touchStartX,touchStartY;
     private boolean intro=true,paused,moved;
     private long introTime=System.currentTimeMillis();
 
@@ -99,8 +99,8 @@ public class GardenGameView extends View {
     private void label(Canvas c,String s,float x,float y,float size,int color,boolean bold,boolean center){paint.setColor(color);paint.setTextSize(size);paint.setFakeBoldText(bold);paint.setTextAlign(center?Paint.Align.CENTER:Paint.Align.LEFT);c.drawText(s,x,y,paint);paint.setTextAlign(Paint.Align.LEFT);}
     @Override public boolean onTouchEvent(MotionEvent e){
         float x=e.getX(),y=e.getY();
-        if(e.getActionMasked()==MotionEvent.ACTION_DOWN){downX=x;downY=y;moved=false;return true;}
-        if(e.getActionMasked()==MotionEvent.ACTION_MOVE){if(panel==0&&downY>70&&downY<getHeight()-65){float dx=x-downX,dy=y-downY;if(Math.abs(x-getX())>6||Math.abs(y-getY())>6)moved=true;if(moved){camX+=dx;camY+=dy;invalidate();}downX=x;downY=y;}return true;}
+        if(e.getActionMasked()==MotionEvent.ACTION_DOWN){downX=x;downY=y;touchStartX=x;touchStartY=y;moved=false;return true;}
+        if(e.getActionMasked()==MotionEvent.ACTION_MOVE){if(panel==0&&downY>70&&downY<getHeight()-65){float dx=x-downX,dy=y-downY;if(Math.abs(x-touchStartX)>6||Math.abs(y-touchStartY)>6)moved=true;if(moved){camX+=dx;camY+=dy;invalidate();}downX=x;downY=y;}return true;}
         if(e.getActionMasked()==MotionEvent.ACTION_UP){
             if(intro){intro=false;invalidate();return true;}
             if(y>=getHeight()-60){int tab=Math.max(0,Math.min(3,(int)((x-14)/((getWidth()-36)/4f))));panel=tab;selectedPlot=-1;invalidate();return true;}
