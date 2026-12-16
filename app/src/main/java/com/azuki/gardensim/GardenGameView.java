@@ -26,7 +26,7 @@ public class GardenGameView extends View {
     private final long[] planted=new long[COUNT];
     private int coins=100, selected=0, panel=0, selectedPlot=-1;
     private float camX,camY,downX,downY;
-    private boolean intro=true,paused;
+    private boolean intro=true,paused,moved;
     private long introTime=System.currentTimeMillis();
 
     private final Runnable frame=new Runnable(){public void run(){if(!paused){invalidate();handler.postDelayed(this,250);}}};
@@ -84,7 +84,8 @@ public class GardenGameView extends View {
         String title=panel==1?"SEED MARKET":panel==2?"HARVEST & SELL":"SEED INVENTORY";
         label(c,title,x+18,y+31,19,0xffffe6a4,true,false);rect(c,x+w-39,y+10,x+w-10,y+39,0xffa4553b);label(c,"X",x+w-24,y+31,16,0xffffffff,true,true);
         if(panel==1||panel==3){
-            for(int i=0;i<TYPES;i++){float iy=y+55+i*54;rect(c,x+12,iy,x+w-12,iy+47,selected==i&&panel==3?0xff637641:0xff29442e);sprite(c,78,x+20,iy+5,36,36);label(c,NAMES[i],x+65,iy+19,14,0xffffffff,true,false);label(c,"OWNED: "+seeds[i]+"   •   "+(panel==1?COST[i]+" COINS":"TAP TO SELECT"),x+65,iy+36,10,0xffc3d8a5,false,false);if(panel==1){rect(c,x+w-100,iy+7,x+w-20,iy+39,0xffb9783d);label(c,"BUY",x+w-60,iy+28,13,0xffffffff,true,true);}}
+            float rowH=Math.min(47f,(h-78f)/4f),rowStep=rowH+5f;
+            for(int i=0;i<TYPES;i++){float iy=y+54+i*rowStep;rect(c,x+12,iy,x+w-12,iy+rowH,selected==i&&panel==3?0xff637641:0xff29442e);float iconSize=Math.min(34f,rowH-7f);sprite(c,78,x+19,iy+(rowH-iconSize)/2f,iconSize,iconSize);label(c,NAMES[i],x+62,iy+rowH*.42f,13,0xffffffff,true,false);label(c,"OWNED: "+seeds[i]+"   •   "+(panel==1?COST[i]+" COINS":"TAP TO SELECT"),x+62,iy+rowH*.78f,9,0xffc3d8a5,false,false);if(panel==1){rect(c,x+w-94,iy+5,x+w-18,iy+rowH-5,0xffb9783d);label(c,"BUY",x+w-56,iy+rowH*.67f,12,0xffffffff,true,true);}}
         }else{
             int ready=0;for(int i=0;i<COUNT;i++)if(crop[i]>=0&&System.currentTimeMillis()-planted[i]>=GROW[crop[i]])ready++;
             label(c,"RIPE CROPS READY: "+ready,x+w/2,y+94,17,0xffffe8a6,true,true);
@@ -98,8 +99,8 @@ public class GardenGameView extends View {
     private void label(Canvas c,String s,float x,float y,float size,int color,boolean bold,boolean center){paint.setColor(color);paint.setTextSize(size);paint.setFakeBoldText(bold);paint.setTextAlign(center?Paint.Align.CENTER:Paint.Align.LEFT);c.drawText(s,x,y,paint);paint.setTextAlign(Paint.Align.LEFT);}
     @Override public boolean onTouchEvent(MotionEvent e){
         float x=e.getX(),y=e.getY();
-        if(e.getActionMasked()==MotionEvent.ACTION_DOWN){downX=x;downY=y;return true;}
-        if(e.getActionMasked()==MotionEvent.ACTION_MOVE){if(panel==0&&downY>70&&downY<getHeight()-65){camX+=x-downX;camY+=y-downY;downX=x;downY=y;invalidate();}return true;}
+        if(e.getActionMasked()==MotionEvent.ACTION_DOWN){downX=x;downY=y;moved=false;return true;}
+        if(e.getActionMasked()==MotionEvent.ACTION_MOVE){if(panel==0&&downY>70&&downY<getHeight()-65){float dx=x-downX,dy=y-downY;if(Math.abs(x-getX())>6||Math.abs(y-getY())>6)moved=true;if(moved){camX+=dx;camY+=dy;invalidate();}downX=x;downY=y;}return true;}
         if(e.getActionMasked()==MotionEvent.ACTION_UP){
             if(intro){intro=false;invalidate();return true;}
             if(y>=getHeight()-60){int tab=Math.max(0,Math.min(3,(int)((x-14)/((getWidth()-36)/4f))));panel=tab;selectedPlot=-1;invalidate();return true;}
@@ -110,7 +111,7 @@ public class GardenGameView extends View {
     private void panelTap(float x,float y){
         float left=panelX(),top=panelY(),w=panelW();
         if(x>left+w-48&&y<top+48){panel=0;return;}
-        if(panel==1||panel==3){int i=(int)((y-(top+55))/54f);if(i<0||i>=TYPES)return;if(panel==1&&x>left+w-112){if(coins>=COST[i]){coins-=COST[i];seeds[i]++;}}else if(panel==3){selected=i;panel=0;}}
+        if(panel==1||panel==3){float rowH=Math.min(47f,(panelH()-78f)/4f),rowStep=rowH+5f;int i=(int)((y-(top+54))/rowStep);if(i<0||i>=TYPES)return;float rowTop=top+54+i*rowStep;if(y>rowTop+rowH)return;if(panel==1&&x>left+w-112){if(coins>=COST[i]){coins-=COST[i];seeds[i]++;}}else if(panel==3){selected=i;panel=0;}}
         else if(panel==2&&y>top+150&&y<top+215){sellAll();}
     }
     private void sellAll(){for(int i=0;i<COUNT;i++)if(crop[i]>=0&&System.currentTimeMillis()-planted[i]>=GROW[crop[i]]){coins+=VALUE[crop[i]];crop[i]=-1;planted[i]=0;}}
