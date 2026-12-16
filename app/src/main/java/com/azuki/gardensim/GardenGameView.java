@@ -181,9 +181,9 @@ public class GardenGameView extends View {
         text(c,"X",x+w-25,y+31,17,0xFFFFFFFF,true,true);
         for(int i=0;i<CROPS.length;i++) {
             float iy=y+58+i*55;
-            fill(c,x+12,iy,x+w-12,iy+47,0xFF29452F);
+            fill(c,x+12,iy,x+w-12,iy+47,(panel==3 && selectedSeed==i)?0xFF6B7840:0xFF29452F);
             text(c,CROPS[i],x+25,iy+19,15,0xFFFFFFFF,true,false);
-            text(c,panel==1?"SEEDS "+seedCount[i]+"  •  "+SEED_COST[i]+" COINS":"SEEDS "+seedCount[i],x+25,iy+36,10,0xFFBBD6A0,false,false);
+            text(c,panel==1?"SEEDS "+seedCount[i]+"  •  "+SEED_COST[i]+" COINS":("SEEDS "+seedCount[i]+(selectedSeed==i?"  •  SELECTED":"")),x+25,iy+36,10,0xFFBBD6A0,false,false);
             if(panel==1) {
                 fill(c,x+w-102,iy+7,x+w-22,iy+39,0xFFB9783D);
                 text(c,"BUY",x+w-62,iy+28,13,0xFFFFFFFF,true,true);
