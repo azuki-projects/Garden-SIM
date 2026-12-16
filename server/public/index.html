@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Garden Simulator — Cozy Pixel Farm APK & Leaderboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #132116;
+      --bg-meadow: #233c26;
+      --panel-fill: #2b452d;
+      --panel-inner: #1d301f;
+      --wood-mid: #8b542f;
+      --wood-hi: #c9864e;
+      --wood-sh: #573119;
+      --green-btn: #589941;
+      --green-hi: #94df6a;
+      --green-sh: #336025;
+      --gold: #ffe57a;
+      --cream: #f4efd6;
+      --mint: #c6e6b3;
+      --border: #0e1610;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-deep);
+      background-image:
+        radial-gradient(circle at 20% 10%, rgba(111, 179, 77, 0.16), transparent 40%),
+        radial-gradient(circle at 80% 25%, rgba(255, 224, 120, 0.08), transparent 35%),
+        repeating-linear-gradient(
+          0deg,
+          rgba(255, 255, 255, 0.015) 0px,
+          rgba(255, 255, 255, 0.015) 4px,
+          transparent 4px,
+          transparent 8px
+        );
+      color: var(--cream);
+      font-family: 'Pixelify Sans', sans-serif;
+      line-height: 1.5;
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .pixel-box {
+      background: var(--panel-fill);
+      border: 4px solid var(--border);
+      box-shadow:
+        inset 3px 3px 0 #5b894d,
+        inset -3px -3px 0 #19291a,
+        6px 6px 0 rgba(8, 14, 9, 0.75);
+      padding: 24px;
+    }
+
+    .wood-header {
+      background: var(--wood-mid);
+      border: 3px solid var(--border);
+      box-shadow: inset 2px 2px 0 var(--wood-hi), inset -2px -2px 0 var(--wood-sh);
+      padding: 10px 16px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    h1, h2, h3, .pixel-title {
+      font-family: 'Silkscreen', monospace;
+      letter-spacing: 0.5px;
+    }
+
+    .hero {
+      text-align: center;
+      padding: 32px 24px;
+      background: linear-gradient(180deg, #2b492e 0%, #203723 100%);
+    }
+
+    .badge-row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .badge {
+      background: var(--panel-inner);
+      border: 2px solid var(--border);
+      color: var(--mint);
+      font-size: 13px;
+      padding: 4px 12px;
+      font-family: 'Silkscreen', monospace;
+    }
+
+    .hero h1 {
+      font-size: clamp(28px, 5vw, 46px);
+      color: var(--gold);
+      text-shadow: 3px 3px 0 #121c14;
+      margin-bottom: 10px;
+    }
+
+    .hero p {
+      max-width: 680px;
+      margin: 0 auto 24px;
+      color: var(--mint);
+      font-size: 18px;
+    }
+
+    .download-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn-pixel {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      text-decoration: none;
+      font-family: 'Silkscreen', monospace;
+      font-size: 17px;
+      padding: 15px 28px;
+      color: #ffffff;
+      background: var(--green-btn);
+      border: 4px solid var(--border);
+      box-shadow:
+        inset 3px 3px 0 var(--green-hi),
+        inset -3px -3px 0 var(--green-sh),
+        4px 4px 0 #0c140e;
+      cursor: pointer;
+      transition: transform 0.08s ease;
+    }
+
+    .btn-pixel:hover {
+      transform: translate(-1px, -1px);
+      filter: brightness(1.06);
+    }
+
+    .btn-pixel:active {
+      transform: translate(2px, 2px);
+      box-shadow: inset 2px 2px 0 var(--green-sh), 2px 2px 0 #0c140e;
+    }
+
+    .btn-wood {
+      background: var(--wood-mid);
+      box-shadow:
+        inset 3px 3px 0 var(--wood-hi),
+        inset -3px -3px 0 var(--wood-sh),
+        4px 4px 0 #0c140e;
+      font-size: 14px;
+      padding: 10px 18px;
+    }
+
+    .apk-status {
+      font-size: 14px;
+      color: #d6e7c5;
+      background: var(--panel-inner);
+      border: 2px solid #3c5f3d;
+      padding: 8px 16px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+    }
+
+    .feature-card {
+      background: var(--panel-inner);
+      border: 3px solid var(--border);
+      box-shadow: inset 2px 2px 0 #3f6641, inset -2px -2px 0 #132014;
+      padding: 16px;
+    }
+
+    .feature-card h3 {
+      color: var(--gold);
+      font-size: 15px;
+      margin-bottom: 6px;
+    }
+
+    .feature-card p {
+      color: #d6e8c9;
+      font-size: 15px;
+    }
+
+    .lb-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 15px;
+    }
+
+    .lb-table th, .lb-table td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 2px solid #2b472d;
+    }
+
+    .lb-table th {
+      font-family: 'Silkscreen', monospace;
+      font-size: 12px;
+      color: var(--gold);
+      background: #172719;
+    }
+
+    .lb-table tr:nth-child(even) td {
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .credits-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .credit-item {
+      background: var(--panel-inner);
+      border: 2px solid #3c5f3d;
+      padding: 14px;
+    }
+
+    .credit-role {
+      font-family: 'Silkscreen', monospace;
+      font-size: 11px;
+      color: #9ec989;
+      margin-bottom: 4px;
+    }
+
+    .credit-name {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--gold);
+    }
+
+    .credit-desc {
+      font-size: 14px;
+      color: #cfe3c2;
+      margin-top: 4px;
+    }
+
+    footer {
+      text-align: center;
+      color: #9dc28c;
+      font-size: 14px;
+      padding-top: 8px;
+    }
+
+    code {
+      background: #111c13;
+      color: #ffe57a;
+      padding: 2px 6px;
+      border: 1px solid #3a5b3b;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="pixel-box hero">
+      <div class="badge-row">
+        <span class="badge">ANDROID APK • v0.1.0</span>
+        <span class="badge">COZY PIXEL FARM</span>
+        <span class="badge" id="server-status-badge">CHECKING CLOUD...</span>
+      </div>
+      <h1>GARDEN SIMULATOR</h1>
+      <p>
+        Plant 12 heirloom pixel crops, build plots anywhere on your meadow, decorate with props,
+        grow crops offline, customize music &amp; UI scale, and trade gifts with friends!
+      </p>
+
+      <div class="download-zone">
+        <a id="download-apk-btn" class="btn-pixel" href="/app/game.apk" download="GardenSim.apk">
+          DOWNLOAD GAME (app/game.apk)
+        </a>
+        <div class="apk-status" id="apk-status-text">Checking APK package status...</div>
+        <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin-top:4px;">
+          <a class="btn-pixel btn-wood" href="#features">GAME FEATURES</a>
+          <a class="btn-pixel btn-wood" href="#leaderboard">LEADERBOARD</a>
+          <a class="btn-pixel btn-wood" href="#credits">CREDITS</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="pixel-box" id="features">
+      <div class="wood-header">
+        <h2 style="font-size:18px; color:var(--gold);">WHAT'S INSIDE GARDEN SIMULATOR</h2>
+        <span style="font-size:14px; color:#ffefc0;">16-Bit Cozy Farming</span>
+      </div>
+      <div class="grid-2">
+        <div class="feature-card">
+          <h3>12 CROPS &amp; WEIGHT SYSTEM</h3>
+          <p>Grow Carrots, Strawberries, Potatoes, Eggplants, Blueberries, Pumpkins, Giant Watermelons &amp; more. Weigh harvests in kg for Giant bonuses.</p>
+        </div>
+        <div class="feature-card">
+          <h3>BUILD PLOTS &amp; DECOR PROPS</h3>
+          <p>Tap open meadow tiles to build new farmland plots up to 48 plots, plus place and drag 9 pixel decorations across your garden.</p>
+        </div>
+        <div class="feature-card">
+          <h3>DYNAMIC BAG &amp; OFFLINE GROWTH</h3>
+          <p>Drag inventory items to customize your hotbar, drag seeds directly onto soil, and return later to collect crops that grew while away.</p>
+        </div>
+        <div class="feature-card">
+          <h3>SETTINGS, MUSIC &amp; UI SCALE</h3>
+          <p>Upload your own music track with auto-replay, adjust Music &amp; SFX volume sliders, and scale the Main HUD &amp; Popups independently.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="pixel-box" id="leaderboard">
+      <div class="wood-header">
+        <h2 style="font-size:18px; color:var(--gold);">GLOBAL HARVEST LEADERBOARD</h2>
+        <button class="btn-pixel btn-wood" id="refresh-lb-btn" type="button">REFRESH</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th>RANK</th>
+              <th>GARDENER</th>
+              <th>CLOUD ID</th>
+              <th>LEVEL</th>
+              <th>PLOTS</th>
+              <th>TOTAL WEIGHT</th>
+            </tr>
+          </thead>
+          <tbody id="lb-body">
+            <tr><td colspan="6" style="color:#bfe0a8;">Loading cloud rankings...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="pixel-box" id="credits">
+      <div class="wood-header">
+        <h2 style="font-size:18px; color:var(--gold);">CREDITS &amp; ATTRIBUTIONS</h2>
+        <span style="font-size:14px; color:#ffefc0;">Open &amp; Cozy Craft</span>
+      </div>
+      <div class="credits-grid">
+        <div class="credit-item">
+          <div class="credit-role">CREATOR &amp; GAME DESIGN</div>
+          <div class="credit-name">Azuki Dan</div>
+          <div class="credit-desc">Original Garden-SIM game concept, gameplay loop, weight mechanics, UI &amp; audio direction.</div>
+        </div>
+        <div class="credit-item">
+          <div class="credit-role">PIXEL ART SPRITES</div>
+          <div class="credit-name">Kenney Tiny Farm</div>
+          <div class="credit-desc">Base 16x16 pixel farm tilesheet licensed under CC0 1.0 Public Domain, paired with custom pixel crop &amp; UI icons.</div>
+        </div>
+        <div class="credit-item">
+          <div class="credit-role">TYPOGRAPHY</div>
+          <div class="credit-name">Silkscreen &amp; Pixelify Sans</div>
+          <div class="credit-desc">Crisp bitmap-inspired Google Fonts bundled for headings, HUD plaques, and popups.</div>
+        </div>
+        <div class="credit-item">
+          <div class="credit-role">CLOUD &amp; WEB PORTAL</div>
+          <div class="credit-name">Node.js + MongoDB</div>
+          <div class="credit-desc">Auto-generated Cloud ID saves, offline gift inbox delivery, global leaderboard, and APK web portal.</div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      Garden Simulator &bull; Place APK at <code>app/game.apk</code> &bull; Built with love for cozy pixel farmers.
+    </footer>
+  </div>
+
+  <script>
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const mb = bytes / (1024 * 1024);
+      if (mb >= 1) return mb.toFixed(2) + ' MB';
+      return (bytes / 1024).toFixed(1) + ' KB';
+    }
+
+    async function loadDownloadInfo() {
+      const statusEl = document.getElementById('apk-status-text');
+      const btn = document.getElementById('download-apk-btn');
+      try {
+        const res = await fetch('/api/download-info');
+        const info = await res.json();
+        if (info.available) {
+          statusEl.textContent = 'APK Ready! Size: ' + formatBytes(info.sizeBytes) + ' • Route: /app/game.apk';
+          btn.textContent = 'DOWNLOAD GAME APK (' + formatBytes(info.sizeBytes) + ')';
+        } else {
+          statusEl.textContent = 'APK not uploaded yet — place game.apk in app/game.apk (or server/app/game.apk) to enable download.';
+          btn.textContent = 'DOWNLOAD GAME (app/game.apk)';
+        }
+      } catch (err) {
+        statusEl.textContent = 'Could not verify APK file status.';
+      }
+    }
+
+    async function loadHealth() {
+      const badge = document.getElementById('server-status-badge');
+      try {
+        const res = await fetch('/api/health');
+        const data = await res.json();
+        badge.textContent = data.ok ? 'MONGODB ONLINE' : 'WEB ONLINE (DB OFFLINE)';
+        badge.style.color = data.ok ? '#a8f57b' : '#ffd875';
+      } catch (e) {
+        badge.textContent = 'OFFLINE';
+      }
+    }
+
+    async function loadLeaderboard() {
+      const tbody = document.getElementById('lb-body');
+      tbody.replaceChildren();
+      try {
+        const res = await fetch('/api/leaderboard');
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data.entries) || data.entries.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 6;
+          td.style.color = '#bfe0a8';
+          td.textContent = data.error || 'No synced cloud farms yet — sync in-game to appear here!';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+        data.entries.forEach((e) => {
+          const tr = document.createElement('tr');
+          const cells = [
+            '#' + e.rank,
+            String(e.displayName || 'Gardener'),
+            String(e.cloudId || ''),
+            'Lv.' + (e.level || 1),
+            String(e.plotCount || 12),
+            Number(e.totalKg || 0).toFixed(2) + ' kg'
+          ];
+          cells.forEach((val, idx) => {
+            const td = document.createElement('td');
+            td.textContent = val;
+            if (idx === 0 || idx === 5) td.style.color = '#ffe57a';
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 6;
+        td.style.color = '#ffb39a';
+        td.textContent = 'Leaderboard unavailable while database is offline.';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      }
+    }
+
+    document.getElementById('refresh-lb-btn').addEventListener('click', loadLeaderboard);
+    loadDownloadInfo();
+    loadHealth();
+    loadLeaderboard();
+  </script>
+</body>
+</html>

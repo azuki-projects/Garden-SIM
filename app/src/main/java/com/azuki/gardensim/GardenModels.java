@@ -1,0 +1,372 @@
+package com.azuki.gardensim;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+public final class GardenModels {
+
+    public static final int START_PLOTS = 12;
+    public static final int MAX_PLOTS = 48;
+    public static final int GRID_MIN_COL = -3;
+    public static final int GRID_MAX_COL = 7;
+    public static final int GRID_MIN_ROW = -1;
+    public static final int GRID_MAX_ROW = 5;
+
+    public enum Tool {
+        PLANT_HARVEST("HAND"),
+        WATER("WATER"),
+        BUILD_PLOT("BUILD"),
+        CLEAR("CLEAR");
+
+        public final String label;
+        Tool(String label) { this.label = label; }
+    }
+
+    public enum CropType {
+        CARROT("Carrot", 5, 20_000L, 0.25f, 0.65f, 34, 1, false, 4, 5, 6, 8, 10),
+        RADISH("Radish", 8, 28_000L, 0.18f, 0.48f, 52, 1, false, 16, 17, 18, 20, 22),
+        STRAWBERRY("Strawberry", 10, 25_000L, 0.14f, 0.38f, 68, 1, true, 16, 17, 18, 19, 20),
+        WHEAT("Wheat", 12, 36_000L, 0.45f, 1.20f, 28, 1, false, 64, 65, 66, 68, 70),
+        POTATO("Potato", 14, 40_000L, 0.40f, 1.15f, 34, 1, true, 24, 25, 26, 27, 28),
+        TOMATO("Tomato", 16, 46_000L, 0.35f, 0.90f, 48, 1, false, 40, 41, 42, 44, 46),
+        CORN("Corn", 22, 58_000L, 0.65f, 1.55f, 42, 2, false, 28, 29, 30, 32, 34),
+        EGGPLANT("Eggplant", 26, 65_000L, 0.50f, 1.40f, 50, 2, true, 32, 33, 34, 35, 36),
+        CABBAGE("Cabbage", 30, 75_000L, 1.05f, 2.60f, 35, 2, false, 52, 53, 54, 56, 58),
+        BLUEBERRY("Blueberry", 36, 82_000L, 0.20f, 0.55f, 155, 3, true, 40, 41, 42, 43, 44),
+        PUMPKIN("Pumpkin", 45, 98_000L, 2.80f, 8.40f, 23, 3, true, 0, 1, 2, 3, 4),
+        WATERMELON("Watermelon", 65, 120_000L, 4.50f, 14.00f, 20, 4, true, 48, 49, 50, 51, 52);
+
+        public final String displayName;
+        public final int seedCost;
+        public final long growMs;
+        public final float minWeightKg;
+        public final float maxWeightKg;
+        public final int pricePerKg;
+        public final int unlockLevel;
+        public final boolean useExtrasSheet;
+        public final int sproutTile;
+        public final int midTile;
+        public final int ripeTile;
+        public final int itemTile;
+        public final int pouchTile;
+
+        CropType(String displayName, int seedCost, long growMs, float minWeightKg, float maxWeightKg,
+                 int pricePerKg, int unlockLevel, boolean useExtrasSheet,
+                 int sproutTile, int midTile, int ripeTile, int itemTile, int pouchTile) {
+            this.displayName = displayName;
+            this.seedCost = seedCost;
+            this.growMs = growMs;
+            this.minWeightKg = minWeightKg;
+            this.maxWeightKg = maxWeightKg;
+            this.pricePerKg = pricePerKg;
+            this.unlockLevel = unlockLevel;
+            this.useExtrasSheet = useExtrasSheet;
+            this.sproutTile = sproutTile;
+            this.midTile = midTile;
+            this.ripeTile = ripeTile;
+            this.itemTile = itemTile;
+            this.pouchTile = pouchTile;
+        }
+    }
+
+    public enum DecorType {
+        PICKET_FENCE("Wood Fence", 12, true, 29),
+        FLOWER_PATCH("Flower Bed", 15, true, 30),
+        SUNFLOWER("Sunflower", 18, false, 83),
+        HAY_BALE("Hay Bale", 20, false, 97),
+        BERRY_BUSH("Berry Bush", 22, false, 78),
+        WATER_BARREL("Oak Barrel", 24, false, 85),
+        GARDEN_LANTERN("Lantern", 25, true, 31),
+        PINE_TREE("Pine Tree", 35, false, 27),
+        STONE_PILE("Garden Rocks", 14, false, 89);
+
+        public final String displayName;
+        public final int cost;
+        public final boolean useExtrasSheet;
+        public final int tileId;
+
+        DecorType(String displayName, int cost, boolean useExtrasSheet, int tileId) {
+            this.displayName = displayName;
+            this.cost = cost;
+            this.useExtrasSheet = useExtrasSheet;
+            this.tileId = tileId;
+        }
+    }
+
+    public enum InvKind {
+        SEED,
+        COMPOST,
+        DECOR
+    }
+
+    public static final class InvSlot {
+        public final InvKind kind;
+        public final int itemIndex;
+
+        public InvSlot(InvKind kind, int itemIndex) {
+            this.kind = kind;
+            this.itemIndex = itemIndex;
+        }
+
+        public boolean matches(InvKind k, int idx) {
+            return kind == k && itemIndex == idx;
+        }
+    }
+
+    public static final class DecorProp {
+        public final DecorType type;
+        public float gridX; // In plot-width units relative to farm origin
+        public float gridY; // In plot-height units relative to farm origin
+
+        public DecorProp(DecorType type, float gridX, float gridY) {
+            this.type = type;
+            this.gridX = gridX;
+            this.gridY = gridY;
+        }
+    }
+
+    public enum QualityTier {
+        LIGHT("SMALL", 0.85f, 0xffd0d7c7),
+        NORMAL("FRESH", 1.00f, 0xffffffff),
+        PLUMP("PLUMP", 1.25f, 0xffa7f086),
+        GIANT("GIANT!", 1.75f, 0xffffd859);
+
+        public final String tag;
+        public final float priceMultiplier;
+        public final int color;
+
+        QualityTier(String tag, float priceMultiplier, int color) {
+            this.tag = tag;
+            this.priceMultiplier = priceMultiplier;
+            this.color = color;
+        }
+    }
+
+    public enum WeatherType {
+        SUNNY("SUNNY", "Normal growth", 1.0f, 1.0f, 0),
+        RAINY("RAINY", "Auto-waters + 1.35x speed", 1.35f, 1.0f, 1),
+        GOLDEN_HOUR("GOLDEN", "+20% Market value!", 1.15f, 1.20f, 2),
+        STARRY_NIGHT("NIGHT", "+Giant crop luck!", 0.95f, 1.10f, 3);
+
+        public final String label;
+        public final String effectText;
+        public final float growMultiplier;
+        public final float sellMultiplier;
+        public final int iconCol;
+
+        WeatherType(String label, String effectText, float growMultiplier, float sellMultiplier, int iconCol) {
+            this.label = label;
+            this.effectText = effectText;
+            this.growMultiplier = growMultiplier;
+            this.sellMultiplier = sellMultiplier;
+            this.iconCol = iconCol;
+        }
+    }
+
+    public enum BasketTier {
+        WOVEN("Woven Basket", 15.0f, 0),
+        OAK_CRATE("Oak Crate", 30.0f, 120),
+        WHEELBARROW("Wheelbarrow", 55.0f, 280),
+        FARM_CART("Farm Cart", 95.0f, 520),
+        GRAND_WAGON("Grand Wagon", 160.0f, 900);
+
+        public final String title;
+        public final float maxKg;
+        public final int upgradeCost;
+
+        BasketTier(String title, float maxKg, int upgradeCost) {
+            this.title = title;
+            this.maxKg = maxKg;
+            this.upgradeCost = upgradeCost;
+        }
+    }
+
+    public static final class PlotState {
+        public int col;
+        public int row;
+        public int cropIndex = -1;
+        public float progress = 0f;
+        public boolean watered = false;
+        public boolean fertilized = false;
+        public boolean hasWeed = false;
+
+        public PlotState(int col, int row) {
+            this.col = col;
+            this.row = row;
+        }
+
+        public boolean isEmpty() {
+            return cropIndex < 0;
+        }
+
+        public boolean isRipe() {
+            return cropIndex >= 0 && progress >= 1f;
+        }
+    }
+
+    public static final class HarvestItem {
+        public final CropType type;
+        public final float weightKg;
+        public final QualityTier quality;
+
+        public HarvestItem(CropType type, float weightKg, QualityTier quality) {
+            this.type = type;
+            this.weightKg = weightKg;
+            this.quality = quality;
+        }
+
+        public int computePrice(WeatherType weather, int surgeCropIndex) {
+            float base = weightKg * type.pricePerKg * quality.priceMultiplier;
+            if (weather != null) base *= weather.sellMultiplier;
+            if (type.ordinal() == surgeCropIndex) base *= 1.35f;
+            return Math.max(2, Math.round(base));
+        }
+    }
+
+    public static final class FarmQuest {
+        public final String title;
+        public final String description;
+        public final int kind; // 0=harvest count, 1=sell kg, 2=giant/plump, 3=water plots
+        public final int targetCrop; // -1 for any
+        public final float targetAmount;
+        public final int rewardCoins;
+        public final int rewardXp;
+
+        public FarmQuest(String title, String description, int kind, int targetCrop,
+                         float targetAmount, int rewardCoins, int rewardXp) {
+            this.title = title;
+            this.description = description;
+            this.kind = kind;
+            this.targetCrop = targetCrop;
+            this.targetAmount = targetAmount;
+            this.rewardCoins = rewardCoins;
+            this.rewardXp = rewardXp;
+        }
+    }
+
+    public static final FarmQuest[] QUEST_POOL = {
+            new FarmQuest("Fresh Crunch", "Harvest 4 Carrots", 0, 0, 4f, 35, 30),
+            new FarmQuest("Heavy Harvest", "Sell 4.0 kg of produce", 1, -1, 4.0f, 55, 45),
+            new FarmQuest("Morning Dew", "Water 6 garden plots", 3, -1, 6f, 30, 25),
+            new FarmQuest("Berry Basket", "Harvest 4 Strawberries", 0, 2, 4f, 50, 40),
+            new FarmQuest("Prize Grower", "Harvest 2 Plump/Giant crops", 2, -1, 2f, 75, 60),
+            new FarmQuest("Golden Loaves", "Harvest 4 Wheat sheaves", 0, 3, 4f, 45, 35),
+            new FarmQuest("Market Freight", "Sell 8.5 kg of produce", 1, -1, 8.5f, 95, 75),
+            new FarmQuest("Chef's Salsa", "Harvest 3 Tomatoes", 0, 5, 3f, 60, 45)
+    };
+
+    public static final class AnimalEntity {
+        public final int spriteId;
+        public final String soundBubble;
+        public float xNorm;
+        public float yNorm;
+        public float vx;
+        public float vy;
+        public float bobPhase;
+        public long bubbleUntil;
+
+        public AnimalEntity(int spriteId, String soundBubble, float xNorm, float yNorm, float vx, float vy, float bobPhase) {
+            this.spriteId = spriteId;
+            this.soundBubble = soundBubble;
+            this.xNorm = xNorm;
+            this.yNorm = yNorm;
+            this.vx = vx;
+            this.vy = vy;
+            this.bobPhase = bobPhase;
+        }
+    }
+
+    public static final class Particle {
+        public float x, y, vx, vy, size, life, maxLife;
+        public int color;
+
+        public Particle(float x, float y, float vx, float vy, float size, float maxLife, int color) {
+            this.x = x;
+            this.y = y;
+            this.vx = vx;
+            this.vy = vy;
+            this.size = size;
+            this.life = maxLife;
+            this.maxLife = maxLife;
+            this.color = color;
+        }
+    }
+
+    public static final class FloatingText {
+        public float x, y, vy, life, maxLife;
+        public String text;
+        public int color;
+
+        public FloatingText(float x, float y, String text, int color) {
+            this.x = x;
+            this.y = y;
+            this.vy = -34f;
+            this.life = 1.45f;
+            this.maxLife = 1.45f;
+            this.text = text;
+            this.color = color;
+        }
+    }
+
+    public static final class LoadingPlant {
+        public float xRatio;
+        public int cropOrdinal;
+        public float phaseOffset;
+        public float speed;
+
+        public LoadingPlant(float xRatio, int cropOrdinal, float phaseOffset, float speed) {
+            this.xRatio = xRatio;
+            this.cropOrdinal = cropOrdinal;
+            this.phaseOffset = phaseOffset;
+            this.speed = speed;
+        }
+    }
+
+    public static HarvestItem rollHarvest(CropType type, boolean watered, boolean fertilized,
+                                          WeatherType weather, Random rng) {
+        float t = rng.nextFloat();
+        float bonus = 0f;
+        if (watered) bonus += 0.18f;
+        if (fertilized) bonus += 0.28f;
+        if (weather == WeatherType.STARRY_NIGHT) bonus += 0.12f;
+
+        float biased = Math.min(1.0f, t * 0.78f + bonus + rng.nextFloat() * 0.14f);
+        QualityTier tier;
+        float weightScale = 1.0f;
+        if (biased > 0.90f) {
+            tier = QualityTier.GIANT;
+            weightScale = 1.25f + rng.nextFloat() * 0.30f;
+        } else if (biased > 0.65f) {
+            tier = QualityTier.PLUMP;
+            weightScale = 1.05f + rng.nextFloat() * 0.15f;
+        } else if (biased < 0.18f) {
+            tier = QualityTier.LIGHT;
+            weightScale = 0.85f;
+        } else {
+            tier = QualityTier.NORMAL;
+        }
+
+        float baseWeight = type.minWeightKg + (type.maxWeightKg - type.minWeightKg) * biased;
+        float finalWeight = Math.round(baseWeight * weightScale * 100f) / 100f;
+        return new HarvestItem(type, Math.max(0.10f, finalWeight), tier);
+    }
+
+    public static int xpForNextLevel(int level) {
+        return 75 + (level - 1) * 60;
+    }
+
+    public static int nextPlotBuildCost(int currentPlots) {
+        return 25 + Math.max(0, currentPlots - START_PLOTS) * 12;
+    }
+
+    public static List<LoadingPlant> createLoadingPlants() {
+        List<LoadingPlant> list = new ArrayList<>();
+        int[] crops = {0, 2, 1, 5, 10, 3, 7, 11, 4, 9};
+        for (int i = 0; i < crops.length; i++) {
+            float xRatio = 0.08f + i * 0.092f;
+            list.add(new LoadingPlant(xRatio, crops[i], i * 0.11f, 0.22f + (i % 3) * 0.04f));
+        }
+        return list;
+    }
+}

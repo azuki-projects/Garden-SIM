@@ -1,0 +1,6 @@
+{
+  "name": "Garden Sim",
+  "description": "A cozy pixel-art garden simulator with animated growing crops, crop weight and basket capacity system, dynamic weather, daily quests, and farm upgrades.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,733 @@
+package com.azuki.gardensim;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+
+import java.util.Locale;
+
+public final class GardenPanelRenderer {
+    public static final int TAB_GARDEN = 0;
+    public static final int TAB_SHOP = 1;
+    public static final int TAB_MARKET = 2;
+    public static final int TAB_BAG = 3;
+    public static final int TAB_FARM = 4;
+    public static final int PANEL_QUESTS = 5;
+    public static final int PANEL_ALMANAC = 6;
+    public static final int PANEL_CREDITS = 7;
+    public static final int PANEL_SOCIAL = 8;
+    public static final int PANEL_SETTINGS = 9;
+
+    public static final int SHOP_SUB_SEEDS = 0;
+    public static final int SHOP_SUB_DECOR = 1;
+    public static final int SHOP_SUB_SUPPLIES = 2;
+
+    // Top bar interactive areas (in scaled top-bar virtual coordinates)
+    public float inboxBtnL, inboxBtnT, inboxBtnR, inboxBtnB;
+    public float questBtnL, questBtnT, questBtnR, questBtnB;
+    public float almanacBtnL, almanacBtnT, almanacBtnR, almanacBtnB;
+    public float scaleBtnL, scaleBtnT, scaleBtnR, scaleBtnB;
+    public float settingsBtnL, settingsBtnT, settingsBtnR, settingsBtnB;
+    public float weatherBtnL, weatherBtnT, weatherBtnR, weatherBtnB;
+
+    public float navTopY = 0f;
+    public float toolStripTopY = 0f;
+    public float hotbarStartX = 0f;
+    public float hotbarSlotW = 54f;
+
+    public float panelX(int w) { return (w - panelW(w)) * 0.5f; }
+    public float panelY(int h) { return (h - panelH(h)) * 0.5f - 6f; }
+    public float panelW(int w) { return Math.min(600f, w - 28f); }
+    public float panelH(int h) { return Math.min(380f, h - 134f); }
+
+    public static void drawPopupHeaderControls(Canvas c, Paint p, float rightX, float topY, float popupScale) {
+        // [ - ] [ 1.0x ] [ + ] [ X ]
+        float btnT = topY + 10f;
+        float btnB = topY + 48f;
+        float midY = topY + 35f;
+
+        PixelArtDraw.drawGreenButton(c, p, rightX - 178f, btnT, rightX - 144f, btnB, popupScale > 0.76f);
+        PixelArtDraw.drawPixelText(c, p, "-", rightX - 161f, midY, 16f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawPixelFrame(c, p, rightX - 140f, btnT, rightX - 96f, btnB,
+                0xff223824, 0xff121e14, 0xff466f47, 0xff182819, 2f);
+        PixelArtDraw.drawPixelText(c, p, String.format(Locale.US, "%.1fx", popupScale),
+                rightX - 118f, midY - 1f, 10.5f, 0xffffe582, true, true);
+
+        PixelArtDraw.drawGreenButton(c, p, rightX - 92f, btnT, rightX - 58f, btnB, popupScale < 1.29f);
+        PixelArtDraw.drawPixelText(c, p, "+", rightX - 75f, midY, 16f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawWoodButton(c, p, rightX - 54f, btnT, rightX - 10f, btnB, true, false);
+        PixelArtDraw.drawPixelText(c, p, "X", rightX - 32f, midY, 16f, 0xffffffff, true, true);
+    }
+
+    public void drawHudAndNav(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
+                              GardenPersistence.GameData data, int w, int h,
+                              int activePanel, GardenModels.Tool activeTool,
+                              GardenModels.InvSlot activeSlot,
+                              float basketWeightKg, float maxBasketKg, int pendingGiftCount) {
+        float ms = Math.max(0.75f, Math.min(1.30f, data.mainUiScale));
+        float vw = w / ms;
+
+        // --- TOP BAR (scaled from top-left) ---
+        c.save();
+        c.scale(ms, ms, 0f, 0f);
+
+        // 1. Top-Left Farm Plaque (Level + XP + Plots)
+        float leftW = Math.min(188f, vw * 0.24f);
+        PixelArtDraw.drawWoodPanel(c, p, 8, 6, 8 + leftW, 74, 3f);
+        PixelArtDraw.drawPixelText(c, p, "GARDEN LV." + data.level, 18, 29, 12.5f, 0xffffe8a2, true, false);
+
+        int xpNeeded = GardenModels.xpForNextLevel(data.level);
+        float xpFrac = Math.min(1f, data.xp / (float) xpNeeded);
+        PixelArtDraw.fillRect(c, p, 18, 36, leftW - 4, 46, 0xff162217);
+        PixelArtDraw.fillRect(c, p, 19, 37, 19 + Math.max(4f, (leftW - 24f) * xpFrac), 45, 0xff81d958);
+        PixelArtDraw.drawPixelText(c, p, "XP " + data.xp + "/" + xpNeeded + " - " + data.plots.size() + "P",
+                18, 62, 9.5f, 0xffd0e8bc, false, false);
+
+        // Weather pill
+        GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
+        weatherBtnL = 8 + leftW + 5;
+        weatherBtnT = 6;
+        weatherBtnR = weatherBtnL + 98;
+        weatherBtnB = 74;
+        PixelArtDraw.drawWoodPanel(c, p, weatherBtnL, weatherBtnT, weatherBtnR, weatherBtnB, 3f);
+        PixelArtDraw.drawExtraIcon(c, extras, weather.iconCol, 1, weatherBtnL + 6, weatherBtnT + 18, 24, 24, p);
+        PixelArtDraw.drawPixelText(c, p, weather.label, weatherBtnL + 33, weatherBtnT + 31, 10.5f, 0xfffff0bf, true, false);
+        PixelArtDraw.drawPixelText(c, p, String.format(Locale.US, "%.2fx", weather.growMultiplier),
+                weatherBtnL + 33, weatherBtnT + 50, 9.5f, 0xffb9e59e, false, false);
+
+        // 2. Top-Right Utility Buttons: INBOX | QUEST | ALMANAC | SCALE | SETTINGS
+        float rightEnd = vw - 8f;
+        float btnW = 44f;
+        float scaleW = 48f;
+        float gap = 4f;
+
+        settingsBtnR = rightEnd;
+        settingsBtnL = settingsBtnR - btnW;
+        settingsBtnT = 6f;
+        settingsBtnB = 74f;
+        PixelArtDraw.drawWoodPanel(c, p, settingsBtnL, settingsBtnT, settingsBtnR, settingsBtnB, 3f);
+        PixelArtDraw.drawSettingsIcon(c, p, settingsBtnL + 10, settingsBtnT + 12, 24f);
+        PixelArtDraw.drawPixelText(c, p, "SET", settingsBtnL + btnW * 0.5f, settingsBtnB - 10f, 8.5f, 0xffffe599, true, true);
+
+        scaleBtnR = settingsBtnL - gap;
+        scaleBtnL = scaleBtnR - scaleW;
+        scaleBtnT = 6f;
+        scaleBtnB = 74f;
+        PixelArtDraw.drawWoodPanel(c, p, scaleBtnL, scaleBtnT, scaleBtnR, scaleBtnB, 3f);
+        PixelArtDraw.drawScaleIcon(c, p, scaleBtnL + 12, scaleBtnT + 12, 24f);
+        PixelArtDraw.drawPixelText(c, p, String.format(Locale.US, "%.1fx", ms),
+                scaleBtnL + scaleW * 0.5f, scaleBtnB - 10f, 9f, 0xffa8f278, true, true);
+
+        almanacBtnR = scaleBtnL - gap;
+        almanacBtnL = almanacBtnR - btnW;
+        almanacBtnT = 6f;
+        almanacBtnB = 74f;
+        PixelArtDraw.drawWoodPanel(c, p, almanacBtnL, almanacBtnT, almanacBtnR, almanacBtnB, 3f);
+        PixelArtDraw.drawExtraIcon(c, extras, 5, 1, almanacBtnL + 9, almanacBtnT + 19, 26, 26, p);
+
+        questBtnR = almanacBtnL - gap;
+        questBtnL = questBtnR - btnW;
+        questBtnT = 6f;
+        questBtnB = 74f;
+        PixelArtDraw.drawWoodPanel(c, p, questBtnL, questBtnT, questBtnR, questBtnB, 3f);
+        PixelArtDraw.drawExtraIcon(c, extras, 4, 1, questBtnL + 9, questBtnT + 19, 26, 26, p);
+        GardenModels.FarmQuest activeQ = GardenModels.QUEST_POOL[data.questIndex];
+        if (data.questProgress >= activeQ.targetAmount) {
+            PixelArtDraw.fillRect(c, p, questBtnR - 11, questBtnT + 5, questBtnR - 4, questBtnT + 12, 0xffffd84d);
+        }
+
+        inboxBtnR = questBtnL - gap;
+        inboxBtnL = inboxBtnR - btnW;
+        inboxBtnT = 6f;
+        inboxBtnB = 74f;
+        PixelArtDraw.drawWoodPanel(c, p, inboxBtnL, inboxBtnT, inboxBtnR, inboxBtnB, 3f);
+        PixelArtDraw.drawEnvelopeIcon(c, p, inboxBtnL + 8, inboxBtnT + 20, 28, 25);
+        if (pendingGiftCount > 0) {
+            PixelArtDraw.fillRect(c, p, inboxBtnR - 12, inboxBtnT + 5, inboxBtnR - 4, inboxBtnT + 13, 0xffff6655);
+        }
+
+        // Coin & Weight Scale Plaque
+        float statusR = inboxBtnL - gap;
+        float statusL = Math.max(weatherBtnR + gap, statusR - 178f);
+        float statusW = statusR - statusL;
+        if (statusW > 70f) {
+            PixelArtDraw.drawWoodPanel(c, p, statusL, 6, statusR, 74, 3f);
+            PixelArtDraw.drawExtraIcon(c, extras, 7, 0, statusL + 7, 13, 21, 21, p);
+            String coinStr = statusW < 145f ? (data.coins + "G") : (data.coins + " COINS");
+            PixelArtDraw.drawPixelText(c, p, coinStr, statusL + 31, 30, 12.5f, 0xffffdc64, true, false);
+
+            PixelArtDraw.drawExtraIcon(c, extras, 6, 0, statusL + 7, 41, 21, 21, p);
+            float weightRatio = Math.min(1f, basketWeightKg / Math.max(1f, maxBasketKg));
+            int weightColor = weightRatio >= 0.99f ? 0xffff6f61 : (weightRatio >= 0.75f ? 0xffffc857 : 0xff8fe86c);
+            PixelArtDraw.drawPixelText(c, p,
+                    String.format(Locale.US, "%.1f/%.0f KG", basketWeightKg, maxBasketKg),
+                    statusL + 31, 58, 11f, weightColor, true, false);
+        }
+
+        c.restore();
+
+        // --- BOTTOM NAV & HOTBAR (scaled from bottom-left) ---
+        c.save();
+        c.scale(ms, ms, 0f, h);
+
+        navTopY = h - 60f;
+        PixelArtDraw.drawWoodPanel(c, p, 8, navTopY, vw - 8, h - 4, 3f);
+        String[] tabs = {"GARDEN", "SHOP", "MARKET", "BAG", "FARM"};
+        float bw = (vw - 28f) / tabs.length;
+        for (int i = 0; i < tabs.length; i++) {
+            float bx = 14f + i * bw;
+            boolean isSel = activePanel == i;
+            if (isSel) {
+                PixelArtDraw.drawWoodButton(c, p, bx, navTopY + 5, bx + bw - 5, h - 9, true, false);
+            } else {
+                PixelArtDraw.drawGreenButton(c, p, bx, navTopY + 5, bx + bw - 5, h - 9, false);
+            }
+            String label = tabs[i];
+            if (i == TAB_MARKET && !data.basket.isEmpty()) {
+                label = "SELL (" + data.basket.size() + ")";
+            }
+            PixelArtDraw.drawPixelText(c, p, label, bx + (bw - 5) * 0.5f, navTopY + 34f, 13f, 0xfffff2cf, true, true);
+        }
+
+        if (activePanel == TAB_GARDEN) {
+            toolStripTopY = navTopY - 62f;
+            float dockW = Math.min(620f, vw - 20f);
+            float sx = (vw - dockW) * 0.5f;
+            PixelArtDraw.drawWoodPanel(c, p, sx, toolStripTopY, sx + dockW, navTopY - 3f, 3f);
+
+            GardenModels.Tool[] tools = GardenModels.Tool.values();
+            float toolW = 60f;
+            for (int i = 0; i < tools.length; i++) {
+                float tx = sx + 7f + i * (toolW + 3f);
+                boolean isSel = activeTool == tools[i] && (tools[i] != GardenModels.Tool.PLANT_HARVEST || activeSlot == null || activeSlot.kind == GardenModels.InvKind.SEED);
+                PixelArtDraw.drawWoodButton(c, p, tx, toolStripTopY + 5, tx + toolW, navTopY - 8, isSel, false);
+                float iconX = tx + (toolW - 26f) * 0.5f;
+                float iconY = toolStripTopY + 8f;
+                if (tools[i] == GardenModels.Tool.PLANT_HARVEST) {
+                    GardenModels.CropType selCrop = GardenModels.CropType.values()[data.selectedSeed];
+                    PixelArtDraw.drawCropStage(c, kenney, extras, selCrop, 4, iconX, iconY, 26, 26, p);
+                } else if (tools[i] == GardenModels.Tool.WATER) {
+                    PixelArtDraw.drawKenneyTile(c, kenney, 84, iconX, iconY, 26, 26, p);
+                } else if (tools[i] == GardenModels.Tool.BUILD_PLOT) {
+                    PixelArtDraw.drawExtraIcon(c, extras, 5, 2, iconX, iconY, 26, 26, p);
+                } else {
+                    PixelArtDraw.drawKenneyTile(c, kenney, 88, iconX, iconY, 26, 26, p);
+                }
+                PixelArtDraw.drawPixelText(c, p, tools[i].label, tx + toolW * 0.5f, navTopY - 11f, 9f, 0xfffff0c2, true, true);
+            }
+
+            hotbarStartX = sx + 12f + tools.length * (toolW + 3f);
+            float availHotbar = (sx + dockW - 8f) - hotbarStartX;
+            int maxSlots = Math.max(3, Math.min(5, (int) (availHotbar / 54f)));
+            hotbarSlotW = Math.min(62f, (availHotbar - (maxSlots - 1) * 4f) / maxSlots);
+
+            for (int i = 0; i < maxSlots; i++) {
+                float hx = hotbarStartX + i * (hotbarSlotW + 4f);
+                GardenModels.InvSlot slot = i < data.dynamicInv.size() ? data.dynamicInv.get(i) : null;
+                boolean isSel = slot != null && activeSlot != null && activeSlot.matches(slot.kind, slot.itemIndex);
+                PixelArtDraw.drawPixelFrame(c, p, hx, toolStripTopY + 5, hx + hotbarSlotW, navTopY - 8,
+                        isSel ? 0xff5a8742 : 0xff213623, 0xff111d13,
+                        isSel ? 0xffadf278 : 0xff416342, 0xff162618, 2f);
+                if (slot != null) {
+                    drawInvSlotIcon(c, p, kenney, extras, slot, hx + (hotbarSlotW - 28f) * 0.5f, toolStripTopY + 8f, 28f);
+                    int count = GardenPersistence.getCountForSlot(data, slot);
+                    PixelArtDraw.drawPixelText(c, p, "x" + count, hx + hotbarSlotW - 5f, navTopY - 11f,
+                            9.5f, 0xffffe582, true, true);
+                }
+            }
+        }
+        c.restore();
+    }
+
+    public static void drawInvSlotIcon(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
+                                       GardenModels.InvSlot slot, float x, float y, float sz) {
+        if (slot.kind == GardenModels.InvKind.SEED) {
+            GardenModels.CropType ct = GardenModels.CropType.values()[slot.itemIndex];
+            PixelArtDraw.drawCropStage(c, kenney, extras, ct, 4, x, y, sz, sz, p);
+        } else if (slot.kind == GardenModels.InvKind.COMPOST) {
+            PixelArtDraw.drawExtraIcon(c, extras, 5, 0, x, y, sz, sz, p);
+        } else {
+            GardenModels.DecorType dt = GardenModels.DecorType.values()[slot.itemIndex];
+            PixelArtDraw.drawDecorProp(c, kenney, extras, dt, x, y, sz, sz, p);
+        }
+    }
+
+    public void drawActivePanel(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
+                                GardenPersistence.GameData data, SoundEngine sound,
+                                int w, int h, int activePanel, int shopSubTab, int scrollOffset,
+                                int draggingInvIdx, float dragX, float dragY,
+                                float basketWeightKg, float maxBasketKg,
+                                LoadingSceneRenderer loadingRenderer) {
+        if (activePanel == TAB_GARDEN) return;
+        if (activePanel == PANEL_CREDITS) {
+            loadingRenderer.drawCreditsModal(c, p, kenney, extras, w, h, data.popupUiScale, true);
+            return;
+        }
+
+        PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x880c140e);
+        float ps = Math.max(0.75f, Math.min(1.30f, data.popupUiScale));
+        c.save();
+        c.scale(ps, ps, w * 0.5f, h * 0.5f);
+
+        float x = panelX(w), y = panelY(h), pw = panelW(w), ph = panelH(h);
+        PixelArtDraw.drawWoodPanel(c, p, x, y, x + pw, y + ph, 4f);
+        PixelArtDraw.fillRect(c, p, x + 8, y + 8, x + pw - 8, y + 52, 0xff70472c);
+
+        String title;
+        switch (activePanel) {
+            case TAB_SHOP: title = "FARM MARKET & DECOR"; break;
+            case TAB_MARKET: title = "HARVEST SCALE & SELL"; break;
+            case TAB_BAG: title = "DYNAMIC INVENTORY"; break;
+            case TAB_FARM: title = "FARM & CAPACITY"; break;
+            case PANEL_QUESTS: title = "DAILY FARM ORDER"; break;
+            case PANEL_ALMANAC: title = "WEIGHT ALMANAC"; break;
+            case PANEL_SETTINGS: title = "GAME SETTINGS"; break;
+            default: title = "FARM"; break;
+        }
+        PixelArtDraw.drawPixelText(c, p, title, x + 18, y + 36, 15.5f, 0xffffe8a4, true, false);
+        drawPopupHeaderControls(c, p, x + pw, y, ps);
+
+        if (activePanel == TAB_SHOP) {
+            drawShopPanel(c, p, kenney, extras, data, x, y, pw, ph, shopSubTab, scrollOffset);
+        } else if (activePanel == TAB_MARKET) {
+            drawMarketPanel(c, p, kenney, extras, data, x, y, pw, ph, basketWeightKg, maxBasketKg);
+        } else if (activePanel == TAB_BAG) {
+            drawDynamicBagPanel(c, p, kenney, extras, data, x, y, pw, ph, draggingInvIdx, dragX, dragY);
+        } else if (activePanel == TAB_FARM) {
+            drawFarmPanel(c, p, kenney, extras, data, x, y, pw, ph, maxBasketKg);
+        } else if (activePanel == PANEL_QUESTS) {
+            drawQuestPanel(c, p, extras, data, x, y, pw, ph);
+        } else if (activePanel == PANEL_ALMANAC) {
+            drawAlmanacPanel(c, p, kenney, extras, data, x, y, pw, ph);
+        } else if (activePanel == PANEL_SETTINGS) {
+            drawSettingsPanel(c, p, data, sound, x, y, pw, ph);
+        }
+
+        c.restore();
+    }
+
+    private void drawSettingsPanel(Canvas c, Paint p, GardenPersistence.GameData data, SoundEngine sound,
+                                   float x, float y, float pw, float ph) {
+        // 1. Music Player & Upload Card
+        float mT = y + 58f;
+        float mB = y + 128f;
+        PixelArtDraw.drawPixelFrame(c, p, x + 14, mT, x + pw - 14, mB,
+                0xff223824, 0xff121e14, 0xff466f47, 0xff182819, 2f);
+        PixelArtDraw.drawMusicNoteIcon(c, p, x + 22, mT + 8, 22f);
+
+        String trackName = sound.getCurrentTrackLabel();
+        if (trackName.length() > 26) trackName = trackName.substring(0, 23) + "...";
+        String stateStr = sound.isMusicPlaying() ? "PLAYING" : (data.musicEnabled ? "READY" : "OFF");
+        PixelArtDraw.drawPixelText(c, p, "MUSIC: " + trackName + " (" + stateStr + ")",
+                x + 50, mT + 24, 11.5f, 0xffffe89e, true, false);
+
+        float mbY = mT + 34f;
+        float mbB = mB - 7f;
+        boolean playing = sound.isMusicPlaying();
+        PixelArtDraw.drawGreenButton(c, p, x + 20, mbY, x + 114, mbB, !playing);
+        PixelArtDraw.drawPixelText(c, p, playing ? "PAUSE" : "PLAY", x + 67, mbY + 20f, 11f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawWoodButton(c, p, x + 120, mbY, x + 204, mbB, false, !data.musicEnabled);
+        PixelArtDraw.drawPixelText(c, p, "REPLAY", x + 162, mbY + 20f, 10.5f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawGreenButton(c, p, x + 210, mbY, x + 332, mbB, data.musicAutoReplay);
+        PixelArtDraw.drawPixelText(c, p, data.musicAutoReplay ? "AUTO: ON" : "AUTO: OFF",
+                x + 271, mbY + 20f, 10.5f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawWoodButton(c, p, x + 338, mbY, x + pw - 68, mbB, true, false);
+        PixelArtDraw.drawPixelText(c, p, "UPLOAD MUSIC", x + 338 + (pw - 406) * 0.5f, mbY + 20f, 10.5f, 0xffffffff, true, true);
+
+        boolean hasCustom = sound.hasUploadedMusic();
+        PixelArtDraw.drawWoodButton(c, p, x + pw - 62, mbY, x + pw - 20, mbB, false, !hasCustom);
+        PixelArtDraw.drawPixelText(c, p, "CLR", x + pw - 41, mbY + 20f, 10f, 0xffffffff, true, true);
+
+        // 2. Volume Card (Music Vol & SFX Vol)
+        float vT = y + 134f;
+        float vB = y + 218f;
+        PixelArtDraw.drawPixelFrame(c, p, x + 14, vT, x + pw - 14, vB,
+                0xff223824, 0xff121e14, 0xff466f47, 0xff182819, 2f);
+
+        drawSliderRow(c, p, x, pw, vT + 6f, "MUSIC VOL", data.musicVolume, 0f, 1f,
+                Math.round(data.musicVolume * 100) + "%", data.musicEnabled ? "MUTE" : "UNMUTE", data.musicEnabled);
+        drawSliderRow(c, p, x, pw, vT + 46f, "SFX VOL", data.sfxVolume, 0f, 1f,
+                Math.round(data.sfxVolume * 100) + "%", data.soundEnabled ? "SFX ON" : "MUTED", data.soundEnabled);
+
+        // 3. UI Scale Card (Main Interface Scale & Popups Scale)
+        float sT = y + 224f;
+        float sB = y + 308f;
+        PixelArtDraw.drawPixelFrame(c, p, x + 14, sT, x + pw - 14, sB,
+                0xff223824, 0xff121e14, 0xff466f47, 0xff182819, 2f);
+
+        drawSliderRow(c, p, x, pw, sT + 6f, "MAIN HUD", data.mainUiScale, 0.75f, 1.30f,
+                String.format(Locale.US, "%.2fx", data.mainUiScale), "1.0x", Math.abs(data.mainUiScale - 1.0f) < 0.02f);
+        drawSliderRow(c, p, x, pw, sT + 46f, "POPUPS", data.popupUiScale, 0.75f, 1.30f,
+                String.format(Locale.US, "%.2fx", data.popupUiScale), "1.0x", Math.abs(data.popupUiScale - 1.0f) < 0.02f);
+
+        // 4. Bottom Row: Reset Defaults | Credits
+        float bT = y + 316f;
+        float bB = y + ph - 12f;
+        float halfW = (pw - 36f) * 0.5f;
+        PixelArtDraw.drawWoodButton(c, p, x + 14, bT, x + 14 + halfW, bB, false, false);
+        PixelArtDraw.drawPixelText(c, p, "RESET DEFAULTS", x + 14 + halfW * 0.5f, bT + 27f, 12f, 0xffffe599, true, true);
+
+        PixelArtDraw.drawGreenButton(c, p, x + 22 + halfW, bT, x + pw - 14, bB, true);
+        PixelArtDraw.drawPixelText(c, p, "VIEW CREDITS", x + 22 + halfW + halfW * 0.5f, bT + 27f, 12f, 0xffffffff, true, true);
+    }
+
+    private void drawSliderRow(Canvas c, Paint p, float x, float pw, float rowY,
+                               String label, float val, float minVal, float maxVal,
+                               String valueText, String rightBtnText, boolean rightBtnActive) {
+        float rowB = rowY + 34f;
+        PixelArtDraw.drawPixelText(c, p, label, x + 22f, rowY + 22f, 11.5f, 0xffffffff, true, false);
+
+        PixelArtDraw.drawWoodButton(c, p, x + 138f, rowY, x + 174f, rowB, false, false);
+        PixelArtDraw.drawPixelText(c, p, "-", x + 156f, rowY + 23f, 15f, 0xffffffff, true, true);
+
+        float barL = x + 180f;
+        float barR = x + pw - 160f;
+        PixelArtDraw.drawPixelFrame(c, p, barL, rowY + 4f, barR, rowB - 4f,
+                0xff131e14, 0xff0c120d, 0xff365238, 0xff162417, 2f);
+        float frac = Math.max(0f, Math.min(1f, (val - minVal) / Math.max(0.01f, maxVal - minVal)));
+        float fillR = barL + 4f + Math.max(4f, (barR - barL - 8f) * frac);
+        PixelArtDraw.fillRect(c, p, barL + 4f, rowY + 8f, fillR, rowB - 8f, 0xff7cd64f);
+        PixelArtDraw.drawPixelText(c, p, valueText, (barL + barR) * 0.5f, rowY + 22f, 10.5f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawWoodButton(c, p, x + pw - 154f, rowY, x + pw - 118f, rowB, false, false);
+        PixelArtDraw.drawPixelText(c, p, "+", x + pw - 136f, rowY + 23f, 15f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawGreenButton(c, p, x + pw - 112f, rowY, x + pw - 20f, rowB, rightBtnActive);
+        PixelArtDraw.drawPixelText(c, p, rightBtnText, x + pw - 66f, rowY + 22f, 10.5f, 0xffffffff, true, true);
+    }
+
+    private void drawShopPanel(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
+                               GardenPersistence.GameData data, float x, float y, float pw, float ph,
+                               int shopSubTab, int scrollRow) {
+        String[] subs = {"SEEDS (12)", "DECOR PROPS (9)", "SUPPLIES"};
+        float tabY = y + 58f;
+        float tabH = 38f;
+        float tabW = (pw - 36f) / 3f;
+        for (int i = 0; i < 3; i++) {
+            float tx = x + 14f + i * (tabW + 4f);
+            if (shopSubTab == i) {
+                PixelArtDraw.drawWoodButton(c, p, tx, tabY, tx + tabW, tabY + tabH, true, false);
+            } else {
+                PixelArtDraw.drawGreenButton(c, p, tx, tabY, tx + tabW, tabY + tabH, false);
+            }
+            PixelArtDraw.drawPixelText(c, p, subs[i], tx + tabW * 0.5f, tabY + 25f, 11.5f, 0xfffff2cf, true, true);
+        }
+
+        float listT = tabY + tabH + 8f;
+        if (shopSubTab == SHOP_SUB_SUPPLIES) {
+            float rowH = 68f;
+            PixelArtDraw.drawPixelFrame(c, p, x + 14, listT, x + pw - 14, listT + rowH,
+                    0xff243c26, 0xff142116, 0xff446a45, 0xff19291a, 2f);
+            PixelArtDraw.drawExtraIcon(c, extras, 5, 0, x + 22, listT + 14, 40, 40, p);
+            PixelArtDraw.drawPixelText(c, p, "RICH COMPOST (OWN: " + data.fertilizerCount + ")",
+                    x + 70, listT + 28, 13f, 0xffffe87a, true, false);
+            PixelArtDraw.drawPixelText(c, p, "Boosts crop growth speed + Giant Weight luck!",
+                    x + 70, listT + 50, 10f, 0xffbfe0a8, false, false);
+            PixelArtDraw.drawGreenButton(c, p, x + pw - 150, listT + 10, x + pw - 24, listT + rowH - 10, data.coins >= 18);
+            PixelArtDraw.drawPixelText(c, p, "BUY 18G", x + pw - 87, listT + 41, 12.5f, 0xffffffff, true, true);
+
+            float r2 = listT + rowH + 10f;
+            PixelArtDraw.drawPixelFrame(c, p, x + 14, r2, x + pw - 14, r2 + rowH,
+                    0xff243c26, 0xff142116, 0xff446a45, 0xff19291a, 2f);
+            PixelArtDraw.drawExtraIcon(c, extras, 5, 2, x + 22, r2 + 14, 40, 40, p);
+            PixelArtDraw.drawPixelText(c, p, "PLOT PERMIT (OWN: " + data.unlockedPlotPermits + ")",
+                    x + 70, r2 + 28, 13f, 0xffb7f587, true, false);
+            PixelArtDraw.drawPixelText(c, p, "Use BUILD tool to tap anywhere on grass & place plot!",
+                    x + 70, r2 + 50, 10f, 0xffbfe0a8, false, false);
+            int permitCost = GardenModels.nextPlotBuildCost(data.plots.size());
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 150, r2 + 10, x + pw - 24, r2 + rowH - 10,
+                    data.coins >= permitCost, data.coins < permitCost);
+            PixelArtDraw.drawPixelText(c, p, "BUY " + permitCost + "G", x + pw - 87, r2 + 41, 12.5f, 0xffffffff, true, true);
+            return;
+        }
+
+        int totalRows = (shopSubTab == SHOP_SUB_SEEDS)
+                ? GardenModels.CropType.values().length
+                : GardenModels.DecorType.values().length;
+        int maxVis = 4;
+        int start = Math.max(0, Math.min(totalRows - maxVis, scrollRow));
+        float rowH = (y + ph - 14f - listT) / maxVis - 5f;
+
+        for (int idx = 0; idx < maxVis; idx++) {
+            int r = start + idx;
+            if (r >= totalRows) break;
+            float iy = listT + idx * (rowH + 5f);
+            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 58, iy + rowH,
+                    0xff243c26, 0xff142116, 0xff446a45, 0xff19291a, 2f);
+
+            if (shopSubTab == SHOP_SUB_SEEDS) {
+                GardenModels.CropType ct = GardenModels.CropType.values()[r];
+                boolean locked = data.level < ct.unlockLevel;
+                PixelArtDraw.drawCropStage(c, kenney, extras, ct, 4, x + 22, iy + (rowH - 36f) * 0.5f, 36, 36, p);
+                PixelArtDraw.drawPixelText(c, p, ct.displayName.toUpperCase(Locale.US),
+                        x + 66, iy + rowH * 0.42f, 13f, locked ? 0xff9aa596 : 0xffffffff, true, false);
+                String sub = locked
+                        ? ("UNLOCKS AT FARM LV." + ct.unlockLevel)
+                        : String.format(Locale.US, "OWN:%d - %.1f-%.1fkg - %dG/kg",
+                        data.seeds[r], ct.minWeightKg, ct.maxWeightKg, ct.pricePerKg);
+                PixelArtDraw.drawPixelText(c, p, sub, x + 66, iy + rowH * 0.78f, 9.5f,
+                        locked ? 0xffffb899 : 0xffbfe0a8, false, false);
+
+                PixelArtDraw.drawWoodButton(c, p, x + pw - 216, iy + 5, x + pw - 140, iy + rowH - 5,
+                        false, locked || data.coins < ct.seedCost);
+                PixelArtDraw.drawPixelText(c, p, ct.seedCost + "G", x + pw - 178, iy + rowH * 0.65f, 12f, 0xffffffff, true, true);
+
+                PixelArtDraw.drawGreenButton(c, p, x + pw - 134, iy + 5, x + pw - 64, iy + rowH - 5,
+                        !locked && data.coins >= ct.seedCost * 5);
+                PixelArtDraw.drawPixelText(c, p, "x5", x + pw - 99, iy + rowH * 0.65f, 12f, 0xffffffff, true, true);
+            } else {
+                GardenModels.DecorType dt = GardenModels.DecorType.values()[r];
+                PixelArtDraw.drawDecorProp(c, kenney, extras, dt, x + 22, iy + (rowH - 36f) * 0.5f, 36, 36, p);
+                PixelArtDraw.drawPixelText(c, p, dt.displayName.toUpperCase(Locale.US),
+                        x + 66, iy + rowH * 0.42f, 13f, 0xffffe8a4, true, false);
+                PixelArtDraw.drawPixelText(c, p, "IN BAG: " + data.decorBag[r] + " - Place anywhere on farm!",
+                        x + 66, iy + rowH * 0.78f, 9.5f, 0xffbfe0a8, false, false);
+
+                PixelArtDraw.drawGreenButton(c, p, x + pw - 160, iy + 5, x + pw - 64, iy + rowH - 5, data.coins >= dt.cost);
+                PixelArtDraw.drawPixelText(c, p, "BUY " + dt.cost + "G", x + pw - 112, iy + rowH * 0.65f, 11.5f, 0xffffffff, true, true);
+            }
+        }
+
+        PixelArtDraw.drawWoodButton(c, p, x + pw - 52, listT, x + pw - 12, listT + 58, start > 0, start == 0);
+        PixelArtDraw.drawPixelText(c, p, "UP", x + pw - 32, listT + 35, 11f, 0xffffffff, true, true);
+
+        boolean canDown = start < totalRows - maxVis;
+        PixelArtDraw.drawWoodButton(c, p, x + pw - 52, y + ph - 72, x + pw - 12, y + ph - 14, canDown, !canDown);
+        PixelArtDraw.drawPixelText(c, p, "DN", x + pw - 32, y + ph - 37, 11f, 0xffffffff, true, true);
+    }
+
+    private void drawDynamicBagPanel(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
+                                     GardenPersistence.GameData data, float x, float y, float pw, float ph,
+                                     int draggingInvIdx, float dragX, float dragY) {
+        PixelArtDraw.drawPixelText(c, p,
+                "DRAG ANY ITEM TO REORDER HOTBAR  -  TAP TO EQUIP",
+                x + pw * 0.5f, y + 74, 11f, 0xffd2eab9, false, true);
+
+        int cols = 5;
+        int rows = 3;
+        float gridT = y + 86f;
+        float cellW = (pw - 44f - (cols - 1) * 6f) / cols;
+        float cellH = (ph - 104f - (rows - 1) * 6f) / rows;
+
+        for (int i = 0; i < cols * rows; i++) {
+            int col = i % cols;
+            int row = i / cols;
+            float cx = x + 22f + col * (cellW + 6f);
+            float cy = gridT + row * (cellH + 6f);
+
+            GardenModels.InvSlot slot = i < data.dynamicInv.size() ? data.dynamicInv.get(i) : null;
+            boolean isDraggingSource = (i == draggingInvIdx);
+            boolean isHotbarSlot = (i < 5);
+
+            PixelArtDraw.drawPixelFrame(c, p, cx, cy, cx + cellW, cy + cellH,
+                    isDraggingSource ? 0xff1b2b1d : (isHotbarSlot ? 0xff2b472d : 0xff223824),
+                    0xff111d13,
+                    isHotbarSlot ? 0xff6da45c : 0xff446a45,
+                    0xff172719, 2.5f);
+
+            if (slot != null && !isDraggingSource) {
+                drawInvSlotIcon(c, p, kenney, extras, slot, cx + (cellW - 34f) * 0.5f, cy + 8f, 34f);
+                int cnt = GardenPersistence.getCountForSlot(data, slot);
+                String name;
+                if (slot.kind == GardenModels.InvKind.SEED) {
+                    name = GardenModels.CropType.values()[slot.itemIndex].displayName;
+                } else if (slot.kind == GardenModels.InvKind.COMPOST) {
+                    name = "Compost";
+                } else {
+                    name = GardenModels.DecorType.values()[slot.itemIndex].displayName;
+                }
+                PixelArtDraw.drawPixelText(c, p, name, cx + cellW * 0.5f, cy + cellH - 20f, 9.5f, 0xffffffff, true, true);
+                PixelArtDraw.drawPixelText(c, p, "x" + cnt, cx + cellW * 0.5f, cy + cellH - 7f, 10f, 0xffffe57a, true, true);
+            }
+        }
+
+        if (draggingInvIdx >= 0 && draggingInvIdx < data.dynamicInv.size()) {
+            GardenModels.InvSlot dragged = data.dynamicInv.get(draggingInvIdx);
+            PixelArtDraw.drawPixelFrame(c, p, dragX - 28, dragY - 28, dragX + 28, dragY + 28,
+                    0xdd4a733f, 0xff142116, 0xffb3f27c, 0xff213623, 3f);
+            drawInvSlotIcon(c, p, kenney, extras, dragged, dragX - 20, dragY - 20, 40f);
+        }
+    }
+
+    private void drawMarketPanel(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
+                                 GardenPersistence.GameData data, float x, float y, float pw, float ph,
+                                 float basketWeightKg, float maxBasketKg) {
+        GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
+        GardenModels.CropType surgeCrop = GardenModels.CropType.values()[data.surgeCropIndex];
+
+        PixelArtDraw.drawPixelFrame(c, p, x + 14, y + 58, x + pw - 14, y + 100,
+                0xff223824, 0xff121e14, 0xff466f47, 0xff172719, 2f);
+        PixelArtDraw.drawCropStage(c, kenney, extras, surgeCrop, 3, x + 22, y + 64, 30, 30, p);
+        PixelArtDraw.drawPixelText(c, p, "SURGE: " + surgeCrop.displayName.toUpperCase(Locale.US) + " (+35%)",
+                x + 58, y + 84, 12.5f, 0xffffdf76, true, false);
+        PixelArtDraw.drawExtraIcon(c, extras, 6, 0, x + pw - 156, y + 68, 22, 22, p);
+        PixelArtDraw.drawPixelText(c, p, String.format(Locale.US, "%.1f/%.0f KG", basketWeightKg, maxBasketKg),
+                x + pw - 74, y + 84, 12f, basketWeightKg >= maxBasketKg ? 0xffff7e6b : 0xff9cf27e, true, true);
+
+        if (data.basket.isEmpty()) {
+            PixelArtDraw.drawExtraIcon(c, extras, 6, 0, x + pw * 0.5f - 28, y + 132, 56, 56, p);
+            PixelArtDraw.drawPixelText(c, p, "YOUR HARVEST BASKET IS EMPTY", x + pw * 0.5f, y + 214, 14.5f, 0xffffe8a2, true, true);
+            PixelArtDraw.drawPixelText(c, p, "Harvest ripe crops in your garden to weigh & sell them here!",
+                    x + pw * 0.5f, y + 240, 11.5f, 0xffcbe2be, false, true);
+            return;
+        }
+
+        int cropLen = GardenModels.CropType.values().length;
+        int[] counts = new int[cropLen];
+        float[] weights = new float[cropLen];
+        int[] payouts = new int[cropLen];
+        int[] giants = new int[cropLen];
+        int totalPayout = 0;
+
+        for (GardenModels.HarvestItem item : data.basket) {
+            int idx = item.type.ordinal();
+            counts[idx]++;
+            weights[idx] += item.weightKg;
+            int val = item.computePrice(weather, data.surgeCropIndex);
+            payouts[idx] += val;
+            totalPayout += val;
+            if (item.quality == GardenModels.QualityTier.GIANT) giants[idx]++;
+        }
+
+        float listTop = y + 108f;
+        float rowH = 42f;
+        int drawn = 0;
+        for (int i = 0; i < cropLen && drawn < 4; i++) {
+            if (counts[i] == 0) continue;
+            GardenModels.CropType ct = GardenModels.CropType.values()[i];
+            float iy = listTop + drawn * (rowH + 5f);
+            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 14, iy + rowH,
+                    0xff28422b, 0xff142115, 0xff466e47, 0xff1a2b1c, 2f);
+            PixelArtDraw.drawCropStage(c, kenney, extras, ct, 3, x + 22, iy + 6, 30, 30, p);
+            String extraTag = giants[i] > 0 ? (" [" + giants[i] + " GIANT!]") : "";
+            PixelArtDraw.drawPixelText(c, p,
+                    String.format(Locale.US, "%s x%d  -  %.2f kg%s", ct.displayName, counts[i], weights[i], extraTag),
+                    x + 60, iy + 26, 12.5f, giants[i] > 0 ? 0xffffe16b : 0xffffffff, true, false);
+            PixelArtDraw.drawPixelText(c, p, "+" + payouts[i] + "G", x + pw - 40, iy + 26, 13.5f, 0xffffd85c, true, true);
+            drawn++;
+        }
+
+        float btnY = y + ph - 64f;
+        PixelArtDraw.drawWoodButton(c, p, x + 24, btnY, x + pw - 24, btnY + 50f, true, false);
+        PixelArtDraw.drawPixelText(c, p,
+                String.format(Locale.US, "SELL ALL (%.2f KG) - +%d COINS", basketWeightKg, totalPayout),
+                x + pw * 0.5f, btnY + 31f, 14f, 0xffffffff, true, true);
+    }
+
+    private void drawFarmPanel(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
+                               GardenPersistence.GameData data, float x, float y, float pw, float ph, float maxBasketKg) {
+        float halfW = (pw - 36f) * 0.5f;
+        float cardT = y + 60f;
+        float cardB = y + ph - 62f;
+
+        PixelArtDraw.drawPixelFrame(c, p, x + 14, cardT, x + 14 + halfW, cardB,
+                0xff243c26, 0xff142116, 0xff466e47, 0xff19291a, 2f);
+        PixelArtDraw.drawExtraIcon(c, extras, 5, 2, x + 14 + halfW * 0.5f - 18, cardT + 12, 36, 36, p);
+        PixelArtDraw.drawPixelText(c, p, "PLOT PERMITS", x + 14 + halfW * 0.5f, cardT + 66, 13.5f, 0xffffe8a4, true, true);
+        PixelArtDraw.drawPixelText(c, p, data.plots.size() + " BUILT  -  " + data.unlockedPlotPermits + " FREE PERMITS",
+                x + 14 + halfW * 0.5f, cardT + 88, 10.5f, 0xffffffff, false, true);
+
+        int bundleCost = Math.max(80, GardenModels.nextPlotBuildCost(data.plots.size()) * 3);
+        if (data.plots.size() + data.unlockedPlotPermits < GardenModels.MAX_PLOTS) {
+            PixelArtDraw.drawWoodButton(c, p, x + 24, cardB - 58, x + 4 + halfW, cardB - 10,
+                    data.coins >= bundleCost, data.coins < bundleCost);
+            PixelArtDraw.drawPixelText(c, p, "+4 PERMITS - " + bundleCost + "G",
+                    x + 14 + halfW * 0.5f, cardB - 29, 11.5f, 0xffffffff, true, true);
+        } else {
+            PixelArtDraw.drawPixelText(c, p, "MAX PLOTS!", x + 14 + halfW * 0.5f, cardB - 28, 12f, 0xff9ae570, true, true);
+        }
+
+        float rx = x + 22 + halfW;
+        PixelArtDraw.drawPixelFrame(c, p, rx, cardT, rx + halfW, cardB,
+                0xff243c26, 0xff142116, 0xff466e47, 0xff19291a, 2f);
+        PixelArtDraw.drawExtraIcon(c, extras, 6, 0, rx + halfW * 0.5f - 18, cardT + 12, 36, 36, p);
+        GardenModels.BasketTier curTier = GardenModels.BasketTier.values()[data.basketTier];
+        PixelArtDraw.drawPixelText(c, p, "CARRY WEIGHT", rx + halfW * 0.5f, cardT + 66, 13.5f, 0xffffe8a4, true, true);
+        PixelArtDraw.drawPixelText(c, p, curTier.title + " (" + (int) maxBasketKg + " kg)",
+                rx + halfW * 0.5f, cardT + 88, 11f, 0xffffffff, false, true);
+
+        if (data.basketTier < GardenModels.BasketTier.values().length - 1) {
+            GardenModels.BasketTier nextTier = GardenModels.BasketTier.values()[data.basketTier + 1];
+            PixelArtDraw.drawGreenButton(c, p, rx + 10, cardB - 58, rx + halfW - 10, cardB - 10,
+                    data.coins >= nextTier.upgradeCost);
+            PixelArtDraw.drawPixelText(c, p, (int) nextTier.maxKg + " KG - " + nextTier.upgradeCost + "G",
+                    rx + halfW * 0.5f, cardB - 29, 11.5f, 0xffffffff, true, true);
+        } else {
+            PixelArtDraw.drawPixelText(c, p, "MAX CAPACITY!", rx + halfW * 0.5f, cardB - 28, 12f, 0xff9ae570, true, true);
+        }
+
+        float subBtnY = y + ph - 52f;
+        float thirdW = (pw - 40f) / 3f;
+        PixelArtDraw.drawWoodButton(c, p, x + 14, subBtnY, x + 14 + thirdW, subBtnY + 42f, false, false);
+        PixelArtDraw.drawPixelText(c, p, "ALMANAC", x + 14 + thirdW * 0.5f, subBtnY + 26f, 11.5f, 0xffffe8a4, true, true);
+
+        PixelArtDraw.drawGreenButton(c, p, x + 20 + thirdW, subBtnY, x + 20 + thirdW * 2f, subBtnY + 42f, true);
+        PixelArtDraw.drawPixelText(c, p, "LEADERBOARD", x + 20 + thirdW * 1.5f, subBtnY + 26f, 11.5f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawWoodButton(c, p, x + 26 + thirdW * 2f, subBtnY, x + pw - 14, subBtnY + 42f, false, false);
+        PixelArtDraw.drawPixelText(c, p, "CREDITS", x + 26 + thirdW * 2.5f, subBtnY + 26f, 11.5f, 0xffffe8a4, true, true);
+    }
+
+    private void drawQuestPanel(Canvas c, Paint p, Bitmap extras,
+                                GardenPersistence.GameData data, float x, float y, float pw, float ph) {
+        GardenModels.FarmQuest q = GardenModels.QUEST_POOL[data.questIndex];
+        PixelArtDraw.drawExtraIcon(c, extras, 4, 1, x + pw * 0.5f - 28, y + 66, 56, 56, p);
+        PixelArtDraw.drawPixelText(c, p, q.title.toUpperCase(Locale.US), x + pw * 0.5f, y + 146, 18f, 0xffffe89e, true, true);
+        PixelArtDraw.drawPixelText(c, p, q.description, x + pw * 0.5f, y + 174, 14f, 0xffffffff, false, true);
+
+        float frac = Math.min(1f, data.questProgress / Math.max(0.1f, q.targetAmount));
+        float bx = x + 48f, bw = pw - 96f, by = y + 194f;
+        PixelArtDraw.drawPixelFrame(c, p, bx, by, bx + bw, by + 26f, 0xff18261a, 0xff0d150e, 0xff3b523d, 0xff121c13, 2f);
+        PixelArtDraw.fillRect(c, p, bx + 4, by + 4, bx + 4 + (bw - 8) * frac, by + 22f, 0xff7cd64f);
+
+        String progStr = (q.kind == 1)
+                ? String.format(Locale.US, "%.1f / %.1f KG", Math.min(q.targetAmount, data.questProgress), q.targetAmount)
+                : String.format(Locale.US, "%d / %d", (int) Math.min(q.targetAmount, data.questProgress), (int) q.targetAmount);
+        PixelArtDraw.drawPixelText(c, p, progStr, x + pw * 0.5f, by + 18f, 12f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawPixelText(c, p, "REWARD: +" + q.rewardCoins + " COINS  &  +" + q.rewardXp + " XP",
+                x + pw * 0.5f, y + 248f, 13f, 0xffffd85a, true, true);
+
+        boolean ready = data.questProgress >= q.targetAmount;
+        PixelArtDraw.drawGreenButton(c, p, x + 48, y + ph - 68, x + pw - 48, y + ph - 16, ready);
+        PixelArtDraw.drawPixelText(c, p, ready ? "CLAIM REWARD!" : "IN PROGRESS...",
+                x + pw * 0.5f, y + ph - 36, 14.5f, ready ? 0xffffffff : 0xffa8b8a4, true, true);
+    }
+
+    private void drawAlmanacPanel(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
+                                  GardenPersistence.GameData data, float x, float y, float pw, float ph) {
+        PixelArtDraw.drawPixelText(c, p,
+                String.format(Locale.US, "TOTAL: %.1f KG  |  QUESTS: %d  |  EARNED: %dG",
+                        data.totalKgHarvested, data.questsCompleted, data.totalSoldCoins),
+                x + pw * 0.5f, y + 72, 11f, 0xffd2eab9, false, true);
+
+        GardenModels.CropType[] crops = GardenModels.CropType.values();
+        float cellW = (pw - 44f) / 3f;
+        float cellH = 48f;
+        for (int i = 0; i < crops.length; i++) {
+            int col = i % 3;
+            int row = i / 3;
+            float cx = x + 14 + col * (cellW + 8f);
+            float cy = y + 84 + row * (cellH + 6f);
+            PixelArtDraw.drawPixelFrame(c, p, cx, cy, cx + cellW, cy + cellH,
+                    0xff243c26, 0xff142116, 0xff466e47, 0xff19291a, 2f);
+            PixelArtDraw.drawCropStage(c, kenney, extras, crops[i], 3, cx + 6, cy + 9, 30, 30, p);
+            float best = data.bestWeightKg[i];
+            String rec = best > 0f ? String.format(Locale.US, "%.2fkg (%dx)", best, data.harvestCounts[i]) : "None yet";
+            PixelArtDraw.drawPixelText(c, p, crops[i].displayName.toUpperCase(Locale.US), cx + 40, cy + 20, 10.5f, 0xffffffff, true, false);
+            PixelArtDraw.drawPixelText(c, p, rec, cx + 40, cy + 37, 9f, best > 0f ? 0xffffdf7a : 0xff99a896, false, false);
+        }
+
+        float subBtnY = y + ph - 52f;
+        PixelArtDraw.drawGreenButton(c, p, x + 16, subBtnY, x + pw * 0.5f - 6, subBtnY + 40f, true);
+        PixelArtDraw.drawPixelText(c, p, "GLOBAL LEADERBOARD", x + 16 + (pw * 0.5f - 22) * 0.5f, subBtnY + 25f, 12f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawWoodButton(c, p, x + pw * 0.5f + 6, subBtnY, x + pw - 16, subBtnY + 40f, false, false);
+        PixelArtDraw.drawPixelText(c, p, "GAME CREDITS", x + pw * 0.5f + 6 + (pw * 0.5f - 22) * 0.5f, subBtnY + 25f, 12f, 0xffffe8a2, true, true);
+    }
+}
