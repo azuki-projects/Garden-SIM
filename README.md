@@ -11,10 +11,11 @@ Open this repository root as an Android Gradle project, sync, then use Build APK
 - Gradle: 8.7 / Android Gradle Plugin: 8.6.1
 
 ## Current gameplay
-- Landscape garden with 12 plots and drag-to-pan camera
+- Landscape garden with 12 starting plots, paid expansions up to 36 plots, and drag-to-pan camera
 - Imported Kenney Tiny Farm pixel-art PNG tilesheet rendered with nearest-neighbour filtering
 - Seed shop: buy Carrot, Tomato, Wheat and Pumpkin seeds using coins
 - Seed bag: view owned seed counts and select what to plant
+- Farm expansion panel: buy six additional plots per expansion with an increasing coin price
 - Plant seeds in empty plots
 - Crop growth is timestamp-based and continues while the app is closed
 - Harvest ripe crops individually for coins
@@ -28,9 +29,9 @@ Open this repository root as an Android Gradle project, sync, then use Build APK
 - Source: https://kenney.nl/assets/tiny-farm
 - License: https://creativecommons.org/publicdomain/zero/1.0/
 
-The game loads the PNG from Android assets and draws sprites from the tilesheet. The current crop display uses a farm plant sprite from the sheet as a shared placeholder across crop types; crop-specific art, a custom launcher icon, plot expansion, and a final art pass are still outstanding.
+The game loads the PNG from Android assets and draws sprites from the tilesheet. The current crop display uses a farm plant sprite from the sheet as a shared placeholder across crop types; crop-specific art, a custom launcher icon, and a final art pass are still outstanding.
 
 ## Build output
 `app/build/outputs/apk/debug/app-debug.apk`
 
-APK compilation has not yet been verified in CodeAssist or Gradle CI.
+APK compilation has not yet been verified in CodeAssist or Gradle CI. The GitHub Actions workflow currently fails during Android SDK setup; the Gradle compile step has not run.

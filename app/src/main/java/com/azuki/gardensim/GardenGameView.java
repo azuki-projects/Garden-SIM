@@ -82,7 +82,7 @@ public class GardenGameView extends View {
         if(panel==1||panel==3){
             float rowH=Math.min(47f,(h-78f)/4f),rowStep=rowH+5f;
             for(int i=0;i<TYPES;i++){float iy=y+54+i*rowStep;rect(c,x+12,iy,x+w-12,iy+rowH,selected==i&&panel==3?0xff637641:0xff29442e);float iconSize=Math.min(34f,rowH-7f);sprite(c,78,x+19,iy+(rowH-iconSize)/2f,iconSize,iconSize);label(c,NAMES[i],x+62,iy+rowH*.42f,13,0xffffffff,true,false);label(c,"OWNED: "+seeds[i]+"   •   "+(panel==1?COST[i]+" COINS":"TAP TO SELECT"),x+62,iy+rowH*.78f,9,0xffc3d8a5,false,false);if(panel==1){rect(c,x+w-94,iy+5,x+w-18,iy+rowH-5,0xffb9783d);label(c,"BUY",x+w-56,iy+rowH*.67f,12,0xffffffff,true,true);}}
-        }else{
+        }else if(panel==2){
             int ready=0;for(int i=0;i<plotCount;i++)if(crop[i]>=0&&System.currentTimeMillis()-planted[i]>=GROW[crop[i]])ready++;
             label(c,"RIPE CROPS READY: "+ready,x+w/2,y+94,17,0xffffe8a6,true,true);
             label(c,"Harvest a ripe crop by tapping it in your garden.",x+w/2,y+124,11,0xffe0e8d4,false,true);
@@ -104,6 +104,7 @@ public class GardenGameView extends View {
         if(e.getActionMasked()==MotionEvent.ACTION_DOWN){downX=x;downY=y;touchStartX=x;touchStartY=y;moved=false;return true;}
         if(e.getActionMasked()==MotionEvent.ACTION_MOVE){if(panel==0&&downY>70&&downY<getHeight()-65){float dx=x-downX,dy=y-downY;if(Math.abs(x-touchStartX)>6||Math.abs(y-touchStartY)>6)moved=true;if(moved){camX+=dx;camY+=dy;invalidate();}downX=x;downY=y;}return true;}
         if(e.getActionMasked()==MotionEvent.ACTION_UP){
+            if(moved){save();return true;}
             if(intro){intro=false;invalidate();return true;}
             if(y>=68&&y<=98&&x>=getWidth()-150){panel=4;invalidate();return true;}
             if(y>=getHeight()-60){int tab=Math.max(0,Math.min(3,(int)((x-14)/((getWidth()-36)/4f))));panel=tab;selectedPlot=-1;invalidate();return true;}
