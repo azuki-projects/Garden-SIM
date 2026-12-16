@@ -1,60 +1,59 @@
 # Garden Simulator
 
-A detailed isometric pixel-art garden game for Android, created by **Azuki Dan**.
+**Garden Simulator** is a native Android isometric pixel-art garden game by **Azuki Dan**.
 
 > Grow your world, one seed at a time.
 
-## Current milestone: Engine foundation
+## Android / CodeAssist project
 
-This first commit establishes the Phaser 3 game engine and a temporary isometric garden made from vector tile shapes. Pixel-art sprites and textures are the next milestone.
+This repository is a standard Android Gradle project. Open the repository root in CodeAssist (or Android Studio) and sync Gradle.
 
-### Current features
+- Language: Java
+- Rendering: Native Android Canvas (no WebView)
+- Orientation: Landscape
+- Minimum Android version: Android 6.0 (API 23)
+- Compile SDK: 35
+- Android Gradle Plugin: 8.6.1
+- Gradle: 8.7
+- External libraries: None
 
-- Phaser 3.90 game engine
-- Vite development and production build
-- Landscape-friendly responsive canvas
-- Pixel-art rendering settings (nearest-neighbor / round pixels)
-- Isometric tile grid prototype
-- Touch and mouse drag camera movement
-- Garden area and locked land placeholders
-- Android-sized viewport support
+## Build
 
-### Requirements
+Use CodeAssist's Gradle sync and Build APK action.
 
-- Node.js 20 or newer
-- npm
-
-### Run locally
+Command-line equivalent:
 
 ```sh
-npm install
-npm run dev
+gradle assembleDebug
 ```
 
-Open the Vite address shown in the terminal. For a LAN test, use the device's local network address and port 5173.
+APK output:
 
-### Production build
+`app/build/outputs/apk/debug/app-debug.apk`
 
-```sh
-npm run build
-npm run preview
-```
+## Current prototype
 
-The production output is written to `dist/`.
+- Native Android game activity
+- Landscape fullscreen display
+- Isometric tile world
+- Drag-to-pan camera
+- Pixelated grass, soil and tilled plots drawn with pixel-style Canvas primitives
+- Basic plant sprite shapes
+- Starter HUD
 
-## Planned systems
+## Planned
 
-1. Pixel-art environment and spritesheets
-2. Loading screen and animated title
-3. Isometric garden plots and expansion
-4. Seeds, plant stages, planting and harvesting
+1. Dedicated pixel-art texture atlas and animated sprites
+2. Loading screen with growing plant and animated title
+3. Selectable soil plots and planting
+4. Crop growth stages and harvesting
 5. Shop, selling, inventory and quick slots
 6. Timestamp-based offline crop growth and local saves
-7. Android APK packaging
-8. Optional online services in a later release
+7. Garden expansion
+8. Optional online features in a later update
 
 ## Credits
 
-- Creator: Azuki Dan
-- Contributors: To be added
-- Idea supporters: To be added
+Creator: Azuki Dan
+
+Contributors and idea supporters: To be added.
