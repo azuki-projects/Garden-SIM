@@ -8,16 +8,43 @@ import android.media.AudioTrack;
 import android.media.MediaPlayer;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class SoundEngine {
     public static final String CUSTOM_MUSIC_FILENAME = "custom_bgm.audio";
+    public static final String CUSTOM_MUSIC_DIR = "custom_music";
+
+    public interface TrackChangeListener {
+        void onTrackChanged(int newTrackIndex);
+    }
+
+    private static final class TrackEntry {
+        final boolean isAsset;
+        final boolean isUploaded;
+        final String path;        // asset path ("music/...") or absolute file path
+        final String fileName;    // stored fileName in CustomTrack (empty for asset)
+        final String label;
+
+        TrackEntry(boolean isAsset, boolean isUploaded, String path, String fileName, String label) {
+            this.isAsset = isAsset;
+            this.isUploaded = isUploaded;
+            this.path = path;
+            this.fileName = fileName;
+            this.label = label;
+        }
+    }
 
     private final ExecutorService sfxExecutor = Executors.newSingleThreadExecutor();
+    private final List<TrackEntry> playlist = new ArrayList<>();
 
     private Context appContext;
+    private TrackChangeListener trackChangeListener;
+
     private volatile boolean sfxEnabled = true;
     private volatile float sfxVolume = 0.85f;
 
@@ -25,36 +52,104 @@ public final class SoundEngine {
     private volatile boolean musicAutoReplay = true;
     private volatile float musicVolume = 0.75f;
     private volatile boolean musicPlaying = false;
-    private volatile String customTrackLabel = "";
-    private volatile String bundledAssetName = "";
+    private volatile int currentTrackIndex = 0;
 
     private MediaPlayer mediaPlayer = null;
     private Thread synthMusicThread = null;
     private volatile boolean synthShouldRun = false;
 
-    public void init(Context context, String customMusicName) {
+    public void init(Context context, GardenPersistence.GameData data, TrackChangeListener listener) {
         this.appContext = context.getApplicationContext();
-        this.customTrackLabel = customMusicName != null ? customMusicName : "";
-        detectBundledAsset();
+        this.trackChangeListener = listener;
+        migrateLegacyCustomMusicIfNeeded(data);
+        rebuildPlaylist(data);
+        this.currentTrackIndex = clampTrackIndex(data.selectedTrackIndex);
+        data.selectedTrackIndex = this.currentTrackIndex;
     }
 
-    private void detectBundledAsset() {
-        bundledAssetName = "";
+    private void migrateLegacyCustomMusicIfNeeded(GardenPersistence.GameData data) {
         if (appContext == null) return;
+        File legacy = new File(appContext.getFilesDir(), CUSTOM_MUSIC_FILENAME);
+        if (legacy.exists() && legacy.length() > 0 && data.customTracks.isEmpty()) {
+            File dir = new File(appContext.getFilesDir(), CUSTOM_MUSIC_DIR);
+            if (!dir.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+            }
+            String migratedName = "track_legacy.audio";
+            File dest = new File(dir, migratedName);
+            if (legacy.renameTo(dest)) {
+                String label = (data.customMusicName == null || data.customMusicName.trim().isEmpty())
+                        ? "Uploaded Music" : data.customMusicName.trim();
+                data.customTracks.add(new GardenPersistence.CustomTrack(migratedName, label));
+            }
+        }
+    }
+
+    public synchronized void rebuildPlaylist(GardenPersistence.GameData data) {
+        playlist.clear();
+        if (appContext == null) return;
+
+        // 1. Scan ALL bundled songs in assets/music/ sorted alphabetically
         try {
             String[] files = appContext.getAssets().list("music");
             if (files != null) {
+                Arrays.sort(files);
                 for (String f : files) {
                     String lower = f.toLowerCase(Locale.US);
                     if (lower.endsWith(".mp3") || lower.endsWith(".ogg")
                             || lower.endsWith(".wav") || lower.endsWith(".m4a")
                             || lower.endsWith(".aac")) {
-                        bundledAssetName = "music/" + f;
-                        break;
+                        playlist.add(new TrackEntry(true, false, "music/" + f, "", prettyAssetTitle(f)));
                     }
                 }
             }
         } catch (Exception ignored) {}
+
+        // 2. Append all uploaded custom songs from custom_music/
+        File dir = new File(appContext.getFilesDir(), CUSTOM_MUSIC_DIR);
+        for (int i = data.customTracks.size() - 1; i >= 0; i--) {
+            GardenPersistence.CustomTrack ct = data.customTracks.get(i);
+            String safeName = new File(ct.fileName).getName();
+            File f = new File(dir, safeName);
+            if (!f.exists() || f.length() <= 0) {
+                data.customTracks.remove(i);
+            }
+        }
+        for (GardenPersistence.CustomTrack ct : data.customTracks) {
+            String safeName = new File(ct.fileName).getName();
+            File f = new File(dir, safeName);
+            if (f.exists() && f.length() > 0) {
+                playlist.add(new TrackEntry(false, true, f.getAbsolutePath(), safeName, ct.displayName));
+            }
+        }
+
+        // Legacy fallback check if still present
+        File legacy = new File(appContext.getFilesDir(), CUSTOM_MUSIC_FILENAME);
+        if (legacy.exists() && legacy.length() > 0) {
+            String label = (data.customMusicName != null && !data.customMusicName.isEmpty())
+                    ? data.customMusicName : "Uploaded Music";
+            playlist.add(new TrackEntry(false, true, legacy.getAbsolutePath(), CUSTOM_MUSIC_FILENAME, label));
+        }
+
+        currentTrackIndex = clampTrackIndex(currentTrackIndex);
+    }
+
+    private String prettyAssetTitle(String fileName) {
+        String s = fileName;
+        int dot = s.lastIndexOf('.');
+        if (dot > 0) s = s.substring(0, dot);
+        s = s.replace('_', ' ').replace('-', ' ').trim();
+        if (s.equalsIgnoreCase("music")) return "Cozy Garden Theme";
+        if (s.isEmpty()) return "Farm Song";
+        return s;
+    }
+
+    private int clampTrackIndex(int idx) {
+        if (playlist.isEmpty()) return 0;
+        if (idx < 0) return playlist.size() - 1;
+        if (idx >= playlist.size()) return 0;
+        return idx;
     }
 
     public void setEnabled(boolean enabled) {
@@ -87,47 +182,110 @@ public final class SoundEngine {
         return musicPlaying;
     }
 
-    public String getCurrentTrackLabel() {
-        if (appContext != null) {
-            File custom = new File(appContext.getFilesDir(), CUSTOM_MUSIC_FILENAME);
-            if (custom.exists() && custom.length() > 0) {
-                return customTrackLabel.isEmpty() ? "Uploaded Music" : customTrackLabel;
-            }
-        }
-        if (!bundledAssetName.isEmpty()) {
-            int slash = bundledAssetName.lastIndexOf('/');
-            return slash >= 0 ? bundledAssetName.substring(slash + 1) : bundledAssetName;
-        }
-        return "Cozy Farm Theme (Built-in)";
+    public synchronized int getTrackCount() {
+        return Math.max(1, playlist.size());
     }
 
-    public boolean hasUploadedMusic() {
-        if (appContext == null) return false;
-        File custom = new File(appContext.getFilesDir(), CUSTOM_MUSIC_FILENAME);
-        return custom.exists() && custom.length() > 0;
+    public synchronized int getCurrentTrackIndex() {
+        return playlist.isEmpty() ? 0 : clampTrackIndex(currentTrackIndex);
     }
 
-    public void reloadCustomMusic(String displayName) {
-        this.customTrackLabel = displayName != null ? displayName : "";
+    public synchronized String getCurrentTrackLabel() {
+        if (playlist.isEmpty()) {
+            return "Cozy Farm Theme (Built-in)";
+        }
+        TrackEntry tr = playlist.get(clampTrackIndex(currentTrackIndex));
+        return tr.label;
+    }
+
+    public synchronized boolean isCurrentTrackUploaded() {
+        if (playlist.isEmpty()) return false;
+        return playlist.get(clampTrackIndex(currentTrackIndex)).isUploaded;
+    }
+
+    public synchronized boolean hasUploadedMusic() {
+        for (TrackEntry t : playlist) {
+            if (t.isUploaded) return true;
+        }
+        return false;
+    }
+
+    public synchronized void addCustomTrack(GardenPersistence.GameData data, String storedFileName, String displayName) {
+        String safeFile = new File(storedFileName).getName();
+        String label = (displayName == null || displayName.trim().isEmpty()) ? "Custom Song" : displayName.trim();
+        data.customTracks.add(new GardenPersistence.CustomTrack(safeFile, label));
+        rebuildPlaylist(data);
+        currentTrackIndex = Math.max(0, playlist.size() - 1);
+        data.selectedTrackIndex = currentTrackIndex;
         stopMusicInternal();
         if (musicEnabled) {
             startMusic();
         }
     }
 
-    public void clearCustomMusic() {
-        this.customTrackLabel = "";
+    public synchronized boolean deleteCurrentCustomTrack(GardenPersistence.GameData data) {
+        if (playlist.isEmpty()) return false;
+        int idx = clampTrackIndex(currentTrackIndex);
+        TrackEntry tr = playlist.get(idx);
+        if (!tr.isUploaded) return false;
+
         stopMusicInternal();
         if (appContext != null) {
-            File custom = new File(appContext.getFilesDir(), CUSTOM_MUSIC_FILENAME);
-            if (custom.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                custom.delete();
+            if (CUSTOM_MUSIC_FILENAME.equals(tr.fileName)) {
+                File legacy = new File(appContext.getFilesDir(), CUSTOM_MUSIC_FILENAME);
+                if (legacy.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    legacy.delete();
+                }
+            } else {
+                File dir = new File(appContext.getFilesDir(), CUSTOM_MUSIC_DIR);
+                File target = new File(dir, new File(tr.fileName).getName());
+                if (target.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                }
             }
         }
+        for (int i = data.customTracks.size() - 1; i >= 0; i--) {
+            if (data.customTracks.get(i).fileName.equals(tr.fileName)) {
+                data.customTracks.remove(i);
+            }
+        }
+        rebuildPlaylist(data);
+        currentTrackIndex = clampTrackIndex(idx);
+        data.selectedTrackIndex = currentTrackIndex;
         if (musicEnabled) {
             startMusic();
         }
+        return true;
+    }
+
+    public synchronized int nextTrack(GardenPersistence.GameData data) {
+        if (playlist.size() <= 1) {
+            if (musicEnabled) restartMusic();
+            return 0;
+        }
+        currentTrackIndex = (currentTrackIndex + 1) % playlist.size();
+        data.selectedTrackIndex = currentTrackIndex;
+        stopMusicInternal();
+        if (musicEnabled) {
+            startMusic();
+        }
+        return currentTrackIndex;
+    }
+
+    public synchronized int prevTrack(GardenPersistence.GameData data) {
+        if (playlist.size() <= 1) {
+            if (musicEnabled) restartMusic();
+            return 0;
+        }
+        currentTrackIndex = (currentTrackIndex - 1 + playlist.size()) % playlist.size();
+        data.selectedTrackIndex = currentTrackIndex;
+        stopMusicInternal();
+        if (musicEnabled) {
+            startMusic();
+        }
+        return currentTrackIndex;
     }
 
     public synchronized void startMusic() {
@@ -198,9 +356,10 @@ public final class SoundEngine {
     }
 
     private boolean tryStartMediaPlayer() {
-        if (appContext == null) return false;
+        if (appContext == null || playlist.isEmpty()) return false;
         releaseMediaPlayer();
-        File custom = new File(appContext.getFilesDir(), CUSTOM_MUSIC_FILENAME);
+        int idx = clampTrackIndex(currentTrackIndex);
+        TrackEntry tr = playlist.get(idx);
         try {
             MediaPlayer mp = new MediaPlayer();
             mp.setAudioAttributes(new AudioAttributes.Builder()
@@ -208,33 +367,16 @@ public final class SoundEngine {
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build());
 
-            if (custom.exists() && custom.length() > 0) {
-                mp.setDataSource(custom.getAbsolutePath());
-            } else if (!bundledAssetName.isEmpty()) {
-                try (AssetFileDescriptor afd = appContext.getAssets().openFd(bundledAssetName)) {
+            if (tr.isAsset) {
+                try (AssetFileDescriptor afd = appContext.getAssets().openFd(tr.path)) {
                     mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
                 }
             } else {
-                mp.release();
-                return false;
+                mp.setDataSource(tr.path);
             }
 
-            mp.setLooping(false); // Managed in OnCompletionListener so auto-replay toggle works cleanly!
-            mp.setOnCompletionListener(player -> {
-                if (musicEnabled && musicAutoReplay) {
-                    try {
-                        player.seekTo(0);
-                        float v = Math.max(0f, Math.min(1f, musicVolume));
-                        player.setVolume(v, v);
-                        player.start();
-                        musicPlaying = true;
-                    } catch (Exception e) {
-                        musicPlaying = false;
-                    }
-                } else {
-                    musicPlaying = false;
-                }
-            });
+            mp.setLooping(false); // Managed in OnCompletionListener so multi-song auto-advance works cleanly!
+            mp.setOnCompletionListener(player -> onTrackFinished(player));
             mp.prepare();
             float v = Math.max(0f, Math.min(1f, musicVolume));
             mp.setVolume(v, v);
@@ -244,6 +386,32 @@ public final class SoundEngine {
         } catch (Exception e) {
             releaseMediaPlayer();
             return false;
+        }
+    }
+
+    private synchronized void onTrackFinished(MediaPlayer finishedPlayer) {
+        if (!musicEnabled || !musicAutoReplay) {
+            musicPlaying = false;
+            return;
+        }
+        if (playlist.size() > 1) {
+            currentTrackIndex = (currentTrackIndex + 1) % playlist.size();
+            TrackChangeListener l = trackChangeListener;
+            if (l != null) {
+                l.onTrackChanged(currentTrackIndex);
+            }
+            stopMusicInternal();
+            startMusic();
+        } else {
+            try {
+                finishedPlayer.seekTo(0);
+                float v = Math.max(0f, Math.min(1f, musicVolume));
+                finishedPlayer.setVolume(v, v);
+                finishedPlayer.start();
+                musicPlaying = true;
+            } catch (Exception e) {
+                musicPlaying = false;
+            }
         }
     }
 
@@ -270,7 +438,6 @@ public final class SoundEngine {
         synthShouldRun = true;
         synthMusicThread = new Thread(() -> {
             final int sampleRate = 22050;
-            // Gentle 16-beat cozy farm pentatonic melody (Hz)
             final int[] melody = {
                     523, 659, 784, 659, 880, 784, 659, 587,
                     523, 587, 659, 523, 587, 659, 523, 392,
@@ -329,7 +496,6 @@ public final class SoundEngine {
                             pos += count;
                         }
                     }
-                    // If auto-replay is off, stop once the track finishes playing!
                     if (!musicAutoReplay) {
                         musicPlaying = false;
                         synthShouldRun = false;

@@ -199,4 +199,30 @@ public final class PixelArtDraw {
         fillRect(c, p, x + u * 1.6f, y + u * 6.4f, x + u * 4.8f, y + u * 8.8f, col);
         fillRect(c, p, x + u * 5.5f, y + u * 5.8f, x + u * 8.5f, y + u * 8.2f, col);
     }
+
+    public static void drawFriendsIcon(Canvas c, Paint p, float x, float y, float sz) {
+        float u = sz / 10f;
+        // Left farmer (straw hat + green shirt)
+        fillRect(c, p, x + u * 0.8f, y + u * 2.0f, x + u * 4.4f, y + u * 3.1f, 0xffefd068);
+        fillRect(c, p, x + u * 1.6f, y + u * 3.1f, x + u * 3.6f, y + u * 5.0f, 0xfff5caa0);
+        fillRect(c, p, x + u * 1.0f, y + u * 5.2f, x + u * 4.2f, y + u * 8.8f, 0xff7ad45a);
+        // Right friend (blue shirt)
+        fillRect(c, p, x + u * 5.4f, y + u * 1.6f, x + u * 9.0f, y + u * 2.7f, 0xffd97d42);
+        fillRect(c, p, x + u * 6.2f, y + u * 2.7f, x + u * 8.2f, y + u * 4.6f, 0xfff5caa0);
+        fillRect(c, p, x + u * 5.6f, y + u * 4.8f, x + u * 8.8f, y + u * 8.8f, 0xff5fa8e8);
+    }
+
+    public static void drawChatIcon(Canvas c, Paint p, float x, float y, float sz) {
+        float u = sz / 10f;
+        drawPixelFrame(c, p, x + u * 0.6f, y + u * 1.2f, x + u * 9.4f, y + u * 7.2f,
+                0xfffff6d6, 0xff221912, 0xffffffff, 0xffd2be8a, Math.max(1.5f, u * 0.7f));
+        // Speech tail
+        fillRect(c, p, x + u * 2.2f, y + u * 7.0f, x + u * 4.2f, y + u * 8.4f, 0xff221912);
+        fillRect(c, p, x + u * 2.4f, y + u * 6.8f, x + u * 3.8f, y + u * 7.9f, 0xfffff6d6);
+        fillRect(c, p, x + u * 2.0f, y + u * 8.2f, x + u * 3.2f, y + u * 9.2f, 0xff221912);
+        // 3 pixel dots inside bubble
+        fillRect(c, p, x + u * 2.6f, y + u * 3.7f, x + u * 3.7f, y + u * 4.8f, 0xff497d36);
+        fillRect(c, p, x + u * 4.5f, y + u * 3.7f, x + u * 5.6f, y + u * 4.8f, 0xff497d36);
+        fillRect(c, p, x + u * 6.4f, y + u * 3.7f, x + u * 7.5f, y + u * 4.8f, 0xff497d36);
+    }
 }

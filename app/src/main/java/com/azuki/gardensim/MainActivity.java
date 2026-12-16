@@ -37,8 +37,19 @@ public class MainActivity extends Activity {
         gameView = new GardenGameView(this);
         gameView.setCloudInputDelegate(this::showTextInputDialog);
         gameView.setMusicPickerDelegate(this::launchMusicPicker);
+        gameView.setOpenUrlDelegate(this::openExternalUrl);
         setContentView(gameView);
         applyImmersiveFullscreen();
+    }
+
+    private void openExternalUrl(String url) {
+        if (url == null) return;
+        String trimmed = url.trim();
+        if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) return;
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(trimmed));
+            startActivity(intent);
+        } catch (Exception ignored) {}
     }
 
     private void launchMusicPicker(GardenGameView.MusicPickCallback callback) {
@@ -50,7 +61,7 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, REQ_PICK_MUSIC);
         } catch (Exception e) {
             if (pendingMusicCallback != null) {
-                pendingMusicCallback.onPicked(false, "No file picker found");
+                pendingMusicCallback.onPicked(false, "", "No file picker found");
                 pendingMusicCallback = null;
             }
         }
@@ -64,15 +75,22 @@ public class MainActivity extends Activity {
             GardenGameView.MusicPickCallback cb = pendingMusicCallback;
             pendingMusicCallback = null;
             if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-                if (cb != null) cb.onPicked(false, "Cancelled");
+                if (cb != null) cb.onPicked(false, "", "Cancelled");
                 applyImmersiveFullscreen();
                 return;
             }
             Uri uri = data.getData();
             new Thread(() -> {
                 String name = queryDisplayName(uri);
-                File dest = new File(getFilesDir(), SoundEngine.CUSTOM_MUSIC_FILENAME);
-                File tmp = new File(getFilesDir(), SoundEngine.CUSTOM_MUSIC_FILENAME + ".tmp");
+                File musicDir = new File(getFilesDir(), SoundEngine.CUSTOM_MUSIC_DIR);
+                if (!musicDir.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    musicDir.mkdirs();
+                }
+                String safeExt = extractSafeAudioExt(name);
+                String storedName = "track_" + System.currentTimeMillis() + safeExt;
+                File dest = new File(musicDir, storedName);
+                File tmp = new File(musicDir, storedName + ".tmp");
                 boolean ok = false;
                 try (InputStream in = getContentResolver().openInputStream(uri);
                      FileOutputStream out = new FileOutputStream(tmp)) {
@@ -103,12 +121,23 @@ public class MainActivity extends Activity {
                 final String finalName = name;
                 runOnUiThread(() -> {
                     if (cb != null) {
-                        cb.onPicked(finalOk, finalOk ? finalName : "Could not read audio file");
+                        cb.onPicked(finalOk, finalOk ? storedName : "", finalOk ? finalName : "Could not read audio file");
                     }
                     applyImmersiveFullscreen();
                 });
             }, "music-import-thread").start();
         }
+    }
+
+    private String extractSafeAudioExt(String name) {
+        if (name == null) return ".audio";
+        String lower = name.toLowerCase(java.util.Locale.US);
+        if (lower.endsWith(".mp3")) return ".mp3";
+        if (lower.endsWith(".ogg")) return ".ogg";
+        if (lower.endsWith(".wav")) return ".wav";
+        if (lower.endsWith(".m4a")) return ".m4a";
+        if (lower.endsWith(".aac")) return ".aac";
+        return ".audio";
     }
 
     private String queryDisplayName(Uri uri) {
@@ -125,12 +154,15 @@ public class MainActivity extends Activity {
     }
 
     private void showTextInputDialog(String title, String hint, String initialValue,
-                                     boolean uppercase, GardenGameView.TextResultCallback callback) {
+                                     boolean uppercase, boolean numericOnly, GardenGameView.TextResultCallback callback) {
         EditText input = new EditText(this);
         input.setHint(hint);
         input.setText(initialValue != null ? initialValue : "");
         input.setSingleLine(true);
-        if (uppercase) {
+        if (numericOnly) {
+            input.setInputType(InputType.TYPE_CLASS_NUMBER);
+            input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(10)});
+        } else if (uppercase) {
             input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
             input.setFilters(new InputFilter[]{new InputFilter.AllCaps(), new InputFilter.LengthFilter(16)});
         } else {

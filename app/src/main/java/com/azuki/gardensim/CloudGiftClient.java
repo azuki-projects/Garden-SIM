@@ -21,11 +21,44 @@ import java.util.concurrent.Executors;
 public final class CloudGiftClient {
 
     /**
-     * Put your Garden Sim Node.js cloud server URL directly here, e.g.:
-     * "https://your-garden-server.example.com" or "http://10.0.2.2:3000"
-     * Leave empty ("") to fall back to BuildConfig.GARDEN_API_URL.
+     * Garden Sim Node.js cloud server URL configured directly in code.
      */
     public static final String MANUAL_CLOUD_URL = "https://garden-sim.onrender.com";
+
+    public static final class UpdateInfo {
+        public final boolean outdated;
+        public final int latestVersionCode;
+        public final String latestVersionName;
+        public final String message;
+        public final String downloadUrl;
+
+        public UpdateInfo(boolean outdated, int latestVersionCode, String latestVersionName,
+                          String message, String downloadUrl) {
+            this.outdated = outdated;
+            this.latestVersionCode = latestVersionCode;
+            this.latestVersionName = latestVersionName;
+            this.message = message;
+            this.downloadUrl = downloadUrl;
+        }
+    }
+
+    public static final class GiftDraft {
+        public final String giftType;
+        public final int cropIndex;
+        public final int amount;
+        public final float weightKg;
+        public final String quality;
+        public final int basketIndex;
+
+        public GiftDraft(String giftType, int cropIndex, int amount, float weightKg, String quality, int basketIndex) {
+            this.giftType = giftType;
+            this.cropIndex = cropIndex;
+            this.amount = amount;
+            this.weightKg = weightKg;
+            this.quality = quality;
+            this.basketIndex = basketIndex;
+        }
+    }
 
     public static final class InboxGift {
         public final String giftId;
@@ -74,6 +107,79 @@ public final class CloudGiftClient {
         }
     }
 
+    public static final class FriendEntry {
+        public final String cloudId;
+        public final String displayName;
+        public final int level;
+        public final float totalKg;
+
+        public FriendEntry(String cloudId, String displayName, int level, float totalKg) {
+            this.cloudId = cloudId;
+            this.displayName = displayName;
+            this.level = level;
+            this.totalKg = totalKg;
+        }
+    }
+
+    public static final class FriendRequestEntry {
+        public final String cloudId;
+        public final String displayName;
+        public final int level;
+
+        public FriendRequestEntry(String cloudId, String displayName, int level) {
+            this.cloudId = cloudId;
+            this.displayName = displayName;
+            this.level = level;
+        }
+    }
+
+    public static final class DiscoverPlayerEntry {
+        public final String cloudId;
+        public final String displayName;
+        public final int level;
+        public final float totalKg;
+        public final String relation; // NONE, FRIEND, INCOMING, OUTGOING
+
+        public DiscoverPlayerEntry(String cloudId, String displayName, int level, float totalKg, String relation) {
+            this.cloudId = cloudId;
+            this.displayName = displayName;
+            this.level = level;
+            this.totalKg = totalKg;
+            this.relation = relation;
+        }
+    }
+
+    public static final class ChatMessage {
+        public final String id;
+        public final String senderCloudId;
+        public final String senderDisplayName;
+        public final int senderLevel;
+        public final String message;
+        public final long createdAtMs;
+
+        public ChatMessage(String id, String senderCloudId, String senderDisplayName,
+                           int senderLevel, String message, long createdAtMs) {
+            this.id = id;
+            this.senderCloudId = senderCloudId;
+            this.senderDisplayName = senderDisplayName;
+            this.senderLevel = senderLevel;
+            this.message = message;
+            this.createdAtMs = createdAtMs;
+        }
+    }
+
+    public static final class FriendsBundle {
+        public final List<FriendEntry> friends;
+        public final List<FriendRequestEntry> incoming;
+        public final List<FriendRequestEntry> outgoing;
+
+        public FriendsBundle(List<FriendEntry> friends, List<FriendRequestEntry> incoming, List<FriendRequestEntry> outgoing) {
+            this.friends = friends;
+            this.incoming = incoming;
+            this.outgoing = outgoing;
+        }
+    }
+
     public interface ResultCallback {
         void onComplete(boolean ok, String message);
     }
@@ -94,14 +200,36 @@ public final class CloudGiftClient {
         void onComplete(boolean ok, List<LeaderboardEntry> entries, String message);
     }
 
+    public interface FriendsCallback {
+        void onComplete(boolean ok, FriendsBundle bundle, String message);
+    }
+
+    public interface DiscoverCallback {
+        void onComplete(boolean ok, List<DiscoverPlayerEntry> players, String message);
+    }
+
+    public interface ChatCallback {
+        void onComplete(boolean ok, List<ChatMessage> messages, long retryAfterMs, String message);
+    }
+
+    public interface UpdateCallback {
+        void onComplete(boolean ok, UpdateInfo info, String message);
+    }
+
+    public interface AutoOutdatedListener {
+        void onOutdatedDetected(UpdateInfo info);
+    }
+
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private volatile AutoOutdatedListener autoOutdatedListener;
+
+    public void setAutoOutdatedListener(AutoOutdatedListener listener) {
+        this.autoOutdatedListener = listener;
+    }
 
     private String getBaseUrl() {
         String raw = MANUAL_CLOUD_URL;
-        if (raw == null || raw.trim().isEmpty()) {
-            raw = BuildConfig.GARDEN_API_URL;
-        }
         if (raw == null) return "";
         raw = raw.trim();
         while (raw.endsWith("/")) {
@@ -116,6 +244,35 @@ public final class CloudGiftClient {
 
     public void shutdown() {
         executor.shutdownNow();
+    }
+
+    public void checkAppUpdate(UpdateCallback cb) {
+        executor.execute(() -> {
+            try {
+                String path = "/api/version?versionCode=" + BuildConfig.VERSION_CODE
+                        + "&versionName=" + java.net.URLEncoder.encode(BuildConfig.VERSION_NAME, "UTF-8");
+                JSONObject res = requestJson("GET", path, null, null);
+                UpdateInfo info = parseUpdateInfo(res);
+                post(() -> cb.onComplete(true, info, info.message));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, null, formatError(e)));
+            }
+        });
+    }
+
+    private UpdateInfo parseUpdateInfo(JSONObject res) {
+        boolean outdated = res.optBoolean("outdated", false);
+        int latestCode = res.optInt("latestVersionCode", BuildConfig.VERSION_CODE);
+        String latestName = res.optString("latestVersionName", BuildConfig.VERSION_NAME);
+        String msg = res.optString("message",
+                outdated ? "Your game version is outdated. Please update it." : "You are up to date!");
+        String dl = res.optString("downloadUrl", getBaseUrl() + "/app/game.apk").trim();
+        if (dl.startsWith("/")) {
+            dl = getBaseUrl() + dl;
+        } else if (!dl.startsWith("https://") && !dl.startsWith("http://")) {
+            dl = getBaseUrl() + "/app/game.apk";
+        }
+        return new UpdateInfo(outdated, latestCode, latestName, msg, dl);
     }
 
     public void syncSave(GardenPersistence.GameData data, ResultCallback cb) {
@@ -234,6 +391,13 @@ public final class CloudGiftClient {
     public void sendGift(GardenPersistence.GameData data, String recipientCloudId, String giftType,
                          int cropIndex, int amount, float weightKg, String quality, String message,
                          ResultCallback cb) {
+        List<GiftDraft> one = new ArrayList<>();
+        one.add(new GiftDraft(giftType, cropIndex, amount, weightKg, quality, -1));
+        sendGifts(data, recipientCloudId, one, message, cb);
+    }
+
+    public void sendGifts(GardenPersistence.GameData data, String recipientCloudId,
+                          List<GiftDraft> items, String message, ResultCallback cb) {
         executor.execute(() -> {
             try {
                 // Ensure sender profile exists in MongoDB before sending
@@ -247,15 +411,25 @@ public final class CloudGiftClient {
                 body.put("senderCloudId", data.cloudId);
                 body.put("senderDisplayName", data.displayName);
                 body.put("recipientCloudId", recipientCloudId.trim().toUpperCase());
-                body.put("giftType", giftType);
-                body.put("cropIndex", cropIndex);
-                body.put("amount", amount);
-                body.put("weightKg", weightKg);
-                body.put("quality", quality);
                 body.put("message", message);
 
+                JSONArray itemsArr = new JSONArray();
+                for (GiftDraft d : items) {
+                    JSONObject itemObj = new JSONObject();
+                    itemObj.put("giftType", d.giftType);
+                    itemObj.put("cropIndex", d.cropIndex);
+                    itemObj.put("amount", d.amount);
+                    itemObj.put("weightKg", d.weightKg);
+                    itemObj.put("quality", d.quality);
+                    itemsArr.put(itemObj);
+                }
+                body.put("items", itemsArr);
+
                 requestJson("POST", "/api/gifts/send", body, data.syncToken);
-                post(() -> cb.onComplete(true, "Gift delivered to " + recipientCloudId.trim().toUpperCase() + "!"));
+                String okMsg = items.size() > 1
+                        ? (items.size() + " gifts delivered to " + recipientCloudId.trim().toUpperCase() + "!")
+                        : ("Gift delivered to " + recipientCloudId.trim().toUpperCase() + "!");
+                post(() -> cb.onComplete(true, okMsg));
             } catch (Exception e) {
                 post(() -> cb.onComplete(false, formatError(e)));
             }
@@ -292,6 +466,213 @@ public final class CloudGiftClient {
         });
     }
 
+    private void ensureProfileSynced(GardenPersistence.GameData data) throws Exception {
+        JSONObject syncBody = new JSONObject();
+        syncBody.put("cloudId", data.cloudId);
+        syncBody.put("displayName", data.displayName);
+        syncBody.put("farmState", GardenPersistence.toCloudFarmJson(data));
+        requestJson("POST", "/api/players/sync", syncBody, data.syncToken);
+    }
+
+    public void fetchFriends(GardenPersistence.GameData data, FriendsCallback cb) {
+        executor.execute(() -> {
+            try {
+                ensureProfileSynced(data);
+                JSONObject res = requestJson("GET", "/api/friends/list/" + data.cloudId, null, data.syncToken);
+                List<FriendEntry> friends = new ArrayList<>();
+                JSONArray fArr = res.optJSONArray("friends");
+                if (fArr != null) {
+                    for (int i = 0; i < fArr.length(); i++) {
+                        JSONObject o = fArr.optJSONObject(i);
+                        if (o == null) continue;
+                        friends.add(new FriendEntry(
+                                o.optString("cloudId", ""),
+                                o.optString("displayName", "Gardener"),
+                                o.optInt("level", 1),
+                                (float) o.optDouble("totalKg", 0.0)
+                        ));
+                    }
+                }
+                List<FriendRequestEntry> incoming = parseReqArray(res.optJSONArray("incoming"));
+                List<FriendRequestEntry> outgoing = parseReqArray(res.optJSONArray("outgoing"));
+                FriendsBundle bundle = new FriendsBundle(friends, incoming, outgoing);
+                String msg = friends.size() + " friend(s), " + incoming.size() + " request(s)";
+                post(() -> cb.onComplete(true, bundle, msg));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, new FriendsBundle(new ArrayList<>(), new ArrayList<>(), new ArrayList<>()), formatError(e)));
+            }
+        });
+    }
+
+    private List<FriendRequestEntry> parseReqArray(JSONArray arr) {
+        List<FriendRequestEntry> list = new ArrayList<>();
+        if (arr == null) return list;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            list.add(new FriendRequestEntry(
+                    o.optString("cloudId", ""),
+                    o.optString("displayName", "Gardener"),
+                    o.optInt("level", 1)
+            ));
+        }
+        return list;
+    }
+
+    public void discoverPlayers(GardenPersistence.GameData data, String query, DiscoverCallback cb) {
+        executor.execute(() -> {
+            try {
+                ensureProfileSynced(data);
+                String q = query == null ? "" : query.trim();
+                String path = "/api/friends/discover/" + data.cloudId;
+                if (!q.isEmpty()) {
+                    path += "?q=" + java.net.URLEncoder.encode(q, "UTF-8");
+                }
+                JSONObject res = requestJson("GET", path, null, data.syncToken);
+                List<DiscoverPlayerEntry> list = new ArrayList<>();
+                JSONArray arr = res.optJSONArray("players");
+                if (arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject o = arr.optJSONObject(i);
+                        if (o == null) continue;
+                        list.add(new DiscoverPlayerEntry(
+                                o.optString("cloudId", ""),
+                                o.optString("displayName", "Gardener"),
+                                o.optInt("level", 1),
+                                (float) o.optDouble("totalKg", 0.0),
+                                o.optString("relation", "NONE")
+                        ));
+                    }
+                }
+                post(() -> cb.onComplete(true, list, list.isEmpty() ? "No other players found" : list.size() + " gardener(s) found"));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, new ArrayList<>(), formatError(e)));
+            }
+        });
+    }
+
+    public void sendFriendRequest(GardenPersistence.GameData data, String targetCloudId, ResultCallback cb) {
+        executor.execute(() -> {
+            try {
+                ensureProfileSynced(data);
+                JSONObject body = new JSONObject();
+                body.put("cloudId", data.cloudId);
+                body.put("targetCloudId", targetCloudId.trim().toUpperCase());
+                JSONObject res = requestJson("POST", "/api/friends/request", body, data.syncToken);
+                String msg = res.optString("message", "Friend request sent!");
+                post(() -> cb.onComplete(true, msg));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, formatError(e)));
+            }
+        });
+    }
+
+    public void respondFriendRequest(GardenPersistence.GameData data, String targetCloudId, String action, ResultCallback cb) {
+        executor.execute(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("cloudId", data.cloudId);
+                body.put("targetCloudId", targetCloudId.trim().toUpperCase());
+                body.put("action", action);
+                JSONObject res = requestJson("POST", "/api/friends/respond", body, data.syncToken);
+                String msg = res.optString("message", "Updated!");
+                post(() -> cb.onComplete(true, msg));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, formatError(e)));
+            }
+        });
+    }
+
+    public void removeFriend(GardenPersistence.GameData data, String targetCloudId, ResultCallback cb) {
+        executor.execute(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("cloudId", data.cloudId);
+                body.put("targetCloudId", targetCloudId.trim().toUpperCase());
+                JSONObject res = requestJson("POST", "/api/friends/remove", body, data.syncToken);
+                String msg = res.optString("message", "Friend removed");
+                post(() -> cb.onComplete(true, msg));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, formatError(e)));
+            }
+        });
+    }
+
+    private List<ChatMessage> parseChatArray(JSONArray arr) {
+        List<ChatMessage> list = new ArrayList<>();
+        if (arr == null) return list;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            list.add(new ChatMessage(
+                    o.optString("id", ""),
+                    o.optString("senderCloudId", ""),
+                    o.optString("senderDisplayName", "Gardener"),
+                    o.optInt("senderLevel", 1),
+                    o.optString("message", ""),
+                    o.optLong("createdAtMs", System.currentTimeMillis())
+            ));
+        }
+        return list;
+    }
+
+    public void fetchGlobalChat(ChatCallback cb) {
+        executor.execute(() -> {
+            try {
+                JSONObject res = requestJson("GET", "/api/chat?limit=40", null, null);
+                List<ChatMessage> list = parseChatArray(res.optJSONArray("messages"));
+                String msg = list.isEmpty() ? "No chat messages yet - say hi!" : ("Live chat (" + list.size() + " msgs)");
+                post(() -> cb.onComplete(true, list, 0L, msg));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, new ArrayList<>(), 0L, formatError(e)));
+            }
+        });
+    }
+
+    public void sendGlobalChat(GardenPersistence.GameData data, String text, ChatCallback cb) {
+        executor.execute(() -> {
+            try {
+                if ("Not synced yet".equals(data.lastCloudSync)) {
+                    ensureProfileSynced(data);
+                }
+                JSONObject body = new JSONObject();
+                body.put("cloudId", data.cloudId);
+                body.put("message", text);
+
+                JSONObject res;
+                try {
+                    res = requestJson("POST", "/api/chat", body, data.syncToken);
+                } catch (ServerApiException apiEx) {
+                    if (apiEx.statusCode == 404) {
+                        ensureProfileSynced(data);
+                        res = requestJson("POST", "/api/chat", body, data.syncToken);
+                    } else {
+                        throw apiEx;
+                    }
+                }
+                List<ChatMessage> list = parseChatArray(res.optJSONArray("messages"));
+                long cdMs = res.optLong("cooldownMs", 5000L);
+                post(() -> cb.onComplete(true, list, cdMs, "Message sent!"));
+            } catch (ServerApiException apiEx) {
+                long retryMs = apiEx.payload != null ? apiEx.payload.optLong("retryAfterMs", 0L) : 0L;
+                post(() -> cb.onComplete(false, null, retryMs, apiEx.getMessage()));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, null, 0L, formatError(e)));
+            }
+        });
+    }
+
+    private static final class ServerApiException extends IllegalStateException {
+        final int statusCode;
+        final JSONObject payload;
+
+        ServerApiException(int statusCode, String message, JSONObject payload) {
+            super(message);
+            this.statusCode = statusCode;
+            this.payload = payload;
+        }
+    }
+
     private JSONObject requestJson(String method, String path, JSONObject body, String bearerToken) throws Exception {
         String base = getBaseUrl();
         if (base.isEmpty()) {
@@ -303,6 +684,8 @@ public final class CloudGiftClient {
         conn.setReadTimeout(8000);
         conn.setRequestMethod(method);
         conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("X-App-Version-Code", String.valueOf(BuildConfig.VERSION_CODE));
+        conn.setRequestProperty("X-App-Version-Name", BuildConfig.VERSION_NAME);
         if (bearerToken != null && !bearerToken.isEmpty()) {
             conn.setRequestProperty("Authorization", "Bearer " + bearerToken);
         }
@@ -331,7 +714,17 @@ public final class CloudGiftClient {
         String raw = sb.toString().trim();
         JSONObject json = raw.isEmpty() ? new JSONObject() : new JSONObject(raw);
         if (code < 200 || code >= 300) {
-            throw new IllegalStateException(json.optString("error", "Server error (" + code + ")"));
+            throw new ServerApiException(code, json.optString("error", "Server error (" + code + ")"), json);
+        }
+        if (json.optBoolean("appOutdated", false)) {
+            JSONObject uObj = json.optJSONObject("updateInfo");
+            if (uObj != null) {
+                UpdateInfo info = parseUpdateInfo(uObj);
+                AutoOutdatedListener l = autoOutdatedListener;
+                if (l != null && info.outdated) {
+                    post(() -> l.onOutdatedDetected(info));
+                }
+            }
         }
         return json;
     }

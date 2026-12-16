@@ -1,6 +1,5 @@
 plugins {
     id "com.android.application"
-    id "com.google.android.libraries.mapsplatform.secrets-gradle-plugin"
 }
 
 android {
@@ -11,8 +10,8 @@ android {
         applicationId "com.azuki.gardensim"
         minSdk 23
         targetSdk 28
-        versionCode 1
-        versionName "0.1.0"
+        versionCode 5
+        versionName "0.5.0"
     }
 
     signingConfigs {
@@ -38,9 +37,4 @@ android {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
-}
-
-secrets {
-    propertiesFileName = ".env"
-    defaultPropertiesFileName = ".env.example"
 }

@@ -24,8 +24,10 @@ public final class CloudSocialPanelRenderer {
                      List<CloudGiftClient.InboxGift> inbox,
                      List<CloudGiftClient.LeaderboardEntry> leaderboard,
                      String recipientId, String recipientPreview,
-                     int selectedGiftOpt, String giftNote,
-                     String statusMessage, boolean busy) {
+                     int selectedGiftOpt, int giftSeedIndex, int giftCropBasketIndex,
+                     int giftCoinAmount, int giftItemQty,
+                     List<CloudGiftClient.GiftDraft> giftBundle,
+                     String giftNote, String statusMessage, boolean busy) {
 
         PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x880c140e);
         float ps = Math.max(0.75f, Math.min(1.30f, data.popupUiScale));
@@ -46,7 +48,7 @@ public final class CloudSocialPanelRenderer {
         // 4 Large Sub-tabs: INBOX | SEND GIFT | RANKS | CLOUD ID
         String[] subTitles = {
                 inbox.isEmpty() ? "INBOX" : "INBOX(" + inbox.size() + ")",
-                "SEND GIFT",
+                giftBundle.isEmpty() ? "SEND GIFT" : "GIFT (" + giftBundle.size() + ")",
                 "RANKS",
                 "CLOUD ID"
         };
@@ -70,7 +72,9 @@ public final class CloudSocialPanelRenderer {
             drawInboxTab(c, p, kenney, extras, data, x, pw, bodyT, bodyB, scrollOffset, inbox, busy);
         } else if (subTab == SUB_SEND) {
             drawSendTab(c, p, kenney, extras, data, x, pw, bodyT, bodyB,
-                    recipientId, recipientPreview, selectedGiftOpt, giftNote, busy);
+                    recipientId, recipientPreview, selectedGiftOpt,
+                    giftSeedIndex, giftCropBasketIndex, giftCoinAmount, giftItemQty,
+                    giftBundle, giftNote, busy);
         } else if (subTab == SUB_LEADERBOARD) {
             drawLeaderboardTab(c, p, extras, data, x, pw, bodyT, bodyB, scrollOffset, leaderboard, busy);
         } else {
@@ -88,10 +92,14 @@ public final class CloudSocialPanelRenderer {
                               float bodyT, float bodyB, int scroll,
                               List<CloudGiftClient.InboxGift> inbox, boolean busy) {
         PixelArtDraw.drawPixelText(c, p, "MY ID: " + data.cloudId + " (" + data.displayName + ")",
-                x + 16, bodyT + 22, 12f, 0xffffe599, true, false);
+                x + 16, bodyT + 22, 11.5f, 0xffffe599, true, false);
 
-        PixelArtDraw.drawGreenButton(c, p, x + pw - 134, bodyT, x + pw - 14, bodyT + 36, !busy);
-        PixelArtDraw.drawPixelText(c, p, "REFRESH", x + pw - 74, bodyT + 23, 11.5f, 0xffffffff, true, true);
+        boolean canClaimAll = !inbox.isEmpty() && !busy;
+        PixelArtDraw.drawWoodButton(c, p, x + pw - 252, bodyT, x + pw - 138, bodyT + 36, canClaimAll, !canClaimAll);
+        PixelArtDraw.drawPixelText(c, p, "CLAIM ALL", x + pw - 195, bodyT + 23, 10.5f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawGreenButton(c, p, x + pw - 132, bodyT, x + pw - 14, bodyT + 36, !busy);
+        PixelArtDraw.drawPixelText(c, p, "REFRESH", x + pw - 73, bodyT + 23, 11f, 0xffffffff, true, true);
 
         float listT = bodyT + 42f;
         if (inbox.isEmpty()) {
@@ -150,7 +158,6 @@ public final class CloudSocialPanelRenderer {
 
         float listT = bodyT + 40f;
         if (entries.isEmpty()) {
-            // Show local player summary card + offline notice
             PixelArtDraw.drawPixelFrame(c, p, x + 14, listT, x + pw - 14, bodyB,
                     0xff223824, 0xff121e14, 0xff446a45, 0xff182819, 2f);
             PixelArtDraw.drawPixelText(c, p, "YOUR LOCAL RECORD", x + pw * 0.5f, listT + 42f, 13.5f, 0xffffe8a4, true, true);
@@ -198,65 +205,196 @@ public final class CloudSocialPanelRenderer {
                              GardenPersistence.GameData data, float x, float pw,
                              float bodyT, float bodyB,
                              String recipientId, String recipientPreview,
-                             int selectedGiftOpt, String giftNote, boolean busy) {
-        PixelArtDraw.drawPixelFrame(c, p, x + 14, bodyT, x + pw - 14, bodyT + 50,
+                             int selectedGiftOpt, int giftSeedIndex, int giftCropBasketIndex,
+                             int giftCoinAmount, int giftItemQty,
+                             List<CloudGiftClient.GiftDraft> giftBundle,
+                             String giftNote, boolean busy) {
+        // 1. Recipient Bar
+        PixelArtDraw.drawPixelFrame(c, p, x + 14, bodyT, x + pw - 14, bodyT + 42f,
                 0xff223824, 0xff121e14, 0xff466f47, 0xff182819, 2f);
         String recDisplay = recipientId.isEmpty() ? "NO RECIPIENT SET" : recipientId;
-        PixelArtDraw.drawPixelText(c, p, "TO: " + recDisplay, x + 24, bodyT + 21, 12f, 0xffffe8a4, true, false);
-        PixelArtDraw.drawPixelText(c, p, recipientPreview.isEmpty() ? "Works even if player is offline!" : recipientPreview,
-                x + 24, bodyT + 40, 9.5f, 0xffbfe0a8, false, false);
+        PixelArtDraw.drawPixelText(c, p, "TO: " + recDisplay, x + 22, bodyT + 18, 11.5f, 0xffffe8a4, true, false);
+        PixelArtDraw.drawPixelText(c, p, recipientPreview.isEmpty() ? "Pick from Friends or enter Cloud ID!" : recipientPreview,
+                x + 22, bodyT + 35, 9f, 0xffbfe0a8, false, false);
 
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 150, bodyT + 5, x + pw - 20, bodyT + 45, true, busy);
-        PixelArtDraw.drawPixelText(c, p, "ENTER ID", x + pw - 85, bodyT + 30, 11.5f, 0xffffffff, true, true);
+        PixelArtDraw.drawGreenButton(c, p, x + pw - 246, bodyT + 4, x + pw - 152, bodyT + 38, !busy);
+        PixelArtDraw.drawPixelText(c, p, "FRIENDS", x + pw - 199, bodyT + 25, 10.5f, 0xffffffff, true, true);
 
-        float optY = bodyT + 58f;
-        float optH = 66f;
+        PixelArtDraw.drawWoodButton(c, p, x + pw - 146, bodyT + 4, x + pw - 20, bodyT + 38, true, busy);
+        PixelArtDraw.drawPixelText(c, p, "ENTER ID", x + pw - 83, bodyT + 25, 11f, 0xffffffff, true, true);
+
+        // 2. Category Selector Pills: COINS | SEEDS | COMPOST | CROPS
+        float optY = bodyT + 47f;
+        float optH = 38f;
         float optW = (pw - 40f) / 4f;
-        GardenModels.CropType selSeed = GardenModels.CropType.values()[data.selectedSeed];
-
+        String[] optLabels = {"COINS", "SEEDS", "COMPOST", "CROPS"};
         for (int i = 0; i < 4; i++) {
             float ox = x + 14f + i * (optW + 4f);
             boolean isSel = selectedGiftOpt == i;
-            PixelArtDraw.drawPixelFrame(c, p, ox, optY, ox + optW, optY + optH,
-                    isSel ? 0xff496e3b : 0xff243c26, 0xff142116,
-                    isSel ? 0xff9ee06f : 0xff446a45, 0xff19291a, 2f);
-
-            float iconX = ox + optW * 0.5f - 14f;
-            if (i == GIFT_OPT_COINS) {
-                PixelArtDraw.drawExtraIcon(c, extras, 7, 0, iconX, optY + 6, 28, 28, p);
-                PixelArtDraw.drawPixelText(c, p, "25 COINS", ox + optW * 0.5f, optY + 51, 10.5f, 0xffffdc64, true, true);
-            } else if (i == GIFT_OPT_SEEDS) {
-                PixelArtDraw.drawCropStage(c, kenney, extras, selSeed, 4, iconX, optY + 6, 28, 28, p);
-                PixelArtDraw.drawPixelText(c, p, selSeed.displayName.toUpperCase(Locale.US) + " x2",
-                        ox + optW * 0.5f, optY + 51, 9.5f, 0xffffffff, true, true);
-            } else if (i == GIFT_OPT_COMPOST) {
-                PixelArtDraw.drawExtraIcon(c, extras, 5, 0, iconX, optY + 6, 28, 28, p);
-                PixelArtDraw.drawPixelText(c, p, "COMPOST x1", ox + optW * 0.5f, optY + 51, 9.5f, 0xffffe57a, true, true);
+            if (isSel) {
+                PixelArtDraw.drawWoodButton(c, p, ox, optY, ox + optW, optY + optH, true, false);
             } else {
-                if (!data.basket.isEmpty()) {
-                    GardenModels.HarvestItem first = data.basket.get(0);
-                    PixelArtDraw.drawCropStage(c, kenney, extras, first.type, 3, iconX, optY + 6, 28, 28, p);
-                    PixelArtDraw.drawPixelText(c, p, String.format(Locale.US, "%.1fKG CROP", first.weightKg),
-                            ox + optW * 0.5f, optY + 51, 9.5f, 0xff9ef27a, true, true);
-                } else {
-                    PixelArtDraw.drawExtraIcon(c, extras, 6, 0, iconX, optY + 6, 28, 28, p);
-                    PixelArtDraw.drawPixelText(c, p, "NO CROP", ox + optW * 0.5f, optY + 51, 9.5f, 0xff8d9c89, true, true);
-                }
+                PixelArtDraw.drawGreenButton(c, p, ox, optY, ox + optW, optY + optH, false);
+            }
+            PixelArtDraw.drawPixelText(c, p, optLabels[i], ox + optW * 0.5f, optY + 24f, 11f, 0xfffff2cf, true, true);
+        }
+
+        // 3. Item & Quantity Picker Card
+        float pickY = optY + optH + 6f;
+        float pickH = 66f;
+        PixelArtDraw.drawPixelFrame(c, p, x + 14, pickY, x + pw - 14, pickY + pickH,
+                0xff223824, 0xff121e14, 0xff466f47, 0xff182819, 2f);
+
+        if (selectedGiftOpt == GIFT_OPT_COINS) {
+            PixelArtDraw.drawExtraIcon(c, extras, 7, 0, x + 22, pickY + 14, 36, 36, p);
+            PixelArtDraw.drawPixelText(c, p, "UNLIMITED COIN SHARE", x + 66, pickY + 26, 11.5f, 0xffffdc64, true, false);
+            PixelArtDraw.drawPixelText(c, p, "OWN: " + data.coins + " COINS (NO LIMIT)", x + 66, pickY + 46, 9.5f, 0xffbfe0a8, false, false);
+
+            // [-] [ AMOUNT (tap to edit) ] [+] [ALL]
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 252, pickY + 14, x + pw - 216, pickY + 52, false, busy);
+            PixelArtDraw.drawPixelText(c, p, "-", x + pw - 234, pickY + 38, 15f, 0xffffffff, true, true);
+
+            PixelArtDraw.drawPixelFrame(c, p, x + pw - 212, pickY + 14, x + pw - 118, pickY + 52,
+                    0xff162417, 0xff0d150e, 0xff4c754d, 0xff182619, 2f);
+            PixelArtDraw.drawPixelText(c, p, giftCoinAmount + "G", x + pw - 165, pickY + 34, 11f, 0xffffe582, true, true);
+            PixelArtDraw.drawPixelText(c, p, "TAP TO EDIT", x + pw - 165, pickY + 48, 7.5f, 0xff9ec796, false, true);
+
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 114, pickY + 14, x + pw - 78, pickY + 52, false, busy);
+            PixelArtDraw.drawPixelText(c, p, "+", x + pw - 96, pickY + 38, 15f, 0xffffffff, true, true);
+
+            PixelArtDraw.drawGreenButton(c, p, x + pw - 74, pickY + 14, x + pw - 22, pickY + 52, data.coins > 0);
+            PixelArtDraw.drawPixelText(c, p, "ALL", x + pw - 48, pickY + 37, 10.5f, 0xffffffff, true, true);
+
+        } else if (selectedGiftOpt == GIFT_OPT_SEEDS) {
+            GardenModels.CropType[] crops = GardenModels.CropType.values();
+            int sIdx = Math.max(0, Math.min(crops.length - 1, giftSeedIndex));
+            GardenModels.CropType ct = crops[sIdx];
+            int owned = data.seeds[sIdx];
+
+            // [<] [Icon + Crop Name] [>]
+            PixelArtDraw.drawWoodButton(c, p, x + 20, pickY + 14, x + 52, pickY + 52, false, busy);
+            PixelArtDraw.drawPixelText(c, p, "<", x + 36, pickY + 38, 14f, 0xffffffff, true, true);
+
+            PixelArtDraw.drawCropStage(c, kenney, extras, ct, 4, x + 58, pickY + 15, 34, 34, p);
+            PixelArtDraw.drawPixelText(c, p, ct.displayName.toUpperCase(Locale.US), x + 98, pickY + 28, 11.5f, 0xffffffff, true, false);
+            PixelArtDraw.drawPixelText(c, p, "OWN: " + owned + " SEEDS", x + 98, pickY + 47, 9.5f, owned > 0 ? 0xffa8f278 : 0xffff9e82, false, false);
+
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 292, pickY + 14, x + pw - 260, pickY + 52, false, busy);
+            PixelArtDraw.drawPixelText(c, p, ">", x + pw - 276, pickY + 38, 14f, 0xffffffff, true, true);
+
+            // [-] [qty] [+] [MAX]
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 252, pickY + 14, x + pw - 216, pickY + 52, false, busy);
+            PixelArtDraw.drawPixelText(c, p, "-", x + pw - 234, pickY + 38, 15f, 0xffffffff, true, true);
+
+            PixelArtDraw.drawPixelFrame(c, p, x + pw - 212, pickY + 14, x + pw - 118, pickY + 52,
+                    0xff162417, 0xff0d150e, 0xff4c754d, 0xff182619, 2f);
+            PixelArtDraw.drawPixelText(c, p, "x" + giftItemQty, x + pw - 165, pickY + 34, 12f, 0xffffe582, true, true);
+            PixelArtDraw.drawPixelText(c, p, "TAP QTY", x + pw - 165, pickY + 48, 7.5f, 0xff9ec796, false, true);
+
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 114, pickY + 14, x + pw - 78, pickY + 52, false, busy);
+            PixelArtDraw.drawPixelText(c, p, "+", x + pw - 96, pickY + 38, 15f, 0xffffffff, true, true);
+
+            PixelArtDraw.drawGreenButton(c, p, x + pw - 74, pickY + 14, x + pw - 22, pickY + 52, owned > 0);
+            PixelArtDraw.drawPixelText(c, p, "MAX", x + pw - 48, pickY + 37, 10.5f, 0xffffffff, true, true);
+
+        } else if (selectedGiftOpt == GIFT_OPT_COMPOST) {
+            PixelArtDraw.drawExtraIcon(c, extras, 5, 0, x + 22, pickY + 14, 36, 36, p);
+            PixelArtDraw.drawPixelText(c, p, "RICH COMPOST", x + 66, pickY + 26, 12f, 0xffffe57a, true, false);
+            PixelArtDraw.drawPixelText(c, p, "OWN: " + data.fertilizerCount + " IN BAG", x + 66, pickY + 46, 9.5f, 0xffbfe0a8, false, false);
+
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 252, pickY + 14, x + pw - 216, pickY + 52, false, busy);
+            PixelArtDraw.drawPixelText(c, p, "-", x + pw - 234, pickY + 38, 15f, 0xffffffff, true, true);
+
+            PixelArtDraw.drawPixelFrame(c, p, x + pw - 212, pickY + 14, x + pw - 118, pickY + 52,
+                    0xff162417, 0xff0d150e, 0xff4c754d, 0xff182619, 2f);
+            PixelArtDraw.drawPixelText(c, p, "x" + giftItemQty, x + pw - 165, pickY + 34, 12f, 0xffffe582, true, true);
+            PixelArtDraw.drawPixelText(c, p, "TAP QTY", x + pw - 165, pickY + 48, 7.5f, 0xff9ec796, false, true);
+
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 114, pickY + 14, x + pw - 78, pickY + 52, false, busy);
+            PixelArtDraw.drawPixelText(c, p, "+", x + pw - 96, pickY + 38, 15f, 0xffffffff, true, true);
+
+            PixelArtDraw.drawGreenButton(c, p, x + pw - 74, pickY + 14, x + pw - 22, pickY + 52, data.fertilizerCount > 0);
+            PixelArtDraw.drawPixelText(c, p, "MAX", x + pw - 48, pickY + 37, 10.5f, 0xffffffff, true, true);
+
+        } else {
+            // CROPS selector from Harvest Basket
+            if (data.basket.isEmpty()) {
+                PixelArtDraw.drawExtraIcon(c, extras, 6, 0, x + 22, pickY + 14, 36, 36, p);
+                PixelArtDraw.drawPixelText(c, p, "HARVEST BASKET IS EMPTY", x + 68, pickY + 28, 12f, 0xffffb38a, true, false);
+                PixelArtDraw.drawPixelText(c, p, "Harvest ripe crops in your garden first to select and gift them!",
+                        x + 68, pickY + 48, 9.5f, 0xffbfe0a8, false, false);
+            } else {
+                int bIdx = Math.max(0, Math.min(data.basket.size() - 1, giftCropBasketIndex));
+                GardenModels.HarvestItem item = data.basket.get(bIdx);
+
+                PixelArtDraw.drawWoodButton(c, p, x + 20, pickY + 14, x + 54, pickY + 52, data.basket.size() > 1, data.basket.size() <= 1);
+                PixelArtDraw.drawPixelText(c, p, "<", x + 37, pickY + 38, 14f, 0xffffffff, true, true);
+
+                PixelArtDraw.drawCropStage(c, kenney, extras, item.type, 3, x + 64, pickY + 14, 36, 36, p);
+                PixelArtDraw.drawPixelText(c, p,
+                        String.format(Locale.US, "%s%s - %.2f KG (%s)",
+                                item.favorite ? "FAV* " : "",
+                                item.type.displayName.toUpperCase(Locale.US), item.weightKg, item.quality.tag),
+                        x + 108, pickY + 28, 12f, item.favorite ? 0xffffe566 : item.quality.color, true, false);
+                PixelArtDraw.drawPixelText(c, p,
+                        item.favorite
+                                ? "FAVORITED (UNFAV IN STORAGE TO GIFT)"
+                                : ("STORAGE ITEM " + (bIdx + 1) + " OF " + data.basket.size() + " (TAP < / > TO PICK)"),
+                        x + 108, pickY + 48, 9.5f, item.favorite ? 0xffffb38a : 0xffbfe0a8, false, false);
+
+                PixelArtDraw.drawWoodButton(c, p, x + pw - 54, pickY + 14, x + pw - 20, pickY + 52, data.basket.size() > 1, data.basket.size() <= 1);
+                PixelArtDraw.drawPixelText(c, p, ">", x + pw - 37, pickY + 38, 14f, 0xffffffff, true, true);
             }
         }
 
-        float noteY = optY + optH + 8f;
-        PixelArtDraw.drawPixelFrame(c, p, x + 14, noteY, x + pw - 14, noteY + 38,
+        // 4. Multi-Gift Bundle Bar + Note button
+        float bundleY = pickY + pickH + 6f;
+        PixelArtDraw.drawPixelFrame(c, p, x + 14, bundleY, x + pw - 14, bundleY + 40f,
                 0xff223824, 0xff121e14, 0xff466f47, 0xff182819, 2f);
-        PixelArtDraw.drawPixelText(c, p, "NOTE: \"" + giftNote + "\"", x + 24, noteY + 24, 10.5f, 0xffe4f0d8, false, false);
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 130, noteY + 4, x + pw - 20, noteY + 34, false, busy);
-        PixelArtDraw.drawPixelText(c, p, "EDIT NOTE", x + pw - 75, noteY + 23, 10f, 0xffffffff, true, true);
+        String bundleText = giftBundle.isEmpty()
+                ? ("BUNDLE: 0 (TAP +ADD FOR MULTI-GIFT)  |  NOTE: \"" + giftNote + "\"")
+                : ("BUNDLE (" + giftBundle.size() + " ITEMS READY): " + summarizeBundle(giftBundle));
+        PixelArtDraw.drawPixelText(c, p, bundleText, x + 22, bundleY + 24, 9.5f,
+                giftBundle.isEmpty() ? 0xffd2eab9 : 0xffffe582, !giftBundle.isEmpty(), false);
 
-        float sendY = bodyB - 48f;
+        PixelArtDraw.drawGreenButton(c, p, x + pw - 238, bundleY + 4, x + pw - 152, bundleY + 36, !busy);
+        PixelArtDraw.drawPixelText(c, p, "+ ADD", x + pw - 195, bundleY + 24, 10.5f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawWoodButton(c, p, x + pw - 148, bundleY + 4, x + pw - 96, bundleY + 36, false, giftBundle.isEmpty() || busy);
+        PixelArtDraw.drawPixelText(c, p, "CLR", x + pw - 122, bundleY + 24, 10f, 0xffffffff, true, true);
+
+        PixelArtDraw.drawWoodButton(c, p, x + pw - 92, bundleY + 4, x + pw - 20, bundleY + 36, false, busy);
+        PixelArtDraw.drawPixelText(c, p, "NOTE", x + pw - 56, bundleY + 24, 10f, 0xffffffff, true, true);
+
+        // 5. Send Button
+        float sendY = bodyB - 42f;
         boolean canSend = !busy && !recipientId.isEmpty();
-        PixelArtDraw.drawGreenButton(c, p, x + 28, sendY, x + pw - 28, bodyB, canSend);
-        PixelArtDraw.drawPixelText(c, p, "SEND GIFT TO PLAYER INBOX",
-                x + pw * 0.5f, sendY + 30f, 14f, canSend ? 0xffffffff : 0xff9aa896, true, true);
+        PixelArtDraw.drawGreenButton(c, p, x + 24, sendY, x + pw - 24, bodyB, canSend);
+        String sendLabel = giftBundle.isEmpty()
+                ? "SEND GIFT TO PLAYER INBOX"
+                : ("SEND " + giftBundle.size() + " BUNDLED GIFTS TO INBOX");
+        PixelArtDraw.drawPixelText(c, p, sendLabel,
+                x + pw * 0.5f, sendY + 27f, 13.5f, canSend ? 0xffffffff : 0xff9aa896, true, true);
+    }
+
+    private String summarizeBundle(List<CloudGiftClient.GiftDraft> bundle) {
+        StringBuilder sb = new StringBuilder();
+        int shown = Math.min(3, bundle.size());
+        for (int i = 0; i < shown; i++) {
+            CloudGiftClient.GiftDraft d = bundle.get(i);
+            if (i > 0) sb.append(", ");
+            if ("COINS".equals(d.giftType)) sb.append(d.amount).append("G");
+            else if ("COMPOST".equals(d.giftType)) sb.append("Compost x").append(d.amount);
+            else if ("SEEDS".equals(d.giftType)) {
+                GardenModels.CropType ct = GardenModels.CropType.values()[d.cropIndex];
+                sb.append(ct.displayName).append(" x").append(d.amount);
+            } else {
+                GardenModels.CropType ct = GardenModels.CropType.values()[d.cropIndex];
+                sb.append(ct.displayName).append(" ").append(String.format(Locale.US, "%.1fkg", d.weightKg));
+            }
+        }
+        if (bundle.size() > 3) sb.append(" +").append(bundle.size() - 3).append(" more");
+        return sb.toString();
     }
 
     private void drawProfileTab(Canvas c, Paint p, GardenPersistence.GameData data,

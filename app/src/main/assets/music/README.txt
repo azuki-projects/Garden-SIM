@@ -1,1 +1,1 @@
-Optional: Drop an .mp3, .ogg, or .wav file in this folder to bundle it as default background music, or upload any music track directly inside the in-game Settings menu.
+Drop one or more .mp3, .ogg, .wav, .m4a, or .aac files in this folder to bundle them into the in-game music playlist, or upload additional songs directly inside the in-game Settings menu.

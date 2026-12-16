@@ -7,11 +7,17 @@ import java.util.Random;
 public final class GardenModels {
 
     public static final int START_PLOTS = 12;
-    public static final int MAX_PLOTS = 48;
-    public static final int GRID_MIN_COL = -3;
-    public static final int GRID_MAX_COL = 7;
-    public static final int GRID_MIN_ROW = -1;
-    public static final int GRID_MAX_ROW = 5;
+    public static final int MAX_PLOTS = 50;
+    public static final int MAX_STORAGE = 100;
+    public static final int GRID_MIN_COL = 0;
+    public static final int GRID_MAX_COL = 9;
+    public static final int GRID_MIN_ROW = 0;
+    public static final int GRID_MAX_ROW = 4;
+
+    public static boolean isValidFixedPlotCell(int col, int row) {
+        return col >= GRID_MIN_COL && col <= GRID_MAX_COL
+                && row >= GRID_MIN_ROW && row <= GRID_MAX_ROW;
+    }
 
     public enum Tool {
         PLANT_HARVEST("HAND"),
@@ -209,11 +215,17 @@ public final class GardenModels {
         public final CropType type;
         public final float weightKg;
         public final QualityTier quality;
+        public boolean favorite;
 
         public HarvestItem(CropType type, float weightKg, QualityTier quality) {
+            this(type, weightKg, quality, false);
+        }
+
+        public HarvestItem(CropType type, float weightKg, QualityTier quality, boolean favorite) {
             this.type = type;
             this.weightKg = weightKg;
             this.quality = quality;
+            this.favorite = favorite;
         }
 
         public int computePrice(WeatherType weather, int surgeCropIndex) {
@@ -275,6 +287,16 @@ public final class GardenModels {
             this.vy = vy;
             this.bobPhase = bobPhase;
         }
+    }
+
+    public static final class FarmerState {
+        public float gridX = -0.55f;
+        public float gridY = 1.25f;
+        public float targetX = -0.55f;
+        public float targetY = 1.25f;
+        public boolean facingLeft = false;
+        public boolean walking = false;
+        public float walkPhase = 0f;
     }
 
     public static final class Particle {

@@ -20,6 +20,16 @@ public final class GardenPersistence {
         this.prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
+    public static final class CustomTrack {
+        public final String fileName;
+        public final String displayName;
+
+        public CustomTrack(String fileName, String displayName) {
+            this.fileName = fileName;
+            this.displayName = displayName;
+        }
+    }
+
     public static final class GameData {
         public String cloudId = "";
         public String syncToken = "";
@@ -39,6 +49,8 @@ public final class GardenPersistence {
         public float musicVolume = 0.75f;
         public float sfxVolume = 0.85f;
         public String customMusicName = "";
+        public int selectedTrackIndex = 0;
+        public final List<CustomTrack> customTracks = new ArrayList<>();
         public float mainUiScale = 1.0f;
         public float popupUiScale = 1.0f;
         public int weatherIndex = 0;
@@ -75,14 +87,66 @@ public final class GardenPersistence {
             seeds[2] = 2; // Strawberry
             decorBag[1] = 1; // 1 Flower Bed ready to place
 
-            // Starter scenic props around the farm
-            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.SUNFLOWER, -0.8f, 0.2f));
-            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.WATER_BARREL, 4.3f, 0.1f));
-            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.HAY_BALE, -0.8f, 2.3f));
-            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.FLOWER_PATCH, 4.3f, 2.4f));
-            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.PINE_TREE, -1.6f, -0.4f));
+            // Starter scenic props safely outside Barn, Market, and 10x5 fixed plots
+            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.SUNFLOWER, -0.78f, -0.62f));
+            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.WATER_BARREL, 10.12f, -0.55f));
+            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.HAY_BALE, -0.80f, 4.30f));
+            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.FLOWER_PATCH, 10.12f, 4.25f));
+            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.PINE_TREE, -1.75f, -0.72f));
 
             rebuildDynamicInv(this);
+        }
+    }
+
+    public static void enforceFixedPlotsAndSafeProps(GameData d) {
+        // Keep only unique plots inside fixed 10x5 grid (max 50 plots)
+        List<GardenModels.PlotState> clean = new ArrayList<>();
+        boolean[][] occupied = new boolean[10][5];
+        List<GardenModels.PlotState> overflow = new ArrayList<>();
+        for (GardenModels.PlotState p : d.plots) {
+            if (GardenModels.isValidFixedPlotCell(p.col, p.row) && !occupied[p.col][p.row]) {
+                occupied[p.col][p.row] = true;
+                clean.add(p);
+            } else {
+                overflow.add(p);
+            }
+        }
+        // If legacy save had plots outside 0..9 x 0..4, relocate them into open fixed slots up to MAX_PLOTS
+        for (GardenModels.PlotState p : overflow) {
+            if (clean.size() >= GardenModels.MAX_PLOTS) break;
+            boolean placed = false;
+            for (int r = 0; r < 5 && !placed; r++) {
+                for (int c = 0; c < 10 && !placed; c++) {
+                    if (!occupied[c][r]) {
+                        occupied[c][r] = true;
+                        p.col = c;
+                        p.row = r;
+                        clean.add(p);
+                        placed = true;
+                    }
+                }
+            }
+        }
+        if (clean.size() > GardenModels.MAX_PLOTS) {
+            clean = new ArrayList<>(clean.subList(0, GardenModels.MAX_PLOTS));
+        }
+        d.plots.clear();
+        d.plots.addAll(clean);
+        int maxAdditional = Math.max(0, GardenModels.MAX_PLOTS - d.plots.size());
+        if (d.unlockedPlotPermits > maxAdditional) {
+            d.unlockedPlotPermits = maxAdditional;
+        }
+
+        // Push any legacy placedProps out of the 10x5 plot rectangle ([-0.65..10.02] x [-0.65..5.02])
+        for (int i = 0; i < d.placedProps.size(); i++) {
+            GardenModels.DecorProp prop = d.placedProps.get(i);
+            if (prop.gridX > -0.65f && prop.gridX < 10.02f && prop.gridY > -0.65f && prop.gridY < 5.02f) {
+                if (prop.gridX < 5.0f) {
+                    prop.gridX = -0.82f;
+                } else {
+                    prop.gridX = 10.12f;
+                }
+            }
         }
     }
 
@@ -205,6 +269,22 @@ public final class GardenPersistence {
         d.musicVolume = Math.max(0f, Math.min(1f, prefs.getFloat("music_vol", 0.75f)));
         d.sfxVolume = Math.max(0f, Math.min(1f, prefs.getFloat("sfx_vol", 0.85f)));
         d.customMusicName = prefs.getString("custom_music_name", "");
+        d.selectedTrackIndex = Math.max(0, prefs.getInt("selected_track_idx", 0));
+        String tracksJson = prefs.getString("custom_tracks_json", "");
+        if (!tracksJson.isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(tracksJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    String f = o.optString("f", "");
+                    String n = o.optString("n", "Uploaded Song");
+                    if (!f.isEmpty()) {
+                        d.customTracks.add(new CustomTrack(f, n));
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
         d.mainUiScale = Math.max(0.75f, Math.min(1.30f, prefs.getFloat("main_ui_scale", 1.0f)));
         d.popupUiScale = Math.max(0.75f, Math.min(1.30f, prefs.getFloat("popup_ui_scale", 1.0f)));
         d.weatherIndex = Math.max(0, Math.min(GardenModels.WeatherType.values().length - 1, prefs.getInt("weather_idx", 0)));
@@ -299,22 +379,26 @@ public final class GardenPersistence {
             for (String entry : entries) {
                 if (entry.isEmpty()) continue;
                 String[] parts = entry.split(",");
-                if (parts.length == 3) {
+                if (parts.length >= 3) {
                     try {
                         int typeIdx = Integer.parseInt(parts[0]);
                         float kg = Float.parseFloat(parts[1]);
                         int qualIdx = Integer.parseInt(parts[2]);
+                        boolean fav = parts.length >= 4 && "1".equals(parts[3]);
                         if (typeIdx >= 0 && typeIdx < cropLen && qualIdx >= 0 && qualIdx < GardenModels.QualityTier.values().length) {
                             d.basket.add(new GardenModels.HarvestItem(
                                     GardenModels.CropType.values()[typeIdx],
                                     kg,
-                                    GardenModels.QualityTier.values()[qualIdx]
+                                    GardenModels.QualityTier.values()[qualIdx],
+                                    fav
                             ));
                         }
                     } catch (Exception ignored) {}
                 }
             }
         }
+
+        enforceFixedPlotsAndSafeProps(d);
 
         // Apply offline growth for time away
         applyOfflineGrowth(d, System.currentTimeMillis());
@@ -342,6 +426,7 @@ public final class GardenPersistence {
                 .putFloat("music_vol", d.musicVolume)
                 .putFloat("sfx_vol", d.sfxVolume)
                 .putString("custom_music_name", d.customMusicName)
+                .putInt("selected_track_idx", d.selectedTrackIndex)
                 .putFloat("main_ui_scale", d.mainUiScale)
                 .putFloat("popup_ui_scale", d.popupUiScale)
                 .putInt("weather_idx", d.weatherIndex)
@@ -397,13 +482,23 @@ public final class GardenPersistence {
                 invArr.put(o);
             }
             e.putString("inv_order_json", invArr.toString());
+
+            JSONArray tracksArr = new JSONArray();
+            for (CustomTrack tr : d.customTracks) {
+                JSONObject o = new JSONObject();
+                o.put("f", tr.fileName);
+                o.put("n", tr.displayName);
+                tracksArr.put(o);
+            }
+            e.putString("custom_tracks_json", tracksArr.toString());
         } catch (Exception ignored) {}
 
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < d.basket.size(); i++) {
             GardenModels.HarvestItem item = d.basket.get(i);
             if (i > 0) sb.append(';');
-            sb.append(item.type.ordinal()).append(',').append(item.weightKg).append(',').append(item.quality.ordinal());
+            sb.append(item.type.ordinal()).append(',').append(item.weightKg).append(',').append(item.quality.ordinal())
+                    .append(',').append(item.favorite ? '1' : '0');
         }
         e.putString("basket_items", sb.toString());
         e.apply();
@@ -472,6 +567,7 @@ public final class GardenPersistence {
             bo.put("t", item.type.ordinal());
             bo.put("k", item.weightKg);
             bo.put("q", item.quality.ordinal());
+            bo.put("fav", item.favorite);
             basketArr.put(bo);
         }
         state.put("basket", basketArr);
@@ -559,12 +655,14 @@ public final class GardenPersistence {
                         d.basket.add(new GardenModels.HarvestItem(
                                 GardenModels.CropType.values()[tIdx],
                                 kg,
-                                GardenModels.QualityTier.values()[qIdx]
+                                GardenModels.QualityTier.values()[qIdx],
+                                bo.optBoolean("fav", false)
                         ));
                     }
                 }
             }
         }
+        enforceFixedPlotsAndSafeProps(d);
         rebuildDynamicInv(d);
         applyOfflineGrowth(d, System.currentTimeMillis());
     }
