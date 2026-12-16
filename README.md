@@ -6,12 +6,12 @@
 
 ## Android / CodeAssist project
 
-This repository is a standard Android Gradle project. Open the repository root in CodeAssist (or Android Studio) and sync Gradle.
+Open the repository root in CodeAssist and sync the Gradle project.
 
 - Language: Java
 - Rendering: Native Android Canvas (no WebView)
 - Orientation: Landscape
-- Minimum Android version: Android 6.0 (API 23)
+- Minimum Android: 6.0 (API 23)
 - Compile SDK: 35
 - Android Gradle Plugin: 8.6.1
 - Gradle: 8.7
@@ -33,24 +33,24 @@ APK output:
 
 ## Current prototype
 
-- Native Android game activity
-- Landscape fullscreen display
-- Isometric tile world
+- Native Android fullscreen activity
+- Animated pixel-art loading screen with title, growing crop stages and progress bar
+- Creator and contributor credits
+- Isometric tile garden
 - Drag-to-pan camera
-- Pixelated grass, soil and tilled plots drawn with pixel-style Canvas primitives
-- Basic plant sprite shapes
+- Pixel-style grass, soil and tilled plot details
+- Basic plant visuals
 - Starter HUD
 
-## Planned
+## Next systems
 
-1. Dedicated pixel-art texture atlas and animated sprites
-2. Loading screen with growing plant and animated title
-3. Selectable soil plots and planting
-4. Crop growth stages and harvesting
-5. Shop, selling, inventory and quick slots
-6. Timestamp-based offline crop growth and local saves
-7. Garden expansion
-8. Optional online features in a later update
+1. Dedicated reusable pixel-art texture atlas and sprite assets
+2. Selectable soil plots and planting
+3. Crop growth stages, harvesting and timestamp-based offline growth
+4. Shop, selling, inventory and quick slots
+5. Local save system
+6. Garden expansion
+7. Optional online features in a later release
 
 ## Credits
 
