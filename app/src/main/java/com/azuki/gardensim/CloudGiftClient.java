@@ -20,6 +20,13 @@ import java.util.concurrent.Executors;
 
 public final class CloudGiftClient {
 
+    /**
+     * Put your Garden Sim Node.js cloud server URL directly here, e.g.:
+     * "https://your-garden-server.example.com" or "http://10.0.2.2:3000"
+     * Leave empty ("") to fall back to BuildConfig.GARDEN_API_URL.
+     */
+    public static final String MANUAL_CLOUD_URL = "https://garden-sim.onrender.com";
+
     public static final class InboxGift {
         public final String giftId;
         public final String senderCloudId;
@@ -91,7 +98,10 @@ public final class CloudGiftClient {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private String getBaseUrl() {
-        String raw = BuildConfig.GARDEN_API_URL;
+        String raw = MANUAL_CLOUD_URL;
+        if (raw == null || raw.trim().isEmpty()) {
+            raw = BuildConfig.GARDEN_API_URL;
+        }
         if (raw == null) return "";
         raw = raw.trim();
         while (raw.endsWith("/")) {

@@ -1817,7 +1817,7 @@ public class GardenGameView extends View {
 
     private void refreshLeaderboard(boolean playTone) {
         if (!cloudClient.isConfigured()) {
-            cloudStatus = "Set GARDEN_API_URL in Secrets for global leaderboard";
+            cloudStatus = "Set MANUAL_CLOUD_URL in CloudGiftClient.java";
             return;
         }
         cloudBusy = true;
@@ -1838,7 +1838,7 @@ public class GardenGameView extends View {
 
     private void refreshInbox(boolean playTone) {
         if (!cloudClient.isConfigured()) {
-            cloudStatus = "Set GARDEN_API_URL in Secrets to enable cloud";
+            cloudStatus = "Set MANUAL_CLOUD_URL in CloudGiftClient.java";
             return;
         }
         cloudBusy = true;
@@ -1993,7 +1993,7 @@ public class GardenGameView extends View {
 
     private void syncCloudSave(boolean playTone) {
         if (!cloudClient.isConfigured()) {
-            cloudStatus = "Set GARDEN_API_URL in Secrets to enable cloud";
+            cloudStatus = "Set MANUAL_CLOUD_URL in CloudGiftClient.java";
             return;
         }
         cloudBusy = true;
@@ -2014,7 +2014,7 @@ public class GardenGameView extends View {
 
     private void loadCloudSave() {
         if (!cloudClient.isConfigured()) {
-            cloudStatus = "Set GARDEN_API_URL in Secrets to enable cloud";
+            cloudStatus = "Set MANUAL_CLOUD_URL in CloudGiftClient.java";
             return;
         }
         cloudBusy = true;
