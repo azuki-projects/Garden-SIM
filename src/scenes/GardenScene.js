@@ -12,10 +12,20 @@ export default class GardenScene extends Phaser.Scene {
     this.lastPointer = null;
   }
 
+  preload() {
+    this.load.svg("grass-tile", "/assets/grass-tile.svg", { width: 64, height: 32 });
+    this.load.svg("soil-tile", "/assets/soil-tile.svg", { width: 64, height: 32 });
+    this.load.svg("tilled-tile", "/assets/tilled-tile.svg", { width: 64, height: 32 });
+    this.load.svg("sprout", "/assets/sprout.svg", { width: 32, height: 48 });
+    this.load.svg("growing-plant", "/assets/growing-plant.svg", { width: 40, height: 56 });
+    this.load.svg("carrot-mature", "/assets/carrot-mature.svg", { width: 48, height: 64 });
+  }
+
   create() {
     this.cameras.main.setBackgroundColor("#18251c");
     this.worldLayer = this.add.container(0, 0);
     this.drawPrototypeWorld();
+    this.drawTextureShowcase();
     this.centerCamera();
     this.setupCameraDrag();
     this.setupResize();
@@ -27,66 +37,52 @@ export default class GardenScene extends Phaser.Scene {
       fontStyle: "bold"
     }).setScrollFactor(0).setDepth(1000);
 
-    this.add.text(18, 40, "ENGINE PROTOTYPE  •  DRAG TO MOVE", {
+    this.add.text(18, 40, "ISOMETRIC ENGINE  •  DRAG TO MOVE", {
       fontFamily: "monospace",
       fontSize: "9px",
       color: "#a9c19b"
     }).setScrollFactor(0).setDepth(1000);
   }
 
-  drawPrototypeWorld() {
-    const graphics = this.add.graphics();
-    const halfW = TILE_WIDTH / 2;
-    const halfH = TILE_HEIGHT / 2;
+  tilePosition(col, row) {
+    return {
+      x: (col - row) * (TILE_WIDTH / 2),
+      y: (col + row) * (TILE_HEIGHT / 2)
+    };
+  }
 
+  drawPrototypeWorld() {
     for (let row = 0; row < MAP_ROWS; row += 1) {
       for (let col = 0; col < MAP_COLUMNS; col += 1) {
-        const x = (col - row) * halfW;
-        const y = (col + row) * halfH;
+        const { x, y } = this.tilePosition(col, row);
         const isGarden = col >= 7 && col <= 16 && row >= 5 && row <= 14;
         const isUnlocked = col >= 9 && col <= 14 && row >= 7 && row <= 12;
         const isPlot = isUnlocked && col % 2 === 0 && row % 2 === 0;
 
-        let fill = ((row + col) % 2 === 0) ? 0x477b43 : 0x3f713d;
-        if (isGarden) fill = ((row + col) % 2 === 0) ? 0x8a6744 : 0x79583b;
-        if (isUnlocked) fill = ((row + col) % 2 === 0) ? 0x9a754b : 0x896640;
-        if (isPlot) fill = 0x65472f;
+        const key = isPlot ? "tilled-tile" : isGarden ? "soil-tile" : "grass-tile";
+        const tile = this.add.image(x, y, key);
 
-        graphics.fillStyle(fill, 1);
-        graphics.lineStyle(1, 0x263d2a, 0.55);
-        graphics.beginPath();
-        graphics.moveTo(x, y - halfH);
-        graphics.lineTo(x + halfW, y);
-        graphics.lineTo(x, y + halfH);
-        graphics.lineTo(x - halfW, y);
-        graphics.closePath();
-        graphics.fillPath();
-        graphics.strokePath();
-
-        if (isPlot) {
-          graphics.fillStyle(0x765538, 1);
-          graphics.fillPoints([
-            { x: x, y: y - 7 },
-            { x: x + 15, y: y },
-            { x: x, y: y + 7 },
-            { x: x - 15, y: y }
-          ], true);
-        }
-
-        if (isGarden && !isUnlocked && (row + col) % 3 === 0) {
-          graphics.fillStyle(0x354d32, 0.55);
-          graphics.fillPoints([
-            { x: x, y: y - 5 },
-            { x: x + 7, y: y },
-            { x: x, y: y + 5 },
-            { x: x - 7, y: y }
-          ], true);
-        }
+        if (isGarden && !isUnlocked) tile.setTint(0x82907a);
+        this.worldLayer.add(tile);
       }
     }
 
-    this.worldLayer.add(graphics);
     this.worldLayer.setDepth(0);
+  }
+
+  drawTextureShowcase() {
+    const examples = [
+      { col: 10, row: 8, key: "sprout", depth: 2 },
+      { col: 12, row: 8, key: "growing-plant", depth: 3 },
+      { col: 14, row: 8, key: "carrot-mature", depth: 4 }
+    ];
+
+    for (const item of examples) {
+      const { x, y } = this.tilePosition(item.col, item.row);
+      const plant = this.add.image(x, y - 5, item.key);
+      plant.setOrigin(0.5, 0.85);
+      plant.setDepth(y + item.depth);
+    }
   }
 
   centerCamera() {
