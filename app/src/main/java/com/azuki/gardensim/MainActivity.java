@@ -1,20 +1,32 @@
 package com.azuki.gardensim;
 
+import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -22,9 +34,20 @@ import java.io.InputStream;
 
 public class MainActivity extends Activity {
     private static final int REQ_PICK_MUSIC = 4091;
+    private static final int REQ_POST_NOTIFICATIONS = 4092;
+    private static final String PREFS_PERM = "garden_perm_v1";
+    private static final String KEY_ASKED_NOTIF = "asked_post_notifications";
 
+    private FrameLayout rootContainer;
     private GardenGameView gameView;
+    private View inlineInputBackdrop;
+    private EditText inlineInputField;
+    private GardenGameView.TextResultCallback pendingInlineCallback;
+    private float activeInlineBottomPx = -1f;
+    private boolean inlineInputActive = false;
     private GardenGameView.MusicPickCallback pendingMusicCallback;
+
+    private final ViewTreeObserver.OnGlobalLayoutListener keyboardLayoutListener = this::updateKeyboardAvoidance;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -34,11 +57,100 @@ public class MainActivity extends Activity {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
         }
+        getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                        | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+        );
+
+        rootContainer = new FrameLayout(this);
         gameView = new GardenGameView(this);
-        gameView.setCloudInputDelegate(this::showTextInputDialog);
+        gameView.setCloudInputDelegate(this::showInlineTextInput);
         gameView.setMusicPickerDelegate(this::launchMusicPicker);
         gameView.setOpenUrlDelegate(this::openExternalUrl);
-        setContentView(gameView);
+        gameView.setNotificationPermissionDelegate(this::requestNotificationPermissionIfNeeded);
+        rootContainer.addView(gameView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        inlineInputBackdrop = new View(this);
+        inlineInputBackdrop.setBackgroundColor(0x00000000);
+        inlineInputBackdrop.setVisibility(View.GONE);
+        inlineInputBackdrop.setOnClickListener(v -> finishInlineInput(true));
+        rootContainer.addView(inlineInputBackdrop, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+
+        inlineInputField = new EditText(this);
+        inlineInputField.setVisibility(View.GONE);
+        inlineInputField.setSingleLine(true);
+        inlineInputField.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        inlineInputField.setTextColor(0xffffffff);
+        inlineInputField.setHintTextColor(0xff9ec796);
+        inlineInputField.setTypeface(PixelFontHelper.getBodyFont());
+        inlineInputField.setIncludeFontPadding(false);
+        inlineInputField.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE
+                    || actionId == EditorInfo.IME_ACTION_SEND
+                    || actionId == EditorInfo.IME_ACTION_GO
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                finishInlineInput(true);
+                return true;
+            }
+            return false;
+        });
+        inlineInputField.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode == KeyEvent.KEYCODE_BACK && event != null && event.getAction() == KeyEvent.ACTION_UP) {
+                finishInlineInput(false);
+                return true;
+            }
+            return false;
+        });
+        rootContainer.addView(inlineInputField, new FrameLayout.LayoutParams(200, 48));
+        rootContainer.getViewTreeObserver().addOnGlobalLayoutListener(keyboardLayoutListener);
+
+        setContentView(rootContainer);
+        applyImmersiveFullscreen();
+        FarmNotificationHelper.ensureChannel(this);
+        handleNotificationIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleNotificationIntent(intent);
+    }
+
+    private void handleNotificationIntent(Intent intent) {
+        if (intent == null || gameView == null) return;
+        String target = intent.getStringExtra(FarmNotificationHelper.EXTRA_OPEN_PANEL);
+        if (target != null && !target.isEmpty()) {
+            intent.removeExtra(FarmNotificationHelper.EXTRA_OPEN_PANEL);
+            gameView.openPanelFromNotification(target);
+        }
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        SharedPreferences prefs = getSharedPreferences(PREFS_PERM, Context.MODE_PRIVATE);
+        if (prefs.getBoolean(KEY_ASKED_NOTIF, false)) {
+            return;
+        }
+        prefs.edit().putBoolean(KEY_ASKED_NOTIF, true).apply();
+        try {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         applyImmersiveFullscreen();
     }
 
@@ -153,35 +265,148 @@ public class MainActivity extends Activity {
         return "Custom Track";
     }
 
-    private void showTextInputDialog(String title, String hint, String initialValue,
-                                     boolean uppercase, boolean numericOnly, GardenGameView.TextResultCallback callback) {
-        EditText input = new EditText(this);
-        input.setHint(hint);
-        input.setText(initialValue != null ? initialValue : "");
-        input.setSingleLine(true);
-        if (numericOnly) {
-            input.setInputType(InputType.TYPE_CLASS_NUMBER);
-            input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(10)});
-        } else if (uppercase) {
-            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-            input.setFilters(new InputFilter[]{new InputFilter.AllCaps(), new InputFilter.LengthFilter(16)});
-        } else {
-            input.setInputType(InputType.TYPE_CLASS_TEXT);
-            input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(48)});
+    private void showInlineTextInput(String hint, String initialValue,
+                                     boolean uppercase, boolean numericOnly,
+                                     int maxLength, boolean imeSend,
+                                     float screenL, float screenT, float screenR, float screenB,
+                                     GardenGameView.TextResultCallback callback) {
+        if (rootContainer == null || inlineInputField == null) return;
+        if (inlineInputActive) {
+            finishInlineInput(false);
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setView(input)
-                .setPositiveButton("OK", (d, w) -> {
-                    if (callback != null) {
-                        callback.onResult(input.getText().toString());
-                    }
-                    applyImmersiveFullscreen();
-                })
-                .setNegativeButton("Cancel", (d, w) -> applyImmersiveFullscreen())
-                .setOnDismissListener(d -> applyImmersiveFullscreen())
-                .show();
+        int rootW = Math.max(320, rootContainer.getWidth());
+        int rootH = Math.max(200, rootContainer.getHeight());
+        float density = getResources().getDisplayMetrics().density;
+
+        int boxW = Math.max((int) (92 * density), Math.round(screenR - screenL));
+        int boxH = Math.max((int) (34 * density), Math.round(screenB - screenT));
+        boxW = Math.min(boxW, rootW - 8);
+        boxH = Math.min(boxH, rootH - 8);
+
+        int left = Math.max(4, Math.min(rootW - boxW - 4, Math.round(screenL)));
+        int top = Math.max(4, Math.min(rootH - boxH - 4, Math.round(screenT)));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xff162417);
+        bg.setStroke(Math.max(2, Math.round(2f * density)), 0xffa8f278);
+        bg.setCornerRadius(0f);
+        inlineInputField.setBackground(bg);
+
+        int hPad = Math.max(8, Math.round(8f * density));
+        inlineInputField.setPadding(hPad, 0, hPad, 0);
+        float textPx = Math.max(12f * density * 0.85f, Math.min(22f * density, boxH * 0.44f));
+        inlineInputField.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx);
+        inlineInputField.setTypeface(PixelFontHelper.getBodyFont());
+
+        int limit = Math.max(1, maxLength);
+        if (numericOnly) {
+            inlineInputField.setInputType(InputType.TYPE_CLASS_NUMBER);
+            inlineInputField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
+        } else if (uppercase) {
+            inlineInputField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+            inlineInputField.setFilters(new InputFilter[]{new InputFilter.AllCaps(), new InputFilter.LengthFilter(limit)});
+        } else {
+            inlineInputField.setInputType(InputType.TYPE_CLASS_TEXT);
+            inlineInputField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
+        }
+
+        int imeBase = imeSend ? EditorInfo.IME_ACTION_SEND : EditorInfo.IME_ACTION_DONE;
+        inlineInputField.setImeOptions(imeBase | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+
+        inlineInputField.setHint(hint != null ? hint : "");
+        String init = initialValue != null ? initialValue : "";
+        inlineInputField.setText(init);
+        inlineInputField.setSelection(init.length());
+
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) inlineInputField.getLayoutParams();
+        lp.width = boxW;
+        lp.height = boxH;
+        lp.leftMargin = left;
+        lp.topMargin = top;
+        inlineInputField.setLayoutParams(lp);
+
+        pendingInlineCallback = callback;
+        activeInlineBottomPx = top + boxH;
+        inlineInputActive = true;
+
+        inlineInputBackdrop.setVisibility(View.VISIBLE);
+        inlineInputField.setVisibility(View.VISIBLE);
+        inlineInputField.requestFocus();
+        inlineInputField.post(() -> {
+            if (!inlineInputActive) return;
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(inlineInputField, InputMethodManager.SHOW_IMPLICIT);
+            }
+            updateKeyboardAvoidance();
+        });
+    }
+
+    private void updateKeyboardAvoidance() {
+        if (rootContainer == null) return;
+        if (!inlineInputActive || activeInlineBottomPx <= 0f) {
+            if (rootContainer.getTranslationY() != 0f) {
+                rootContainer.setTranslationY(0f);
+            }
+            return;
+        }
+        int rootH = rootContainer.getHeight();
+        if (rootH <= 0) return;
+
+        int visBottom = rootH;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsets wi = rootContainer.getRootWindowInsets();
+            if (wi != null) {
+                int imeBottom = wi.getInsets(WindowInsets.Type.ime()).bottom;
+                if (imeBottom > 0) {
+                    visBottom = rootH - imeBottom;
+                }
+            }
+        }
+        if (visBottom == rootH) {
+            Rect vis = new Rect();
+            rootContainer.getWindowVisibleDisplayFrame(vis);
+            if (vis.bottom > 0 && vis.bottom < rootH) {
+                visBottom = vis.bottom;
+            }
+        }
+
+        float pad = 10f * getResources().getDisplayMetrics().density;
+        float overflow = activeInlineBottomPx - (visBottom - pad);
+        rootContainer.setTranslationY(overflow > 0f ? -overflow : 0f);
+    }
+
+    private void finishInlineInput(boolean commit) {
+        if (!inlineInputActive) return;
+        inlineInputActive = false;
+        activeInlineBottomPx = -1f;
+        GardenGameView.TextResultCallback cb = pendingInlineCallback;
+        pendingInlineCallback = null;
+        String text = inlineInputField != null ? inlineInputField.getText().toString() : "";
+
+        if (inlineInputField != null) {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(inlineInputField.getWindowToken(), 0);
+            }
+            inlineInputField.clearFocus();
+            inlineInputField.setVisibility(View.GONE);
+        }
+        if (inlineInputBackdrop != null) {
+            inlineInputBackdrop.setVisibility(View.GONE);
+        }
+        if (rootContainer != null) {
+            rootContainer.setTranslationY(0f);
+        }
+        if (gameView != null) {
+            gameView.requestFocus();
+        }
+        applyImmersiveFullscreen();
+
+        if (commit && cb != null) {
+            cb.onResult(text);
+        }
     }
 
     @Override
@@ -216,6 +441,10 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (inlineInputActive) {
+            finishInlineInput(false);
+            return;
+        }
         if (gameView != null && gameView.handleBackPressed()) {
             return;
         }
@@ -224,6 +453,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (inlineInputActive) {
+            finishInlineInput(false);
+        }
         if (gameView != null) gameView.pauseGame();
         super.onPause();
     }
@@ -232,5 +464,13 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (gameView != null) gameView.resumeGame();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (rootContainer != null) {
+            rootContainer.getViewTreeObserver().removeOnGlobalLayoutListener(keyboardLayoutListener);
+        }
+        super.onDestroy();
     }
 }

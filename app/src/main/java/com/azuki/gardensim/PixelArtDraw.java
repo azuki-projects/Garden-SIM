@@ -13,6 +13,9 @@ public final class PixelArtDraw {
 
     public static void drawKenneyTile(Canvas c, Bitmap atlas, int tileId, float x, float y, float w, float h, Paint paint) {
         if (atlas == null || tileId < 0) return;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setAlpha(255);
         int sx = (tileId % 12) * 16;
         int sy = (tileId / 12) * 16;
         SRC.set(sx, sy, sx + 16, sy + 16);
@@ -23,6 +26,9 @@ public final class PixelArtDraw {
     public static void drawKenneyRegion(Canvas c, Bitmap atlas, int colStart, int rowStart, int cols, int rows,
                                         float x, float y, float w, float h, Paint paint) {
         if (atlas == null) return;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setAlpha(255);
         SRC.set(colStart * 16, rowStart * 16, (colStart + cols) * 16, (rowStart + rows) * 16);
         DST.set((int) x, (int) y, (int) (x + w), (int) (y + h));
         c.drawBitmap(atlas, SRC, DST, paint);
@@ -30,6 +36,9 @@ public final class PixelArtDraw {
 
     public static void drawExtraTile(Canvas c, Bitmap extras, int tileIndex, float x, float y, float w, float h, Paint paint) {
         if (extras == null || tileIndex < 0) return;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setAlpha(255);
         int sx = (tileIndex % 8) * 16;
         int sy = (tileIndex / 8) * 16;
         SRC.set(sx, sy, sx + 16, sy + 16);
@@ -44,6 +53,10 @@ public final class PixelArtDraw {
     public static void drawCropStage(Canvas c, Bitmap kenney, Bitmap extras, GardenModels.CropType type,
                                      int stage, float x, float y, float w, float h, Paint paint) {
         // stage: 0=sprout, 1=mid, 2=ripe, 3=item, 4=pouch
+        if (type.customArtId >= 0) {
+            drawCustomCropStage(c, paint, type.customArtId, stage, x, y, w, h);
+            return;
+        }
         int tile;
         switch (stage) {
             case 0: tile = type.sproutTile; break;
@@ -56,6 +69,95 @@ public final class PixelArtDraw {
             drawExtraTile(c, extras, tile, x, y, w, h, paint);
         } else {
             drawKenneyTile(c, kenney, tile, x, y, w, h, paint);
+        }
+    }
+
+    private static void drawCustomCropStage(Canvas c, Paint p, int artId, int stage,
+                                            float x, float y, float w, float h) {
+        float u = w / 16f;
+        float v = h / 16f;
+        // 0=Pineapple (gold), 1=Dragon Fruit (magenta), 2=Starfruit (bright yellow star), 3=Golden Melon (amber-gold)
+        int mainCol = artId == 0 ? 0xfff5b935 : (artId == 1 ? 0xffe83d84 : (artId == 2 ? 0xffffea54 : 0xffffcf40));
+        int hiCol = artId == 0 ? 0xffffe478 : (artId == 1 ? 0xffff88bc : (artId == 2 ? 0xfffffaad : 0xfffff29e));
+        int shCol = artId == 0 ? 0xffb8741e : (artId == 1 ? 0xff9e1c52 : (artId == 2 ? 0xffd1961d : 0xffc78316));
+        int leafCol = artId == 1 ? 0xff62d450 : 0xff49ab3c;
+        int leafHi = artId == 1 ? 0xff9bf57a : 0xff7ae05e;
+
+        if (stage == 0) {
+            // Cute pixel sprout
+            fillRect(c, p, x + u * 7f, y + v * 9f, x + u * 9f, y + v * 14f, 0xff3b872e);
+            fillRect(c, p, x + u * 4f, y + v * 7f, x + u * 7.5f, y + v * 10f, leafCol);
+            fillRect(c, p, x + u * 8.5f, y + v * 6f, x + u * 12f, y + v * 9.5f, leafHi);
+            return;
+        }
+        if (stage == 1) {
+            // Leafy mid plant with small bud
+            fillRect(c, p, x + u * 4f, y + v * 7f, x + u * 12f, y + v * 14f, 0xff357d2b);
+            fillRect(c, p, x + u * 3f, y + v * 5f, x + u * 7f, y + v * 10f, leafCol);
+            fillRect(c, p, x + u * 9f, y + v * 5f, x + u * 13f, y + v * 10f, leafHi);
+            fillRect(c, p, x + u * 6.5f, y + v * 6f, x + u * 9.5f, y + v * 9.5f, mainCol);
+            return;
+        }
+        if (stage == 4) {
+            // Seed pouch
+            drawPixelFrame(c, p, x + u * 2.5f, y + v * 2f, x + u * 13.5f, y + v * 14.5f,
+                    0xffd6b37c, 0xff281b12, 0xfff4d7a4, 0xff9e7c4e, Math.max(1.2f, u));
+            fillRect(c, p, x + u * 3.5f, y + v * 3f, x + u * 12.5f, y + v * 5f, leafCol);
+            fillRect(c, p, x + u * 5.2f, y + v * 6.2f, x + u * 10.8f, y + v * 12.0f, 0xff2b1e14);
+            fillRect(c, p, x + u * 6f, y + v * 7f, x + u * 10f, y + v * 11f, mainCol);
+            fillRect(c, p, x + u * 6.5f, y + v * 7.5f, x + u * 8f, y + v * 9f, hiCol);
+            return;
+        }
+
+        // stage == 2 (ripe in soil) or stage == 3 (harvested fruit icon)
+        float ox = x;
+        float oy = (stage == 2) ? y - v * 0.5f : y;
+        if (stage == 2) {
+            // Vine/base leaves behind fruit
+            fillRect(c, p, x + u * 2f, y + v * 10f, x + u * 14f, y + v * 14.5f, 0xff347a29);
+            fillRect(c, p, x + u * 3f, y + v * 9f, x + u * 13f, y + v * 12f, leafCol);
+        }
+
+        if (artId == 0) {
+            // Pineapple: spiky crown + diamond gold body
+            fillRect(c, p, ox + u * 6f, oy + v * 1f, ox + u * 10f, oy + v * 5.5f, 0xff2d6b24);
+            fillRect(c, p, ox + u * 4f, oy + v * 2.5f, ox + u * 12f, oy + v * 5.5f, leafCol);
+            fillRect(c, p, ox + u * 7f, oy + v * 1.2f, ox + u * 9f, oy + v * 4.5f, leafHi);
+            drawPixelFrame(c, p, ox + u * 4f, oy + v * 5f, ox + u * 12f, oy + v * 14.2f,
+                    mainCol, 0xff3a220c, hiCol, shCol, Math.max(1.2f, u * 0.9f));
+            fillRect(c, p, ox + u * 6f, oy + v * 7f, ox + u * 7.2f, oy + v * 8.2f, shCol);
+            fillRect(c, p, ox + u * 8.8f, oy + v * 8.5f, ox + u * 10f, oy + v * 9.7f, shCol);
+            fillRect(c, p, ox + u * 6f, oy + v * 10.5f, ox + u * 7.2f, oy + v * 11.7f, shCol);
+        } else if (artId == 1) {
+            // Dragon Fruit: bright magenta body + green flame scales
+            drawPixelFrame(c, p, ox + u * 3.5f, oy + v * 3.5f, ox + u * 12.5f, oy + v * 13.8f,
+                    mainCol, 0xff420a24, hiCol, shCol, Math.max(1.2f, u * 0.9f));
+            fillRect(c, p, ox + u * 6.5f, oy + v * 1.5f, ox + u * 9.5f, oy + v * 4.2f, leafHi);
+            fillRect(c, p, ox + u * 2.2f, oy + v * 6.5f, ox + u * 4.5f, oy + v * 8.2f, leafCol);
+            fillRect(c, p, ox + u * 11.5f, oy + v * 6.5f, ox + u * 13.8f, oy + v * 8.2f, leafHi);
+            fillRect(c, p, ox + u * 2.5f, oy + v * 10f, ox + u * 4.8f, oy + v * 11.5f, leafCol);
+            fillRect(c, p, ox + u * 11.2f, oy + v * 10f, ox + u * 13.5f, oy + v * 11.5f, leafCol);
+            fillRect(c, p, ox + u * 5.8f, oy + v * 6.5f, ox + u * 7.5f, oy + v * 8.2f, 0xffffe6f2);
+        } else if (artId == 2) {
+            // Starfruit: glowing 5-point star silhouette
+            fillRect(c, p, ox + u * 6.2f, oy + v * 1.5f, ox + u * 9.8f, oy + v * 14f, 0xff4f3206);
+            fillRect(c, p, ox + u * 1.8f, oy + v * 5.2f, ox + u * 14.2f, oy + v * 9.2f, 0xff4f3206);
+            fillRect(c, p, ox + u * 3.5f, oy + v * 8.5f, ox + u * 12.5f, oy + v * 13.8f, 0xff4f3206);
+            fillRect(c, p, ox + u * 6.8f, oy + v * 2.2f, ox + u * 9.2f, oy + v * 13.2f, mainCol);
+            fillRect(c, p, ox + u * 2.6f, oy + v * 5.9f, ox + u * 13.4f, oy + v * 8.5f, mainCol);
+            fillRect(c, p, ox + u * 4.4f, oy + v * 8.0f, ox + u * 11.6f, oy + v * 12.8f, shCol);
+            fillRect(c, p, ox + u * 5.5f, oy + v * 6.5f, ox + u * 10.5f, oy + v * 10.5f, mainCol);
+            fillRect(c, p, ox + u * 6.8f, oy + v * 4.5f, ox + u * 8.6f, oy + v * 7.5f, hiCol);
+        } else {
+            // Golden Melon: plump royal gold melon with stem & sparkles
+            fillRect(c, p, ox + u * 7f, oy + v * 1.5f, ox + u * 9f, oy + v * 4.0f, leafCol);
+            fillRect(c, p, ox + u * 8.5f, oy + v * 1.8f, ox + u * 11f, oy + v * 3.2f, leafHi);
+            drawPixelFrame(c, p, ox + u * 2.8f, oy + v * 3.8f, ox + u * 13.2f, oy + v * 14.0f,
+                    mainCol, 0xff472c06, hiCol, shCol, Math.max(1.2f, u * 0.9f));
+            fillRect(c, p, ox + u * 5.5f, oy + v * 4.8f, ox + u * 6.6f, oy + v * 13.0f, shCol);
+            fillRect(c, p, ox + u * 9.4f, oy + v * 4.8f, ox + u * 10.5f, oy + v * 13.0f, shCol);
+            fillRect(c, p, ox + u * 4.2f, oy + v * 5.5f, ox + u * 5.4f, oy + v * 7.2f, 0xffffffff);
+            fillRect(c, p, ox + u * 11.8f, oy + v * 2.2f, ox + u * 13.2f, oy + v * 3.6f, 0xffffffaa);
         }
     }
 

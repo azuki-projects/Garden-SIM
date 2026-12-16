@@ -44,6 +44,7 @@ public final class GardenPersistence {
         public int basketTier = 0;
         public int fertilizerCount = 3;
         public boolean soundEnabled = true;
+        public boolean vibrationEnabled = true;
         public boolean musicEnabled = true;
         public boolean musicAutoReplay = true;
         public float musicVolume = 0.75f;
@@ -264,6 +265,7 @@ public final class GardenPersistence {
         d.basketTier = Math.max(0, Math.min(GardenModels.BasketTier.values().length - 1, prefs.getInt("basket_tier", 0)));
         d.fertilizerCount = prefs.getInt("fertilizer_count", 3);
         d.soundEnabled = prefs.getBoolean("sound_enabled", true);
+        d.vibrationEnabled = prefs.getBoolean("vibration_enabled", true);
         d.musicEnabled = prefs.getBoolean("music_enabled", true);
         d.musicAutoReplay = prefs.getBoolean("music_auto_replay", true);
         d.musicVolume = Math.max(0f, Math.min(1f, prefs.getFloat("music_vol", 0.75f)));
@@ -421,6 +423,7 @@ public final class GardenPersistence {
                 .putInt("basket_tier", d.basketTier)
                 .putInt("fertilizer_count", d.fertilizerCount)
                 .putBoolean("sound_enabled", d.soundEnabled)
+                .putBoolean("vibration_enabled", d.vibrationEnabled)
                 .putBoolean("music_enabled", d.musicEnabled)
                 .putBoolean("music_auto_replay", d.musicAutoReplay)
                 .putFloat("music_vol", d.musicVolume)

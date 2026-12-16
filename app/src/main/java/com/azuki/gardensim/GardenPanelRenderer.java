@@ -461,7 +461,11 @@ public final class GardenPanelRenderer {
     private void drawShopPanel(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
                                GardenPersistence.GameData data, float x, float y, float pw, float ph,
                                int shopSubTab, int scrollRow) {
-        String[] subs = {"SEEDS (12)", "DECOR PROPS (9)", "SUPPLIES"};
+        String[] subs = {
+                "SEEDS (" + GardenModels.CropType.values().length + ")",
+                "DECOR PROPS (" + GardenModels.DecorType.values().length + ")",
+                "SUPPLIES"
+        };
         float tabY = y + 58f;
         float tabH = 38f;
         float tabW = (pw - 36f) / 3f;
@@ -798,20 +802,21 @@ public final class GardenPanelRenderer {
                 x + pw * 0.5f, y + 72, 11f, 0xffd2eab9, false, true);
 
         GardenModels.CropType[] crops = GardenModels.CropType.values();
-        float cellW = (pw - 44f) / 3f;
+        int cols = 4;
+        float cellW = (pw - 52f) / cols;
         float cellH = 48f;
         for (int i = 0; i < crops.length; i++) {
-            int col = i % 3;
-            int row = i / 3;
+            int col = i % cols;
+            int row = i / cols;
             float cx = x + 14 + col * (cellW + 8f);
             float cy = y + 84 + row * (cellH + 6f);
             PixelArtDraw.drawPixelFrame(c, p, cx, cy, cx + cellW, cy + cellH,
                     0xff243c26, 0xff142116, 0xff466e47, 0xff19291a, 2f);
-            PixelArtDraw.drawCropStage(c, kenney, extras, crops[i], 3, cx + 6, cy + 9, 30, 30, p);
+            PixelArtDraw.drawCropStage(c, kenney, extras, crops[i], 3, cx + 4, cy + 11, 26, 26, p);
             float best = data.bestWeightKg[i];
-            String rec = best > 0f ? String.format(Locale.US, "%.2fkg (%dx)", best, data.harvestCounts[i]) : "None yet";
-            PixelArtDraw.drawPixelText(c, p, crops[i].displayName.toUpperCase(Locale.US), cx + 40, cy + 20, 10.5f, 0xffffffff, true, false);
-            PixelArtDraw.drawPixelText(c, p, rec, cx + 40, cy + 37, 9f, best > 0f ? 0xffffdf7a : 0xff99a896, false, false);
+            String rec = best > 0f ? String.format(Locale.US, "%.1fkg (%dx)", best, data.harvestCounts[i]) : ("Lv." + crops[i].unlockLevel);
+            PixelArtDraw.drawPixelText(c, p, crops[i].displayName.toUpperCase(Locale.US), cx + 33, cy + 20, 8.8f, 0xffffffff, true, false);
+            PixelArtDraw.drawPixelText(c, p, rec, cx + 33, cy + 37, 8.5f, best > 0f ? 0xffffdf7a : 0xff99a896, false, false);
         }
 
         float subBtnY = y + ph - 52f;

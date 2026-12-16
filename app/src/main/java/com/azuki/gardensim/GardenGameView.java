@@ -22,7 +22,10 @@ import java.util.Random;
 
 public class GardenGameView extends View {
     public interface CloudInputDelegate {
-        void promptText(String title, String hint, String initialValue, boolean uppercase, boolean numericOnly, TextResultCallback callback);
+        void promptInlineText(String hint, String initialValue, boolean uppercase, boolean numericOnly,
+                              int maxLength, boolean imeSend,
+                              float screenL, float screenT, float screenR, float screenB,
+                              TextResultCallback callback);
     }
 
     public interface TextResultCallback {
@@ -39,6 +42,10 @@ public class GardenGameView extends View {
 
     public interface OpenUrlDelegate {
         void openUrl(String url);
+    }
+
+    public interface NotificationPermissionDelegate {
+        void requestIfNeeded();
     }
 
     private static final long UPDATE_CHECK_INTERVAL_MS = 10L * 60L * 1000L; // 10 minutes
@@ -62,6 +69,8 @@ public class GardenGameView extends View {
     private CloudInputDelegate inputDelegate;
     private MusicPickerDelegate musicPickerDelegate;
     private OpenUrlDelegate openUrlDelegate;
+    private NotificationPermissionDelegate notificationPermissionDelegate;
+    private String pendingNotificationRoute = null;
 
     private Bitmap kenneyAtlas;
     private Bitmap extrasAtlas;
@@ -130,8 +139,10 @@ public class GardenGameView extends View {
     private String chatDraft = "";
     private long chatCooldownUntilMs = 0L;
     private float chatPollAccumSec = 0f;
+    private float socialAlertPollAccumSec = 0f;
     private boolean chatPolling = false;
     private boolean hasUnreadChat = false;
+    private boolean chatInitialSyncDone = false;
     private String lastSeenChatId = "";
 
     private float camX = 0f, camY = 0f;
@@ -184,6 +195,7 @@ public class GardenGameView extends View {
             handler.post(this::invalidate);
         });
         sound.setEnabled(data.soundEnabled);
+        sound.setVibrationEnabled(data.vibrationEnabled);
         sound.setSfxVolume(data.sfxVolume);
         sound.setMusicConfig(data.musicEnabled, data.musicAutoReplay, data.musicVolume);
 
@@ -253,6 +265,9 @@ public class GardenGameView extends View {
         }
         if (!inLoading) {
             sound.onAppResume();
+            refreshInboxSilently();
+            refreshFriendsSilently();
+            refreshGlobalChatSilently();
         }
         if (System.currentTimeMillis() - lastUpdateCheckMs >= UPDATE_CHECK_INTERVAL_MS) {
             checkForUpdates(false);
@@ -300,6 +315,32 @@ public class GardenGameView extends View {
         this.openUrlDelegate = delegate;
     }
 
+    public void setNotificationPermissionDelegate(NotificationPermissionDelegate delegate) {
+        this.notificationPermissionDelegate = delegate;
+    }
+
+    public void openPanelFromNotification(String route) {
+        if (route == null || route.isEmpty()) return;
+        if (inLoading) {
+            pendingNotificationRoute = route;
+            return;
+        }
+        applyNotificationRoute(route);
+        invalidate();
+    }
+
+    private void applyNotificationRoute(String route) {
+        if (FarmNotificationHelper.ROUTE_INBOX.equals(route)) {
+            activePanel = GardenPanelRenderer.PANEL_SOCIAL;
+            socialSubTab = CloudSocialPanelRenderer.SUB_INBOX;
+            socialScroll = 0;
+            refreshInbox(false);
+        } else if (FarmNotificationHelper.ROUTE_FRIENDS.equals(route)) {
+            friendsSubTab = FriendsPanelRenderer.SUB_REQUESTS;
+            openFriendsPopup();
+        }
+    }
+
     @Override
     protected void onDetachedFromWindow() {
         handler.removeCallbacks(loop);
@@ -328,6 +369,18 @@ public class GardenGameView extends View {
         return h * 0.5f + (screenY - h * 0.5f) / ps;
     }
 
+    private float toScreenX(float popupX, int w) {
+        float ps = popupScale();
+        return w * 0.5f + (popupX - w * 0.5f) * ps;
+    }
+
+    private float toScreenY(float popupY, int h) {
+        float ps = popupScale();
+        return h * 0.5f + (popupY - h * 0.5f) * ps;
+    }
+
+
+
     private void stepSimulation() {
         long now = System.currentTimeMillis();
         float dt = Math.min(0.25f, Math.max(0.005f, (now - lastFrameMs) / 1000f));
@@ -347,14 +400,18 @@ public class GardenGameView extends View {
             persistence.save(data);
         }
 
-        if (activePanel == GardenPanelRenderer.PANEL_CHAT) {
-            chatPollAccumSec += dt;
-            if (chatPollAccumSec >= 4.0f && !chatPolling && !cloudBusy) {
-                chatPollAccumSec = 0f;
-                refreshGlobalChatSilently();
-            }
-        } else {
+        float chatInterval = (activePanel == GardenPanelRenderer.PANEL_CHAT) ? 4.0f : 12.0f;
+        chatPollAccumSec += dt;
+        if (chatPollAccumSec >= chatInterval && !chatPolling && !cloudBusy) {
             chatPollAccumSec = 0f;
+            refreshGlobalChatSilently();
+        }
+
+        socialAlertPollAccumSec += dt;
+        if (socialAlertPollAccumSec >= 20.0f && !cloudBusy) {
+            socialAlertPollAccumSec = 0f;
+            refreshInboxSilently();
+            refreshFriendsSilently();
         }
 
         if (now - data.weatherChangedAt > 75_000L) {
@@ -385,7 +442,7 @@ public class GardenGameView extends View {
             }
         }
 
-        // Smoothly walk Farmer toward target (instead of teleporting!)
+        // Smoothly walk Farmer toward target with NO collision blocking (instead of teleporting!)
         float dxF = farmer.targetX - farmer.gridX;
         float dyF = farmer.targetY - farmer.gridY;
         float distF = (float) Math.hypot(dxF, dyF);
@@ -396,21 +453,8 @@ public class GardenGameView extends View {
                 farmer.facingLeft = dxF < 0f;
             }
             float step = Math.min(distF, 3.8f * dt);
-            float nx = farmer.gridX + (dxF / distF) * step;
-            float ny = farmer.gridY + (dyF / distF) * step;
-            float fHalf = 0.22f;
-            if (!worldRenderer.collidesWithWorld(data.placedProps, -1, nx - fHalf, ny - fHalf, fHalf * 2f, fHalf * 2f, false)) {
-                farmer.gridX = nx;
-                farmer.gridY = ny;
-            } else if (!worldRenderer.collidesWithWorld(data.placedProps, -1, nx - fHalf, farmer.gridY - fHalf, fHalf * 2f, fHalf * 2f, false)) {
-                farmer.gridX = nx;
-            } else if (!worldRenderer.collidesWithWorld(data.placedProps, -1, farmer.gridX - fHalf, ny - fHalf, fHalf * 2f, fHalf * 2f, false)) {
-                farmer.gridY = ny;
-            } else {
-                farmer.walking = false;
-                farmer.targetX = farmer.gridX;
-                farmer.targetY = farmer.gridY;
-            }
+            farmer.gridX = farmer.gridX + (dxF / distF) * step;
+            farmer.gridY = farmer.gridY + (dyF / distF) * step;
         } else {
             farmer.gridX = farmer.targetX;
             farmer.gridY = farmer.targetY;
@@ -561,6 +605,14 @@ public class GardenGameView extends View {
                                 "WELCOME BACK! " + offlineGrownOnLoad + " RIPE CROP(S) GREW OFFLINE!", 0xffa6f77b);
                     } else {
                         spawnPopup(w * 0.5f, h * 0.45f, "WELCOME TO YOUR FARM!", 0xffffe582);
+                    }
+                    if (notificationPermissionDelegate != null) {
+                        notificationPermissionDelegate.requestIfNeeded();
+                    }
+                    if (pendingNotificationRoute != null) {
+                        String route = pendingNotificationRoute;
+                        pendingNotificationRoute = null;
+                        applyNotificationRoute(route);
                     }
                     refreshInboxSilently();
                     refreshFriendsSilently();
@@ -1183,13 +1235,11 @@ public class GardenGameView extends View {
             }
         }
 
-        // Walk farmer toward tapped open grass position
+        // Walk farmer toward tapped grass position (no collision blocking)
         float tapGx = (x - worldRenderer.originX) / worldRenderer.plotW;
         float tapGy = (y - worldRenderer.originY) / worldRenderer.plotH;
-        if (!worldRenderer.collidesWithWorld(data.placedProps, -1, tapGx - 0.22f, tapGy - 0.22f, 0.44f, 0.44f, false)) {
-            farmer.targetX = tapGx;
-            farmer.targetY = tapGy;
-        }
+        farmer.targetX = tapGx;
+        farmer.targetY = tapGy;
     }
 
     private void tryBuildPlotAt(float x, float y) {
@@ -1743,6 +1793,7 @@ public class GardenGameView extends View {
         if (y >= bT && y <= bB) {
             if (x < px + pw * 0.5f) {
                 data.soundEnabled = true;
+                data.vibrationEnabled = true;
                 data.musicEnabled = true;
                 data.musicAutoReplay = true;
                 data.musicVolume = 0.75f;
@@ -1750,6 +1801,7 @@ public class GardenGameView extends View {
                 data.mainUiScale = 1.0f;
                 data.popupUiScale = 1.0f;
                 sound.setEnabled(true);
+                sound.setVibrationEnabled(true);
                 sound.setSfxVolume(data.sfxVolume);
                 sound.setMusicConfig(true, true, data.musicVolume);
                 sound.startMusic();
@@ -2075,16 +2127,21 @@ public class GardenGameView extends View {
         }
 
         if (socialSubTab == CloudSocialPanelRenderer.SUB_SEND) {
-            // 1. Friends Picker button & Recipient ID button
+            // 1. Friends Picker button & inline Recipient ID input
             if (y >= bodyT && y <= bodyT + 44f && !cloudBusy) {
                 if (x >= px + pw - 248 && x <= px + pw - 150) {
                     openFriendsPopup();
                     sound.playClick();
                     return;
                 }
-                if (x >= px + pw - 148) {
+                if (x >= px + pw - 148 || (x >= px + 14 && x <= px + pw - 250)) {
                     if (inputDelegate != null) {
-                        inputDelegate.promptText("Recipient Cloud ID", "e.g. GDN-A7B9C2", recipientCloudId, true, false, val -> {
+                        float boxL = toScreenX(px + 14f, w);
+                        float boxT = toScreenY(bodyT + 2f, h);
+                        float boxR = toScreenX(x >= px + pw - 148 ? (px + pw - 18f) : (px + pw - 248f), w);
+                        float boxB = toScreenY(bodyT + 40f, h);
+                        inputDelegate.promptInlineText("e.g. GDN-A7B9C2", recipientCloudId, true, false,
+                                12, false, boxL, boxT, boxR, boxB, val -> {
                             String cleaned = val == null ? "" : val.trim().toUpperCase(Locale.US);
                             if (!cleaned.isEmpty()) {
                                 recipientCloudId = cleaned;
@@ -2133,7 +2190,7 @@ public class GardenGameView extends View {
             float pickY = optY + optH + 6f;
             float pickH = 66f;
             if (y >= pickY && y <= pickY + pickH && !cloudBusy) {
-                handleGiftPickerTap(x, px, pw);
+                handleGiftPickerTap(x, px, pw, pickY, w, h);
                 return;
             }
 
@@ -2148,7 +2205,9 @@ public class GardenGameView extends View {
                     sound.playClick();
                 } else if (x >= px + pw - 92 && x <= px + pw - 18) {
                     if (inputDelegate != null) {
-                        inputDelegate.promptText("Gift Note", "Short message for recipient", giftNote, false, false, val -> {
+                        inputDelegate.promptInlineText("Short gift note...", giftNote, false, false, 80, false,
+                                toScreenX(px + 14f, w), toScreenY(bundleY + 2f, h),
+                                toScreenX(px + pw - 18f, w), toScreenY(bundleY + 38f, h), val -> {
                             if (val != null && !val.trim().isEmpty()) {
                                 giftNote = val.trim();
                                 invalidate();
@@ -2175,9 +2234,11 @@ public class GardenGameView extends View {
                 return;
             }
             float nameY = bodyT + 68f;
-            if (y >= nameY && y <= nameY + 60f && x >= px + pw - 144 && !cloudBusy) {
+            if (y >= nameY && y <= nameY + 60f && x >= px + 14 && x <= px + pw - 14 && !cloudBusy) {
                 if (inputDelegate != null) {
-                    inputDelegate.promptText("Display Username (Display Only)", "Enter display name", data.displayName, false, false, val -> {
+                    inputDelegate.promptInlineText("Enter display name", data.displayName, false, false, 20, false,
+                            toScreenX(px + 18f, w), toScreenY(nameY + 22f, h),
+                            toScreenX(px + pw - 144f, w), toScreenY(nameY + 54f, h), val -> {
                         String cleaned = val == null ? "" : val.trim();
                         if (!cleaned.isEmpty()) {
                             data.displayName = cleaned.length() > 20 ? cleaned.substring(0, 20) : cleaned;
@@ -2210,7 +2271,7 @@ public class GardenGameView extends View {
         return Math.max(0, Math.min(data.seeds.length - 1, current));
     }
 
-    private void handleGiftPickerTap(float x, float px, float pw) {
+    private void handleGiftPickerTap(float x, float px, float pw, float pickY, int w, int h) {
         if (selectedGiftOpt == CloudSocialPanelRenderer.GIFT_OPT_CROP) {
             if (data.basket.isEmpty()) {
                 sound.playError();
@@ -2251,12 +2312,11 @@ public class GardenGameView extends View {
             sound.playClick();
         } else if (x >= px + pw - 212 && x <= px + pw - 118) {
             if (inputDelegate != null) {
-                String title = selectedGiftOpt == CloudSocialPanelRenderer.GIFT_OPT_COINS
-                        ? "Coin Gift Amount (No Limit)"
-                        : "Gift Quantity";
                 String initial = String.valueOf(selectedGiftOpt == CloudSocialPanelRenderer.GIFT_OPT_COINS
                         ? giftCoinAmount : giftItemQty);
-                inputDelegate.promptText(title, "Enter amount", initial, false, true, val -> {
+                inputDelegate.promptInlineText("Amount", initial, false, true, 10, false,
+                        toScreenX(px + pw - 212f, w), toScreenY(pickY + 14f, h),
+                        toScreenX(px + pw - 118f, w), toScreenY(pickY + 52f, h), val -> {
                     try {
                         long parsed = Long.parseLong(val.trim());
                         if (parsed >= 1L) {
@@ -2379,15 +2439,47 @@ public class GardenGameView extends View {
         } catch (Exception ignored) {}
     }
 
+    private void processIncomingGiftNotifications(List<CloudGiftClient.InboxGift> gifts, boolean showBanner) {
+        List<CloudGiftClient.InboxGift> newlyArrived = FarmNotificationHelper.filterNewGifts(getContext(), gifts);
+        if (!newlyArrived.isEmpty()) {
+            FarmNotificationHelper.notifyGifts(getContext(), newlyArrived);
+            sound.playGiftNotify();
+            sound.vibrateSocialAlert();
+            if (showBanner && getWidth() > 0) {
+                String who = newlyArrived.get(0).senderDisplayName;
+                if (who == null || who.trim().isEmpty()) who = "A FARMER";
+                String msg = newlyArrived.size() == 1
+                        ? "NEW GIFT FROM " + who.toUpperCase(Locale.US) + "!"
+                        : newlyArrived.size() + " NEW GIFTS IN INBOX!";
+                spawnPopup(getWidth() * 0.5f, 92f * mainScale(), msg, 0xffffe57a);
+            }
+        }
+    }
+
+    private void processIncomingFriendNotifications(List<CloudGiftClient.FriendRequestEntry> incoming, boolean showBanner) {
+        List<CloudGiftClient.FriendRequestEntry> newlyArrived = FarmNotificationHelper.filterNewFriendRequests(getContext(), incoming);
+        if (!newlyArrived.isEmpty()) {
+            FarmNotificationHelper.notifyFriendRequests(getContext(), newlyArrived);
+            sound.playFriendRequestNotify();
+            sound.vibrateSocialAlert();
+            if (showBanner && getWidth() > 0) {
+                String who = newlyArrived.get(0).displayName;
+                if (who == null || who.trim().isEmpty()) who = "A FARMER";
+                String msg = newlyArrived.size() == 1
+                        ? "FRIEND REQUEST FROM " + who.toUpperCase(Locale.US) + "!"
+                        : newlyArrived.size() + " NEW FRIEND REQUESTS!";
+                spawnPopup(getWidth() * 0.5f, 118f * mainScale(), msg, 0xffa8f278);
+            }
+        }
+    }
+
     private void refreshInboxSilently() {
         if (!cloudClient.isConfigured()) return;
         cloudClient.fetchInbox(data, (ok, gifts, msg) -> {
             if (ok) {
                 inboxGifts.clear();
                 inboxGifts.addAll(gifts);
-                if (!gifts.isEmpty()) {
-                    spawnPopup(getWidth() * 0.5f, 92f * mainScale(), gifts.size() + " GIFT(S) IN INBOX!", 0xffffe57a);
-                }
+                processIncomingGiftNotifications(gifts, true);
                 invalidate();
             }
         });
@@ -2412,10 +2504,7 @@ public class GardenGameView extends View {
                 incomingRequests.addAll(bundle.incoming);
                 outgoingRequests.clear();
                 outgoingRequests.addAll(bundle.outgoing);
-                if (!bundle.incoming.isEmpty()) {
-                    spawnPopup(getWidth() * 0.5f, 118f * mainScale(),
-                            bundle.incoming.size() + " FRIEND REQUEST(S)!", 0xffa8f278);
-                }
+                processIncomingFriendNotifications(bundle.incoming, true);
                 invalidate();
             }
         });
@@ -2433,6 +2522,7 @@ public class GardenGameView extends View {
                 incomingRequests.addAll(bundle.incoming);
                 outgoingRequests.clear();
                 outgoingRequests.addAll(bundle.outgoing);
+                processIncomingFriendNotifications(bundle.incoming, false);
                 if (playTone) sound.playClick();
             } else if (playTone) {
                 sound.playError();
@@ -2607,7 +2697,9 @@ public class GardenGameView extends View {
         if (y >= bodyT && y <= bodyT + 40f && !cloudBusy) {
             if (x >= px + 14 && x <= px + pw - 238) {
                 if (inputDelegate != null) {
-                    inputDelegate.promptText("Search Gardener Name or ID", "Name or GDN-...", friendSearchQuery, false, false, val -> {
+                    inputDelegate.promptInlineText("Name or GDN-...", friendSearchQuery, false, false, 24, true,
+                            toScreenX(px + 14f, w), toScreenY(bodyT, h),
+                            toScreenX(px + pw - 238f, w), toScreenY(bodyT + 38f, h), val -> {
                         friendSearchQuery = val == null ? "" : val.trim();
                         discoverCloudPlayers(friendSearchQuery, true);
                     });
@@ -2617,7 +2709,9 @@ public class GardenGameView extends View {
             }
             if (x >= px + pw - 234 && x <= px + pw - 114) {
                 if (inputDelegate != null) {
-                    inputDelegate.promptText("Add Friend by Cloud ID", "e.g. GDN-A7B9C2", "", true, false, val -> {
+                    inputDelegate.promptInlineText("Friend Cloud ID (e.g. GDN-A7B9C2)", "", true, false, 12, true,
+                            toScreenX(px + 14f, w), toScreenY(bodyT, h),
+                            toScreenX(px + pw - 114f, w), toScreenY(bodyT + 38f, h), val -> {
                         String target = val == null ? "" : val.trim().toUpperCase(Locale.US);
                         if (!target.isEmpty()) {
                             cloudBusy = true;
@@ -2703,28 +2797,64 @@ public class GardenGameView extends View {
         activePanel = GardenPanelRenderer.PANEL_CHAT;
         hasUnreadChat = false;
         chatPollAccumSec = 0f;
-        chatScroll = Math.max(0, chatMessages.size() - 4);
+        chatScroll = Math.max(0, chatMessages.size() - 3);
         refreshGlobalChat(false);
     }
 
     private void applyChatMessages(List<CloudGiftClient.ChatMessage> list, boolean forceScrollBottom) {
         if (list == null) return;
-        int prevMaxScroll = Math.max(0, chatMessages.size() - 4);
+        int prevMaxScroll = Math.max(0, chatMessages.size() - 3);
         boolean wasAtBottom = chatScroll >= prevMaxScroll;
         chatMessages.clear();
         chatMessages.addAll(list);
+
         if (!chatMessages.isEmpty()) {
             String newestId = chatMessages.get(chatMessages.size() - 1).id;
-            if (activePanel == GardenPanelRenderer.PANEL_CHAT) {
+            if (!chatInitialSyncDone) {
+                chatInitialSyncDone = true;
                 lastSeenChatId = newestId;
                 hasUnreadChat = false;
-            } else if (!lastSeenChatId.isEmpty() && !lastSeenChatId.equals(newestId)) {
-                hasUnreadChat = true;
-            } else if (lastSeenChatId.isEmpty()) {
+            } else if (!newestId.equals(lastSeenChatId)) {
+                int startIdx = 0;
+                if (!lastSeenChatId.isEmpty()) {
+                    for (int i = 0; i < chatMessages.size(); i++) {
+                        if (lastSeenChatId.equals(chatMessages.get(i).id)) {
+                            startIdx = i + 1;
+                            break;
+                        }
+                    }
+                }
+                CloudGiftClient.ChatMessage latestOther = null;
+                for (int i = startIdx; i < chatMessages.size(); i++) {
+                    CloudGiftClient.ChatMessage cm = chatMessages.get(i);
+                    boolean isOwn = data.cloudId != null && !data.cloudId.isEmpty()
+                            && data.cloudId.equalsIgnoreCase(cm.senderCloudId);
+                    if (!isOwn) {
+                        latestOther = cm;
+                    }
+                }
                 lastSeenChatId = newestId;
+                if (activePanel == GardenPanelRenderer.PANEL_CHAT) {
+                    hasUnreadChat = false;
+                } else if (latestOther != null) {
+                    hasUnreadChat = true;
+                }
+                if (latestOther != null && !inLoading) {
+                    sound.playChatNotify();
+                    sound.vibrateChat();
+                    if (activePanel != GardenPanelRenderer.PANEL_CHAT && getWidth() > 0) {
+                        String preview = latestOther.message == null ? "" : latestOther.message.trim();
+                        if (preview.length() > 28) preview = preview.substring(0, 25) + "...";
+                        String who = latestOther.senderDisplayName == null ? "Farmer" : latestOther.senderDisplayName;
+                        spawnPopup(getWidth() * 0.5f, 94f * mainScale(), who + ": " + preview, 0xff9ef7ff);
+                    }
+                }
             }
+        } else if (!chatInitialSyncDone) {
+            chatInitialSyncDone = true;
         }
-        int newMaxScroll = Math.max(0, chatMessages.size() - 4);
+
+        int newMaxScroll = Math.max(0, chatMessages.size() - 3);
         if (forceScrollBottom || wasAtBottom) {
             chatScroll = newMaxScroll;
         } else {
@@ -2763,9 +2893,11 @@ public class GardenGameView extends View {
         });
     }
 
-    private void promptAndSendChat() {
+    private void promptAndSendChat(float px, float pw, float inputY, int w, int h) {
         if (inputDelegate == null) return;
-        inputDelegate.promptText("Global Farm Chat", "Message all farmers (max 140 chars)", chatDraft, false, false, val -> {
+        inputDelegate.promptInlineText("Type message (5s cooldown)...", chatDraft, false, false, 140, true,
+                toScreenX(px + 14f, w), toScreenY(inputY, h),
+                toScreenX(px + pw - 138f, w), toScreenY(inputY + 42f, h), val -> {
             if (val == null) return;
             String clean = val.replaceAll("\\s+", " ").trim();
             if (clean.length() > 140) clean = clean.substring(0, 140);
@@ -2836,11 +2968,13 @@ public class GardenGameView extends View {
             return;
         }
 
-        float topY = py + 58f;
-        float topH = 34f;
+        float topY = py + 56f;
+        float topH = 38f;
         if (y >= topY && y <= topY + topH) {
             if (x >= px + 14 && x <= px + pw - 130 && inputDelegate != null) {
-                inputDelegate.promptText("Farmer Display Name", "Your chat name", data.displayName, false, false, val -> {
+                inputDelegate.promptInlineText("Your farmer name", data.displayName, false, false, 20, false,
+                        toScreenX(px + 14f, w), toScreenY(topY, h),
+                        toScreenX(px + pw - 130f, w), toScreenY(topY + topH, h), val -> {
                     String clean = val == null ? "" : val.trim();
                     if (!clean.isEmpty()) {
                         data.displayName = clean.length() > 20 ? clean.substring(0, 20) : clean;
@@ -2860,28 +2994,28 @@ public class GardenGameView extends View {
         }
 
         float listT = topY + topH + 6f;
-        float inputY = py + ph - 74f;
+        float inputY = py + ph - 78f;
         float listB = inputY - 6f;
 
         if (!chatMessages.isEmpty()) {
-            int maxVis = 4;
+            int maxVis = 3;
             int maxScroll = Math.max(0, chatMessages.size() - maxVis);
-            if (x >= px + pw - 52 && y >= listT && y <= listT + 58) {
+            if (x >= px + pw - 52 && y >= listT && y <= listT + 60) {
                 chatScroll = Math.max(0, chatScroll - 1);
                 sound.playClick();
                 return;
             }
-            if (x >= px + pw - 52 && y >= listB - 58 && y <= listB) {
+            if (x >= px + pw - 52 && y >= listB - 60 && y <= listB) {
                 chatScroll = Math.min(maxScroll, chatScroll + 1);
                 sound.playClick();
                 return;
             }
         }
 
-        if (y >= inputY && y <= inputY + 40f && !cloudBusy) {
+        if (y >= inputY && y <= inputY + 44f && !cloudBusy) {
             if (x >= px + 12 && x <= px + pw - 138) {
                 sound.playClick();
-                promptAndSendChat();
+                promptAndSendChat(px, pw, inputY, w, h);
                 return;
             }
             if (x >= px + pw - 134 && x <= px + pw - 12) {
@@ -2891,7 +3025,7 @@ public class GardenGameView extends View {
                     sound.playError();
                 } else if (chatDraft == null || chatDraft.trim().isEmpty()) {
                     sound.playClick();
-                    promptAndSendChat();
+                    promptAndSendChat(px, pw, inputY, w, h);
                 } else {
                     sendChatMessageAction(chatDraft);
                 }
@@ -2942,6 +3076,7 @@ public class GardenGameView extends View {
             if (ok) {
                 inboxGifts.clear();
                 inboxGifts.addAll(gifts);
+                processIncomingGiftNotifications(gifts, false);
                 socialScroll = 0;
                 if (playTone) sound.playClick();
             } else if (playTone) {

@@ -6,6 +6,10 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.media.MediaPlayer;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -47,6 +51,8 @@ public final class SoundEngine {
 
     private volatile boolean sfxEnabled = true;
     private volatile float sfxVolume = 0.85f;
+    private volatile boolean vibrationEnabled = true;
+    private Vibrator cachedVibrator = null;
 
     private volatile boolean musicEnabled = true;
     private volatile boolean musicAutoReplay = true;
@@ -553,6 +559,66 @@ public final class SoundEngine {
 
     public void playError() {
         playSequence(new int[]{240, 180}, new int[]{60, 80}, 0.16f);
+    }
+
+    public void setVibrationEnabled(boolean enabled) {
+        this.vibrationEnabled = enabled;
+    }
+
+    public boolean isVibrationEnabled() {
+        return vibrationEnabled;
+    }
+
+    public void playChatNotify() {
+        playSequence(new int[]{784, 1046}, new int[]{42, 72}, 0.22f);
+    }
+
+    public void playGiftNotify() {
+        playSequence(new int[]{659, 880, 1175}, new int[]{45, 45, 85}, 0.22f);
+    }
+
+    public void playFriendRequestNotify() {
+        playSequence(new int[]{523, 659, 988}, new int[]{45, 50, 80}, 0.20f);
+    }
+
+    public void vibrateChat() {
+        vibratePattern(new long[]{0L, 45L, 55L, 65L});
+    }
+
+    public void vibrateSocialAlert() {
+        vibratePattern(new long[]{0L, 75L, 65L, 110L});
+    }
+
+    @SuppressWarnings("deprecation")
+    private Vibrator getVibrator() {
+        if (appContext == null) return null;
+        if (cachedVibrator != null) return cachedVibrator;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager vm = (VibratorManager) appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) {
+                    cachedVibrator = vm.getDefaultVibrator();
+                }
+            } else {
+                cachedVibrator = (Vibrator) appContext.getSystemService(Context.VIBRATOR_SERVICE);
+            }
+        } catch (Exception ignored) {}
+        return cachedVibrator;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void vibratePattern(long[] timingsMs) {
+        if (!vibrationEnabled || timingsMs == null || timingsMs.length == 0) return;
+        try {
+            Vibrator v = getVibrator();
+            if (v == null || !v.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                v.vibrate(VibrationEffect.createWaveform(timingsMs, -1));
+            } else {
+                v.vibrate(timingsMs, -1);
+            }
+        } catch (SecurityException ignored) {
+        } catch (Exception ignored) {}
     }
 
     public void shutdown() {

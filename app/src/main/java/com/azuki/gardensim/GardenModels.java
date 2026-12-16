@@ -41,7 +41,11 @@ public final class GardenModels {
         CABBAGE("Cabbage", 30, 75_000L, 1.05f, 2.60f, 35, 2, false, 52, 53, 54, 56, 58),
         BLUEBERRY("Blueberry", 36, 82_000L, 0.20f, 0.55f, 155, 3, true, 40, 41, 42, 43, 44),
         PUMPKIN("Pumpkin", 45, 98_000L, 2.80f, 8.40f, 23, 3, true, 0, 1, 2, 3, 4),
-        WATERMELON("Watermelon", 65, 120_000L, 4.50f, 14.00f, 20, 4, true, 48, 49, 50, 51, 52);
+        WATERMELON("Watermelon", 65, 120_000L, 4.50f, 14.00f, 20, 4, true, 48, 49, 50, 51, 52),
+        PINEAPPLE("Pineapple", 95, 145_000L, 2.40f, 6.80f, 46, 5, 0),
+        DRAGON_FRUIT("Dragon Fruit", 135, 175_000L, 1.50f, 4.40f, 98, 6, 1),
+        STARFRUIT("Starfruit", 185, 210_000L, 0.90f, 2.80f, 220, 7, 2),
+        GOLDEN_MELON("Golden Melon", 260, 250_000L, 6.50f, 19.50f, 45, 8, 3);
 
         public final String displayName;
         public final int seedCost;
@@ -56,10 +60,24 @@ public final class GardenModels {
         public final int ripeTile;
         public final int itemTile;
         public final int pouchTile;
+        public final int customArtId;
 
         CropType(String displayName, int seedCost, long growMs, float minWeightKg, float maxWeightKg,
                  int pricePerKg, int unlockLevel, boolean useExtrasSheet,
                  int sproutTile, int midTile, int ripeTile, int itemTile, int pouchTile) {
+            this(displayName, seedCost, growMs, minWeightKg, maxWeightKg, pricePerKg, unlockLevel,
+                    useExtrasSheet, sproutTile, midTile, ripeTile, itemTile, pouchTile, -1);
+        }
+
+        CropType(String displayName, int seedCost, long growMs, float minWeightKg, float maxWeightKg,
+                 int pricePerKg, int unlockLevel, int customArtId) {
+            this(displayName, seedCost, growMs, minWeightKg, maxWeightKg, pricePerKg, unlockLevel,
+                    false, -1, -1, -1, -1, -1, customArtId);
+        }
+
+        CropType(String displayName, int seedCost, long growMs, float minWeightKg, float maxWeightKg,
+                 int pricePerKg, int unlockLevel, boolean useExtrasSheet,
+                 int sproutTile, int midTile, int ripeTile, int itemTile, int pouchTile, int customArtId) {
             this.displayName = displayName;
             this.seedCost = seedCost;
             this.growMs = growMs;
@@ -73,6 +91,7 @@ public final class GardenModels {
             this.ripeTile = ripeTile;
             this.itemTile = itemTile;
             this.pouchTile = pouchTile;
+            this.customArtId = customArtId;
         }
     }
 
@@ -384,7 +403,7 @@ public final class GardenModels {
 
     public static List<LoadingPlant> createLoadingPlants() {
         List<LoadingPlant> list = new ArrayList<>();
-        int[] crops = {0, 2, 1, 5, 10, 3, 7, 11, 4, 9};
+        int[] crops = {0, 2, 12, 5, 10, 13, 7, 11, 14, 15};
         for (int i = 0; i < crops.length; i++) {
             float xRatio = 0.08f + i * 0.092f;
             list.add(new LoadingPlant(xRatio, crops[i], i * 0.11f, 0.22f + (i % 3) * 0.04f));

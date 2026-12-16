@@ -297,22 +297,7 @@ public final class GardenWorldRenderer {
             }
         }
 
-        // 7. Walking Farmer (smooth stride & facing direction instead of teleporting!)
-        float fx = originX + farmer.gridX * plotW;
-        float fy = originY + farmer.gridY * plotH;
-        float fBob = farmer.walking
-                ? (float) Math.abs(Math.sin(farmer.walkPhase * 8f)) * 4.5f
-                : (float) Math.sin(elapsedSec * 3.0f) * 1.5f;
-        // Shadow under farmer
-        PixelArtDraw.fillRect(c, p, fx - 11f, fy + 10f, fx + 11f, fy + 15f, 0x55122014);
-        c.save();
-        if (farmer.facingLeft) {
-            c.scale(-1f, 1f, fx, fy);
-        }
-        PixelArtDraw.drawKenneyTile(c, kenney, 109, fx - 17f, fy - 19f - fBob, 34f, 34f, p);
-        c.restore();
-
-        // 8. Weather Atmosphere
+        // 7. Weather Atmosphere (rendered behind farmer so farmer stays 100% crisp & opaque)
         GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
         if (weather == GardenModels.WeatherType.RAINY) {
             PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x221c3b57);
@@ -334,6 +319,23 @@ public final class GardenWorldRenderer {
                 PixelArtDraw.fillRect(c, p, lx, ly, lx + 4, ly + 4, (alpha << 24) | 0xffe97d);
             }
         }
+
+        // 8. Walking Farmer (no collision, 100% opaque, smooth stride!)
+        float fx = originX + farmer.gridX * plotW;
+        float fy = originY + farmer.gridY * plotH;
+        float fBob = farmer.walking
+                ? (float) Math.abs(Math.sin(farmer.walkPhase * 8f)) * 4.5f
+                : (float) Math.sin(elapsedSec * 3.0f) * 1.5f;
+        // Shadow under farmer
+        PixelArtDraw.fillRect(c, p, fx - 11f, fy + 10f, fx + 11f, fy + 15f, 0x55122014);
+        p.setColor(0xFFFFFFFF);
+        p.setAlpha(255);
+        c.save();
+        if (farmer.facingLeft) {
+            c.scale(-1f, 1f, fx, fy);
+        }
+        PixelArtDraw.drawKenneyTile(c, kenney, 109, fx - 17f, fy - 19f - fBob, 34f, 34f, p);
+        c.restore();
 
         // 9. Particles & Floating Popups
         for (GardenModels.Particle pt : particles) {

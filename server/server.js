@@ -16,8 +16,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 const PORT = Number(process.env.PORT || 3000);
 const MONGO_URI = (process.env.URI || process.env.MONGODB_URI || '').trim();
 const DB_NAME = (process.env.MONGODB_DB_NAME || 'garden_sim').trim();
-const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 5)));
-const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '0.5.0').trim();
+const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 7)));
+const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '0.5.2').trim();
 const UPDATE_DOWNLOAD_URL = (process.env.UPDATE_DOWNLOAD_URL || '').trim();
 
 const CLOUD_ID_RE = /^GDN-[A-Z0-9]{6}$/;
@@ -440,7 +440,7 @@ app.post('/api/gifts/send', requireDb, async (req, res) => {
         ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(rawAmount))
         : Math.max(1, Math.min(9999, Math.floor(rawAmount)));
 
-      const cropIndex = Math.max(0, Math.min(11, Math.floor(Number(raw.cropIndex || 0))));
+      const cropIndex = Math.max(0, Math.min(15, Math.floor(Number(raw.cropIndex || 0))));
       const rawWeight = Number(raw.weightKg ?? 0.5);
       const weightKg = Number.isFinite(rawWeight)
         ? Math.max(0.1, Math.min(100, Math.round(rawWeight * 100) / 100))
