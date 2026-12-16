@@ -1,0 +1,8 @@
+Kenney Tiny Farm pixel-art tilesheet
+
+Creator: Kenney
+Source: https://kenney.nl/assets/tiny-farm
+License: CC0 1.0 Universal (public domain dedication)
+License text: https://creativecommons.org/publicdomain/zero/1.0/
+
+This project includes a PNG tilesheet derived from the Kenney Tiny Farm asset pack. The asset is dedicated to the public domain under CC0 1.0. Attribution is not required; this notice is retained for provenance.
