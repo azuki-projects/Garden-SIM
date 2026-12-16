@@ -1,41 +1,45 @@
 package com.azuki.gardensim;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 
-public class GardenGameView extends View {
-    private static final int COLS = 26;
-    private static final int ROWS = 22;
-    private static final float TILE_W = 64f;
-    private static final float TILE_H = 32f;
-    private static final long INTRO_DURATION = 3800L;
+import java.util.Locale;
 
-    private final Paint paint = new Paint();
-    private final Path diamond = new Path();
+public class GardenGameView extends View {
+    private static final int PLOTS = 12;
+    private static final String[] CROPS = {"Carrot", "Tomato", "Wheat", "Pumpkin"};
+    private static final int[] SEED_COST = {5, 12, 8, 20};
+    private static final int[] SELL_VALUE = {14, 32, 21, 55};
+    private static final long[] GROW_TIME = {45000L, 90000L, 65000L, 150000L};
+
+    private final Paint p = new Paint();
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final long createdAt = System.currentTimeMillis();
-    private float cameraX;
-    private float cameraY;
-    private float downX;
-    private float downY;
-    private float startCameraX;
-    private float startCameraY;
+    private final SharedPreferences save;
+    private final long[] plantedAt = new long[PLOTS];
+    private final int[] cropType = new int[PLOTS];
+    private final int[] seedCount = new int[CROPS.length];
+    private int coins = 100;
+    private int selectedSeed;
+    private int selectedPlot = -1;
+    private int panel = 0; // 0 garden, 1 shop, 2 sell, 3 inventory
+    private float downX, downY, cameraX, cameraY;
     private boolean dragging;
-    private boolean introFinished;
+    private boolean intro = true;
+    private long introAt = System.currentTimeMillis();
     private boolean paused;
 
-    private final Runnable frame = new Runnable() {
+    private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!paused) {
                 invalidate();
-                handler.postDelayed(this, 33L);
+                handler.postDelayed(this, 250L);
             }
         }
     };
@@ -43,335 +47,211 @@ public class GardenGameView extends View {
     public GardenGameView(Context context) {
         super(context);
         setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-        paint.setAntiAlias(false);
-        paint.setFilterBitmap(false);
-        paint.setDither(false);
-        handler.post(frame);
+        p.setAntiAlias(false);
+        p.setFilterBitmap(false);
+        save = context.getSharedPreferences("garden_sim_save", Context.MODE_PRIVATE);
+        loadGame();
+        handler.post(tick);
     }
 
-    public void pauseGame() {
-        paused = true;
-        handler.removeCallbacks(frame);
-    }
+    public void pauseGame() { paused = true; handler.removeCallbacks(tick); saveGame(); }
+    public void resumeGame() { paused = false; handler.removeCallbacks(tick); handler.post(tick); }
+    @Override protected void onDetachedFromWindow() { handler.removeCallbacks(tick); saveGame(); super.onDetachedFromWindow(); }
 
-    public void resumeGame() {
-        paused = false;
-        handler.removeCallbacks(frame);
-        handler.post(frame);
-    }
-
-    @Override protected void onDetachedFromWindow() {
-        handler.removeCallbacks(frame);
-        super.onDetachedFromWindow();
-    }
-
-    @Override protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);
-        canvas.drawColor(0xFF18251C);
-        if (getWidth() == 0 || getHeight() == 0) return;
-
-        long elapsed = System.currentTimeMillis() - createdAt;
-        if (!introFinished && elapsed < INTRO_DURATION) {
-            drawLoadingScreen(canvas, elapsed);
-            return;
+    private void loadGame() {
+        coins = save.getInt("coins", 100);
+        for (int i=0;i<PLOTS;i++) {
+            plantedAt[i] = save.getLong("plant_time_"+i, 0L);
+            cropType[i] = save.getInt("crop_type_"+i, -1);
         }
-        introFinished = true;
-        drawGarden(canvas);
+        for (int i=0;i<CROPS.length;i++) seedCount[i] = save.getInt("seed_"+i, i==0?5:0);
+    }
+    private void saveGame() {
+        SharedPreferences.Editor e=save.edit().putInt("coins",coins);
+        for(int i=0;i<PLOTS;i++){e.putLong("plant_time_"+i,plantedAt[i]);e.putInt("crop_type_"+i,cropType[i]);}
+        for(int i=0;i<CROPS.length;i++) e.putInt("seed_"+i,seedCount[i]);
+        e.apply();
     }
 
-    private void drawLoadingScreen(Canvas canvas, long elapsed) {
-        float w = getWidth();
-        float h = getHeight();
-        float scale = Math.min(w / 960f, h / 540f);
-        canvas.save();
-        canvas.translate((w - 960f * scale) * 0.5f, (h - 540f * scale) * 0.5f);
-        canvas.scale(scale, scale);
+    @Override protected void onDraw(Canvas c) {
+        super.onDraw(c);
+        c.drawColor(0xFF7AAE52);
+        if (getWidth()==0 || getHeight()==0) return;
+        if (intro && System.currentTimeMillis()-introAt<1800L) { drawIntro(c); return; }
+        intro=false;
+        drawGame(c);
+    }
 
-        // Pixel-art sky and distant hills.
-        fill(canvas, 0, 0, 960, 540, 0xFF79B9E8);
-        fill(canvas, 0, 0, 960, 145, 0xFF8CCBF0);
-        drawCloud(canvas, 95, 65);
-        drawCloud(canvas, 760, 88);
-        drawHill(canvas, 0, 190, 390, 300, 0xFF4E9857);
-        drawHill(canvas, 530, 175, 960, 310, 0xFF43864D);
-        fill(canvas, 0, 285, 960, 255, 0xFF68A94C);
-        fill(canvas, 0, 390, 960, 150, 0xFF4D913F);
+    private void drawIntro(Canvas c) {
+        fill(c,0,0,getWidth(),getHeight(),0xFF477A42);
+        text(c,"GARDEN SIMULATOR",getWidth()/2f,getHeight()*.42f,34,0xFFFFE9A8,true,true);
+        text(c,"AZUKI DAN",getWidth()/2f,getHeight()*.52f,16,0xFFFFFFFF,true,true);
+        fill(c,getWidth()*.35f,getHeight()*.62f,getWidth()*.65f,getHeight()*.64f,0xFF24452B);
+        fill(c,getWidth()*.35f,getHeight()*.62f,getWidth()*(.35f+.30f*Math.min(1f,(System.currentTimeMillis()-introAt)/1800f)),getHeight()*.64f,0xFFB9D957);
+    }
 
-        // Cottage and windmill silhouettes.
-        drawCottage(canvas, 62, 195);
-        drawWindmill(canvas, 835, 130);
+    private void drawGame(Canvas c) {
+        drawWorld(c);
+        drawTopBar(c);
+        drawBottomBar(c);
+        if(panel!=0) drawPanel(c);
+        if(selectedPlot>=0 && panel==0) drawPlotHint(c);
+    }
 
-        // Garden beds, paths and fence.
-        fill(canvas, 0, 365, 960, 16, 0xFFB98A52);
-        for (int x = 25; x < 960; x += 78) {
-            fill(canvas, x, 348, x + 9, 410, 0xFF8B5A36);
-            fill(canvas, x - 5, 345, x + 14, 356, 0xFFC58A4D);
+    private void drawWorld(Canvas c) {
+        int w=getWidth(),h=getHeight();
+        fill(c,0,0,w,h,0xFF78A94D);
+        // Checker grass texture.
+        for(int y=90;y<h-70;y+=32) for(int x=0;x<w;x+=48) {
+            if(((x/48)+(y/32))%2==0) fill(c,x,y,x+24,y+16,0xFF80B456);
+            else fill(c,x+20,y+12,x+42,y+24,0xFF6F9E47);
         }
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 8; col++) {
-                int x = 410 + col * 53;
-                int y = 315 + row * 42;
-                fill(canvas, x, y, x + 35, y + 13, 0xFF80502F);
-                fill(canvas, x + 5, y - 8, x + 11, y + 1, 0xFF4A963F);
-                fill(canvas, x + 13, y - 12, x + 20, y + 1, 0xFF69B64D);
-                fill(canvas, x + 21, y - 7, x + 29, y + 1, 0xFF4A963F);
+        int cols=4, rows=3;
+        float cellW=Math.min(112f,(w-100f)/cols);
+        float cellH=Math.min(92f,(h-180f)/rows);
+        float totalW=cols*cellW, totalH=rows*cellH;
+        float left=(w-totalW)/2f+cameraX, top=(h-totalH)/2f+20+cameraY;
+        for(int i=0;i<PLOTS;i++) {
+            int col=i%cols,row=i/cols;
+            float x=left+col*cellW,y=top+row*cellH;
+            fill(c,x+4,y+7,x+cellW-5,y+cellH-5,0xFF60432E);
+            fill(c,x+8,y+10,x+cellW-9,y+cellH-11,0xFF875B39);
+            for(int k=0;k<5;k++) fill(c,x+13+k*15,y+18,x+20+k*15,y+21,0xFFB07A4A);
+            if(cropType[i]>=0) drawCrop(c,i,x+cellW/2f,y+cellH/2f);
+            else {
+                text(c,"+",x+cellW/2f,y+cellH/2f+8,27,0xFFDDBB83,true,true);
+                text(c,"EMPTY",x+cellW/2f,y+cellH-15,9,0xFFE6D2AE,true,true);
             }
         }
-
-        // Central wooden title plaque.
-        fill(canvas, 190, 55, 770, 224, 0xFF57351F);
-        fill(canvas, 202, 43, 758, 214, 0xFF9B5C2F);
-        fill(canvas, 214, 55, 746, 202, 0xFFB9783E);
-        fill(canvas, 225, 66, 735, 191, 0xFF704126);
-        fill(canvas, 232, 72, 728, 185, 0xFF9D6032);
-
-        float pulse = 0.78f + 0.22f * (float)Math.sin(elapsed / 360.0);
-        int titleAlpha = (int)(255 * Math.min(1f, elapsed / 600f) * pulse);
-        paint.setColor(0xFF69D342);
-        paint.setAlpha(titleAlpha);
-        paint.setTextSize(78);
-        paint.setFakeBoldText(true);
-        paint.setShadowLayer(0, 0, 0, 0);
-        canvas.drawText("GARDEN", 287, 135, paint);
-        paint.setColor(0xFFFFC928);
-        paint.setAlpha(titleAlpha);
-        paint.setTextSize(70);
-        canvas.drawText("SIMULATOR", 247, 198, paint);
-        paint.setColor(0xFFFFE9B7);
-        paint.setAlpha(titleAlpha);
-        paint.setTextSize(17);
-        paint.setFakeBoldText(false);
-        canvas.drawText("GROW YOUR WORLD, ONE SEED AT A TIME", 302, 218, paint);
-
-        // Seed-to-harvest growth strip.
-        fill(canvas, 195, 398, 765, 465, 0xFF583822);
-        fill(canvas, 205, 405, 755, 457, 0xFF79502F);
-        drawGrowthPlant(canvas, 265, 425, 0);
-        drawArrow(canvas, 350, 431);
-        drawGrowthPlant(canvas, 425, 425, 1);
-        drawArrow(canvas, 510, 431);
-        drawGrowthPlant(canvas, 585, 425, 2);
-        drawArrow(canvas, 670, 431);
-        drawGrowthPlant(canvas, 725, 425, 3);
-
-        // Loading bar with animated fill.
-        paint.setColor(0xFF17251B);
-        canvas.drawRoundRect(new RectF(270, 477, 690, 510), 7, 7, paint);
-        paint.setColor(0xFFF4E8C8);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(4);
-        canvas.drawRoundRect(new RectF(270, 477, 690, 510), 7, 7, paint);
-        paint.setStyle(Paint.Style.FILL);
-        float progress = Math.min(0.96f, elapsed / (float)INTRO_DURATION);
-        fill(canvas, 279, 486, 279 + 402 * progress, 501, 0xFF56C943);
-        paint.setColor(0xFFFFFFFF);
-        paint.setTextSize(19);
-        paint.setFakeBoldText(true);
-        canvas.drawText("LOADING...", 423, 468, paint);
-
-        paint.setColor(0xFF18331D);
-        paint.setTextSize(14);
-        paint.setFakeBoldText(false);
-        canvas.drawText("CREATED BY AZUKI DAN   |   CONTRIBUTORS & IDEA SUPPORTERS", 260, 530, paint);
-        canvas.restore();
+        text(c,"YOUR GARDEN",w/2f,83,15,0xFFFFFFFF,true,true);
     }
 
-    private void drawGarden(Canvas canvas) {
-        if (cameraX == 0f && cameraY == 0f) {
-            float worldCenterX = ((COLS - ROWS) * TILE_W) * 0.25f;
-            float worldCenterY = ((COLS + ROWS) * TILE_H) * 0.25f;
-            cameraX = getWidth() * 0.5f - worldCenterX;
-            cameraY = getHeight() * 0.5f - worldCenterY;
-        }
-        canvas.save();
-        canvas.translate(cameraX, cameraY);
-        drawWorld(canvas);
-        canvas.restore();
-        drawHud(canvas);
-    }
-
-    private void drawWorld(Canvas canvas) {
-        for (int row = 0; row < ROWS; row++) {
-            for (int col = 0; col < COLS; col++) {
-                float x = (col - row) * TILE_W * 0.5f;
-                float y = (col + row) * TILE_H * 0.5f;
-                boolean garden = col >= 7 && col <= 18 && row >= 5 && row <= 16;
-                boolean unlocked = col >= 9 && col <= 16 && row >= 7 && row <= 14;
-                boolean plot = unlocked && col % 2 == 0 && row % 2 == 0;
-                int base = ((row + col) & 1) == 0 ? 0xFF4F8748 : 0xFF477D40;
-                if (garden) base = ((row + col) & 1) == 0 ? 0xFF8A6744 : 0xFF79583B;
-                if (unlocked) base = ((row + col) & 1) == 0 ? 0xFF9A754B : 0xFF896640;
-                if (plot) base = 0xFF65472F;
-                drawDiamond(canvas, x, y, base, 0xFF29432D);
-                drawTileTexture(canvas, x, y, row, col, garden, plot);
-                if (plot && ((row + col) % 4 == 0)) drawPlant(canvas, x, y - 8, (row + col) % 3);
-            }
-        }
-    }
-
-    private void drawTileTexture(Canvas canvas, float x, float y, int row, int col,
-                                 boolean garden, boolean plot) {
-        int seed = Math.abs(row * 31 + col * 17);
-        if (plot) {
-            paint.setColor(0xFF9A7048);
-            canvas.drawRect(x - 13, y - 3, x - 7, y - 1, paint);
-            canvas.drawRect(x + 5, y + 4, x + 11, y + 6, paint);
-            paint.setColor(0xFF493323);
-            canvas.drawRect(x - 17, y + 1, x + 17, y + 3, paint);
-        } else if (!garden) {
-            paint.setColor(0xFF83AD5A);
-            if (seed % 5 == 0) canvas.drawRect(x - 13, y - 2, x - 9, y + 1, paint);
-            if (seed % 7 == 0) canvas.drawRect(x + 8, y + 4, x + 11, y + 6, paint);
-            if (seed % 11 == 0) {
-                paint.setColor(0xFFB7C96B);
-                canvas.drawRect(x + 1, y - 7, x + 4, y - 4, paint);
-            }
+    private void drawCrop(Canvas c,int index,float x,float y) {
+        int type=cropType[index];
+        long age=Math.max(0,System.currentTimeMillis()-plantedAt[index]);
+        float progress=Math.min(1f,age/(float)GROW_TIME[type]);
+        int stage=progress>=1?3:progress>=.55?2:progress>=.18?1:0;
+        if(stage==0) {
+            fill(c,x-5,y+4,x+5,y+9,0xFFE2B46C);
         } else {
-            paint.setColor(0xFF354D32);
-            if ((row + col) % 3 == 0) canvas.drawRect(x - 4, y - 2, x + 4, y + 2, paint);
+            int stem=stage==1?17:stage==2?27:35;
+            fill(c,x-3,y-stem,x+3,y+9,0xFF39763A);
+            fill(c,x-18,y-stem+7,x-3,y-stem+16,0xFF65B54B);
+            fill(c,x+3,y-stem+1,x+18,y-stem+11,0xFF4E9C3F);
+            fill(c,x-14,y-stem+12,x-4,y-stem+20,0xFF4E9C3F);
+            if(stage==3) {
+                int fruit=type==0?0xFFE77C2D:type==1?0xFFD84A3D:type==2?0xFFE4BC3C:0xFFE58A36;
+                fill(c,x-10,y+1,x+10,y+16,fruit);
+                fill(c,x-4,y-5,x+4,y+3,0xFF4A9C3F);
+            }
+        }
+        text(c,stage==3?"READY":(int)(progress*100)+"%",x,y+31,10,stage==3?0xFFFFE58A:0xFFFFFFFF,true,true);
+    }
+
+    private void drawTopBar(Canvas c) {
+        fill(c,10,10,250,62,0xEE203A27);
+        text(c,"GARDEN SIMULATOR",22,32,16,0xFFFFE8B0,true,false);
+        text(c,"LEVEL 1  •  HOME GARDEN",22,49,9,0xFFBBD6A0,false,false);
+        fill(c,getWidth()-140,10,getWidth()-10,62,0xEE203A27);
+        text(c,"✦  "+coins+" COINS",getWidth()-75,39,15,0xFFFFD75D,true,true);
+    }
+
+    private void drawBottomBar(Canvas c) {
+        float y=getHeight()-61;
+        fill(c,10,y,getWidth()-10,getHeight()-9,0xF0203927);
+        String[] labels={"GARDEN","SHOP","SELL","BAG"};
+        float bw=(getWidth()-36)/4f;
+        for(int i=0;i<4;i++) {
+            float x=14+i*bw;
+            boolean active=(i==0&&panel==0)||(i==1&&panel==1)||(i==2&&panel==2)||(i==3&&panel==3);
+            fill(c,x,y+4,x+bw-5,getHeight()-15,active?0xFFB9783D:0xFF385C37);
+            text(c,labels[i],x+(bw-5)/2f,y+31,13,0xFFFFF0CB,true,true);
         }
     }
 
-    private void drawDiamond(Canvas canvas, float x, float y, int color, int edge) {
-        diamond.reset();
-        diamond.moveTo(x, y - TILE_H * 0.5f);
-        diamond.lineTo(x + TILE_W * 0.5f, y);
-        diamond.lineTo(x, y + TILE_H * 0.5f);
-        diamond.lineTo(x - TILE_W * 0.5f, y);
-        diamond.close();
-        paint.setColor(color);
-        canvas.drawPath(diamond, paint);
-        paint.setColor(edge);
-        paint.setStyle(Paint.Style.STROKE);
-        canvas.drawPath(diamond, paint);
-        paint.setStyle(Paint.Style.FILL);
-    }
-
-    private void drawPlant(Canvas canvas, float x, float y, int stage) {
-        int height = 13 + stage * 3;
-        fill(canvas, x - 2, y - 2, x + 2, y + height, 0xFF39723A);
-        fill(canvas, x - 3, y - 8, x + 2, y + 2, 0xFF4C9146);
-        fill(canvas, x - 10, y - 9, x - 2, y - 5, 0xFF72B957);
-        fill(canvas, x - 7, y - 13, x - 2, y - 8, 0xFF72B957);
-        fill(canvas, x + 2, y - 13, x + 9, y - 8, 0xFF5DA94B);
-        fill(canvas, x + 4, y - 8, x + 8, y - 4, 0xFF5DA94B);
-        fill(canvas, x - 6, y - 12, x - 3, y - 10, 0xFFA0D56C);
-    }
-
-    private void drawHud(Canvas canvas) {
-        fill(canvas, 12, 12, 246, 66, 0xDD17251B);
-        paint.setColor(0xFFE4EFCF);
-        paint.setTextSize(17);
-        paint.setFakeBoldText(true);
-        canvas.drawText("GARDEN SIMULATOR", 24, 34, paint);
-        paint.setTextSize(10);
-        paint.setFakeBoldText(false);
-        paint.setColor(0xFFA9C19B);
-        canvas.drawText("ISOMETRIC ENGINE  •  DRAG TO MOVE", 24, 52, paint);
-        fill(canvas, getWidth() - 118, 12, getWidth() - 12, 52, 0xDD17251B);
-        paint.setColor(0xFFB9D99A);
-        paint.setTextSize(12);
-        canvas.drawText("COINS  100", getWidth() - 104, 37, paint);
-        fill(canvas, 12, getHeight() - 38, 184, getHeight() - 10, 0xAA17251B);
-        paint.setColor(0xFFC6D7B9);
-        paint.setTextSize(10);
-        canvas.drawText("PROTOTYPE  •  OFFLINE", 22, getHeight() - 20, paint);
-    }
-
-    private void drawCloud(Canvas c, int x, int y) {
-        fill(c, x, y + 10, x + 95, y + 34, 0xFFF3F5E8);
-        fill(c, x + 18, y, x + 67, y + 27, 0xFFFFFFFF);
-        fill(c, x + 54, y + 7, x + 105, y + 34, 0xFFE6F0E9);
-    }
-
-    private void drawHill(Canvas c, int x1, int y1, int x2, int y2, int color) {
-        paint.setColor(color);
-        Path p = new Path();
-        p.moveTo(x1, y2);
-        p.lineTo(x1, y1 + 75);
-        p.lineTo(x1 + (x2 - x1) / 3, y1);
-        p.lineTo(x1 + (x2 - x1) * 2 / 3, y1 + 55);
-        p.lineTo(x2, y1 + 15);
-        p.lineTo(x2, y2);
-        p.close();
-        c.drawPath(p, paint);
-    }
-
-    private void drawCottage(Canvas c, int x, int y) {
-        fill(c, x, y + 65, x + 150, y + 180, 0xFFDFC28A);
-        fill(c, x - 12, y + 50, x + 160, y + 75, 0xFFB94E35);
-        fill(c, x + 15, y + 5, x + 145, y + 65, 0xFFC65A3B);
-        fill(c, x + 35, y + 85, x + 70, y + 180, 0xFF80502F);
-        fill(c, x + 95, y + 95, x + 125, y + 125, 0xFF4E8BB5);
-        fill(c, x + 100, y + 95, x + 104, y + 125, 0xFFE9D8A7);
-        fill(c, x + 95, y + 105, x + 125, y + 109, 0xFFE9D8A7);
-    }
-
-    private void drawWindmill(Canvas c, int x, int y) {
-        fill(c, x + 35, y + 65, x + 92, y + 205, 0xFFE8D5A7);
-        fill(c, x + 28, y + 48, x + 99, y + 70, 0xFF8B5737);
-        fill(c, x + 56, y + 5, x + 72, y + 58, 0xFF85502E);
-        fill(c, x + 8, y + 28, x + 122, y + 40, 0xFF9C6039);
-        fill(c, x + 60, y - 24, x + 70, y + 93, 0xFF9C6039);
-        fill(c, x + 52, y + 31, x + 78, y + 54, 0xFF57351F);
-    }
-
-    private void drawGrowthPlant(Canvas c, int x, int y, int stage) {
-        if (stage == 0) {
-            fill(c, x - 11, y + 10, x + 11, y + 17, 0xFFB77B42);
-            fill(c, x - 7, y + 1, x + 7, y + 9, 0xFF8A4E2A);
-            fill(c, x - 4, y - 2, x + 4, y + 5, 0xFFE2AC68);
-            return;
+    private void drawPanel(Canvas c) {
+        float w=Math.min(430,getWidth()-34),h=Math.min(330,getHeight()-130);
+        float x=(getWidth()-w)/2f,y=(getHeight()-h)/2f;
+        fill(c,x+5,y+6,x+w+5,y+h+6,0x99000000);
+        fill(c,x,y,x+w,y+h,0xFF3C5A37);
+        fill(c,x+5,y+5,x+w-5,y+45,0xFF70482E);
+        String title=panel==1?"SEED SHOP":panel==2?"HARVEST & SELL":"INVENTORY";
+        text(c,title,x+18,y+31,20,0xFFFFE6A4,true,false);
+        fill(c,x+w-39,y+11,x+w-10,y+39,0xFF9C563C);
+        text(c,"X",x+w-25,y+31,17,0xFFFFFFFF,true,true);
+        for(int i=0;i<CROPS.length;i++) {
+            float iy=y+58+i*55;
+            fill(c,x+12,iy,x+w-12,iy+47,0xFF29452F);
+            text(c,CROPS[i],x+25,iy+19,15,0xFFFFFFFF,true,false);
+            text(c,panel==1?"SEEDS "+seedCount[i]+"  •  "+SEED_COST[i]+" COINS":"SEEDS "+seedCount[i],x+25,iy+36,10,0xFFBBD6A0,false,false);
+            if(panel==1) {
+                fill(c,x+w-102,iy+7,x+w-22,iy+39,0xFFB9783D);
+                text(c,"BUY",x+w-62,iy+28,13,0xFFFFFFFF,true,true);
+            }
         }
-        int height = 17 + stage * 8;
-        fill(c, x - 3, y - height, x + 3, y + 15, 0xFF39723A);
-        fill(c, x - 17, y - height + 5, x - 3, y - height + 14, 0xFF69B64D);
-        fill(c, x + 3, y - height + 1, x + 18, y - height + 11, 0xFF4A963F);
-        if (stage == 3) {
-            fill(c, x - 9, y - 8, x + 10, y + 13, 0xFFE9852D);
-            fill(c, x - 4, y - 17, x + 2, y - 5, 0xFF4C9C3F);
-            fill(c, x - 13, y - 23, x - 3, y - 13, 0xFF65B84C);
-            fill(c, x + 2, y - 25, x + 13, y - 14, 0xFF65B84C);
+        if(panel==2) text(c,"Tap a ripe crop in your garden to harvest it.",x+w/2,y+h-14,10,0xFFFFE8B0,false,true);
+        if(panel==3) text(c,"Seeds are stored here. Harvests are sold from plots.",x+w/2,y+h-14,10,0xFFFFE8B0,false,true);
+    }
+
+    private void drawPlotHint(Canvas c) {
+        if(selectedPlot<0)return;
+        text(c,cropType[selectedPlot]<0?"Tap an empty plot to plant":"Tap the crop to harvest when ready",getWidth()/2f,getHeight()-78,12,0xFFFFFFFF,true,true);
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        if(intro) return true;
+        float x=e.getX(),y=e.getY();
+        if(e.getActionMasked()==MotionEvent.ACTION_DOWN){downX=x;downY=y;dragging=true;return true;}
+        if(e.getActionMasked()==MotionEvent.ACTION_MOVE && dragging) {
+            if(panel==0 && downY>70 && downY<getHeight()-70) {
+                cameraX+=x-downX;cameraY+=y-downY;downX=x;downY=y;invalidate();
+            }
+            return true;
+        }
+        if(e.getActionMasked()==MotionEvent.ACTION_UP) {
+            dragging=false;
+            float bottom=getHeight()-61;
+            if(y>=bottom) {
+                int tab=Math.min(3,Math.max(0,(int)((x-14)/((getWidth()-36)/4f))));
+                panel=tab;selectedPlot=-1;invalidate();return true;
+            }
+            if(panel!=0) { handlePanelTap(x,y); invalidate(); return true; }
+            handleGardenTap(x,y);invalidate();return true;
+        }
+        return true;
+    }
+
+    private void handlePanelTap(float x,float y) {
+        float w=Math.min(430,getWidth()-34),h=Math.min(330,getHeight()-130);
+        float left=(getWidth()-w)/2f,top=(getHeight()-h)/2f;
+        if(x>left+w-48 && y<top+48){panel=0;return;}
+        if(panel==1) {
+            int index=(int)((y-(top+58))/55f);
+            if(index>=0&&index<CROPS.length&&x>left+w-115) {
+                if(coins>=SEED_COST[index]){coins-=SEED_COST[index];seedCount[index]++;saveGame();}
+            }
         }
     }
 
-    private void drawArrow(Canvas c, int x, int y) {
-        fill(c, x, y, x + 17, y + 5, 0xFFFFF1D2);
-        fill(c, x + 11, y - 5, x + 19, y + 10, 0xFFFFF1D2);
-    }
-
-    private void fill(Canvas c, float left, float top, float right, float bottom, int color) {
-        paint.setColor(color);
-        paint.setAlpha((color >>> 24) & 0xFF);
-        paint.setStyle(Paint.Style.FILL);
-        paint.clearShadowLayer();
-        c.drawRect(left, top, right, bottom, paint);
-    }
-
-    @Override public boolean onTouchEvent(MotionEvent event) {
-        if (!introFinished) return true;
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                if (event.getY() < 72) return true;
-                dragging = true;
-                downX = event.getX();
-                downY = event.getY();
-                startCameraX = cameraX;
-                startCameraY = cameraY;
-                return true;
-            case MotionEvent.ACTION_MOVE:
-                if (dragging) {
-                    cameraX = startCameraX + event.getX() - downX;
-                    cameraY = startCameraY + event.getY() - downY;
-                    invalidate();
-                }
-                return true;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                dragging = false;
-                return true;
-            default:
-                return true;
+    private void handleGardenTap(float x,float y) {
+        int cols=4,rows=3;
+        float cw=Math.min(112f,(getWidth()-100f)/cols),ch=Math.min(92f,(getHeight()-180f)/rows);
+        float left=(getWidth()-cols*cw)/2f+cameraX,top=(getHeight()-rows*ch)/2f+20+cameraY;
+        int col=(int)((x-left)/cw),row=(int)((y-top)/ch);
+        if(col<0||col>=cols||row<0||row>=rows)return;
+        int index=row*cols+col;selectedPlot=index;
+        if(cropType[index]<0) {
+            if(seedCount[selectedSeed]>0){seedCount[selectedSeed]--;cropType[index]=selectedSeed;plantedAt[index]=System.currentTimeMillis();saveGame();}
+        } else {
+            int type=cropType[index];
+            if(System.currentTimeMillis()-plantedAt[index]>=GROW_TIME[type]) {
+                coins+=SELL_VALUE[type];cropType[index]=-1;plantedAt[index]=0;saveGame();
+            }
         }
+    }
+
+    private void fill(Canvas c,float l,float t,float r,float b,int color){p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRect(l,t,r,b,p);}
+    private void text(Canvas c,String s,float x,float y,float size,int color,boolean bold,boolean center){
+        p.setColor(color);p.setTextSize(size);p.setFakeBoldText(bold);p.setTextAlign(center?Paint.Align.CENTER:Paint.Align.LEFT);c.drawText(s,x,y,p);p.setTextAlign(Paint.Align.LEFT);
     }
 }
