@@ -43,8 +43,10 @@ public class GardenGameView extends View {
         if (getWidth() == 0 || getHeight() == 0) return;
 
         if (cameraX == 0f && cameraY == 0f) {
-            cameraX = getWidth() * 0.5f;
-            cameraY = getHeight() * 0.38f;
+            float worldCenterX = ((COLS - ROWS) * TILE_W) * 0.25f;
+            float worldCenterY = ((COLS + ROWS) * TILE_H) * 0.25f;
+            cameraX = getWidth() * 0.5f - worldCenterX;
+            cameraY = getHeight() * 0.5f - worldCenterY;
         }
 
         canvas.save();
