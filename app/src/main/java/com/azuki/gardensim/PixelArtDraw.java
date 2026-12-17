@@ -23,6 +23,7 @@ public final class PixelArtDraw {
     private static Bitmap sprinklersAtlas;
     private static Bitmap storageBuildingBitmap;
     private static Bitmap harvestStandBitmap;
+    private static Bitmap mutationsAtlas;
 
     private PixelArtDraw() {}
 
@@ -40,6 +41,10 @@ public final class PixelArtDraw {
 
     public static void setHarvestStandBitmap(Bitmap bmp) {
         harvestStandBitmap = bmp;
+    }
+
+    public static void setMutationsAtlas(Bitmap atlas) {
+        mutationsAtlas = atlas;
     }
 
     public static void drawKenneyTile(Canvas c, Bitmap atlas, int tileId, float x, float y, float w, float h, Paint paint) {
@@ -424,9 +429,49 @@ public final class PixelArtDraw {
         drawPixelFrame(c, p, l, t, r, b, fill, 0xff142115, hi, sh, px);
     }
 
+    private static final Typeface NORMAL_REGULAR = Typeface.SANS_SERIF;
+    private static final Typeface NORMAL_BOLD = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
+
     public static void drawPixelText(Canvas c, Paint p, String text, float x, float y, float size,
                                      int color, boolean isTitle, boolean center) {
-        p.setTypeface(isTitle ? PixelFontHelper.getTitleFont() : PixelFontHelper.getBodyFont());
+        boolean prevAA = p.isAntiAlias();
+        p.setAntiAlias(true);
+        p.setTypeface(isTitle ? NORMAL_BOLD : NORMAL_REGULAR);
+        p.setTextSize(size);
+        p.setFakeBoldText(false);
+        p.setTextAlign(center ? Paint.Align.CENTER : Paint.Align.LEFT);
+        float shadowOff = Math.max(1.2f, size * 0.07f);
+        p.setColor(0xbb141913);
+        c.drawText(text, x + shadowOff, y + shadowOff, p);
+        p.setColor(color);
+        c.drawText(text, x, y, p);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setAntiAlias(prevAA);
+    }
+
+    public static void drawPixelTextAlpha(Canvas c, Paint p, String text, float x, float y, float size,
+                                          int rgb, int alpha, boolean isTitle, boolean center) {
+        int a = Math.max(0, Math.min(255, alpha));
+        int col = (a << 24) | (rgb & 0x00FFFFFF);
+        boolean prevAA = p.isAntiAlias();
+        p.setAntiAlias(true);
+        p.setTypeface(isTitle ? NORMAL_BOLD : NORMAL_REGULAR);
+        p.setTextSize(size);
+        p.setFakeBoldText(false);
+        p.setTextAlign(center ? Paint.Align.CENTER : Paint.Align.LEFT);
+        float shadowOff = Math.max(1.2f, size * 0.07f);
+        int shadowAlpha = (int) (a * 0.75f);
+        p.setColor((shadowAlpha << 24) | 0x141913);
+        c.drawText(text, x + shadowOff, y + shadowOff, p);
+        p.setColor(col);
+        c.drawText(text, x, y, p);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setAntiAlias(prevAA);
+    }
+
+    public static void drawPixelTitleText(Canvas c, Paint p, String text, float x, float y, float size,
+                                          int color, boolean center) {
+        p.setTypeface(PixelFontHelper.getTitleFont());
         p.setTextSize(size);
         p.setFakeBoldText(false);
         p.setTextAlign(center ? Paint.Align.CENTER : Paint.Align.LEFT);
@@ -438,28 +483,11 @@ public final class PixelArtDraw {
         p.setTextAlign(Paint.Align.LEFT);
     }
 
-    public static void drawPixelTextAlpha(Canvas c, Paint p, String text, float x, float y, float size,
-                                          int rgb, int alpha, boolean isTitle, boolean center) {
-        int a = Math.max(0, Math.min(255, alpha));
-        int col = (a << 24) | (rgb & 0x00FFFFFF);
-        p.setTypeface(isTitle ? PixelFontHelper.getTitleFont() : PixelFontHelper.getBodyFont());
-        p.setTextSize(size);
-        p.setFakeBoldText(false);
-        p.setTextAlign(center ? Paint.Align.CENTER : Paint.Align.LEFT);
-        float shadowOff = Math.max(1.5f, size * 0.09f);
-        int shadowAlpha = (int) (a * 0.75f);
-        p.setColor((shadowAlpha << 24) | 0x141913);
-        c.drawText(text, x + shadowOff, y + shadowOff, p);
-        p.setColor(col);
-        c.drawText(text, x, y, p);
-        p.setTextAlign(Paint.Align.LEFT);
-    }
-
     public static void drawNormalText(Canvas c, Paint p, String text, float x, float y, float size,
                                       int color, boolean bold, boolean center) {
         boolean prevAA = p.isAntiAlias();
         p.setAntiAlias(true);
-        p.setTypeface(bold ? Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) : Typeface.SANS_SERIF);
+        p.setTypeface(bold ? NORMAL_BOLD : NORMAL_REGULAR);
         p.setTextSize(size);
         p.setFakeBoldText(false);
         p.setTextAlign(center ? Paint.Align.CENTER : Paint.Align.LEFT);
@@ -1068,112 +1096,104 @@ public final class PixelArtDraw {
         return bmp;
     }
 
+    public static void drawMutationIcon(Canvas c, Paint p, GardenModels.MutationType mut,
+                                        float x, float y, float sz, float elapsedSec) {
+        if (mut == null) return;
+        if (mutationsAtlas != null) {
+            boolean prevAA = p.isAntiAlias();
+            boolean prevFilter = p.isFilterBitmap();
+            p.setAntiAlias(true);
+            p.setFilterBitmap(true);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFFFFF);
+            p.setAlpha(255);
+            int frame = (elapsedSec > 0f && (((int) (elapsedSec * 4f)) % 2 == 1)) ? 1 : 0;
+            int sx = frame * 32;
+            int sy = mut.ordinal() * 32;
+            SRC.set(sx, sy, sx + 32, sy + 32);
+            DST.set((int) x, (int) y, (int) (x + sz), (int) (y + sz));
+            c.drawBitmap(mutationsAtlas, SRC, DST, p);
+            p.setAntiAlias(prevAA);
+            p.setFilterBitmap(prevFilter);
+            return;
+        }
+        fillRect(c, p, x + sz * 0.2f, y + sz * 0.2f, x + sz * 0.8f, y + sz * 0.8f, mut.primaryColor);
+    }
+
     /**
-     * Renders distinct pixel-art visual effect textures over crops for any combination of the 10 mutations.
+     * Renders realistic PNG sprite overlays + dynamic glowing particle effects over crops for all 20 mutations.
      */
     public static void drawMutationOverlay(Canvas c, Paint p, int mutationsMask,
                                            float x, float y, float w, float h,
                                            float elapsedSec, int seed) {
-        int clean = mutationsMask & 0x3FF;
+        int clean = mutationsMask & GardenModels.MUTATION_MASK_ALL;
         if (clean == 0 || w <= 2f || h <= 2f) return;
 
-        float u = w / 16f;
-        float v = h / 16f;
-        float phase = elapsedSec * 3.2f + seed * 0.67f;
+        boolean prevAA = p.isAntiAlias();
+        boolean prevFilter = p.isFilterBitmap();
+        p.setAntiAlias(true);
+        p.setFilterBitmap(true);
 
-        // 1. WET: organic tapered water beads with specular white dot
-        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.WET)) {
-            float[][] drops = {{2.2f, 4.4f}, {11.8f, 6.2f}, {6.6f, 11.4f}};
-            for (float[] d : drops) {
-                fillRect(c, p, x + u * (d[0] + 0.4f), y + v * (d[1] - 0.8f), x + u * (d[0] + 1.0f), y + v * d[1], 0xd84cc4ff);
-                fillRect(c, p, x + u * d[0], y + v * d[1], x + u * (d[0] + 1.4f), y + v * (d[1] + 1.5f), 0xe0329ee6);
-                fillRect(c, p, x + u * (d[0] + 0.3f), y + v * (d[1] + 0.2f), x + u * (d[0] + 0.8f), y + v * (d[1] + 0.7f), 0xe8e8fbff);
+        float cx = x + w * 0.5f;
+        float cy = y + h * 0.5f;
+        float phase = elapsedSec * 3.0f + seed * 0.67f;
+
+        // 1. Soft atmospheric radial aura per active mutation (capped visually for clean stacking)
+        int drawnAuras = 0;
+        GardenModels.MutationType[] allMuts = GardenModels.MutationType.values();
+        for (GardenModels.MutationType m : allMuts) {
+            if ((clean & m.bit()) == 0) continue;
+            if (drawnAuras < 3) {
+                float pulse = elapsedSec > 0f ? (float) (0.75 + 0.25 * Math.sin(phase + m.ordinal())) : 0.9f;
+                int auraAlpha = (int) (34 * pulse);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor((m.primaryColor & 0x00FFFFFF) | (auraAlpha << 24));
+                c.drawCircle(cx, cy, Math.max(w, h) * (0.48f - drawnAuras * 0.06f), p);
+                drawnAuras++;
             }
         }
 
-        // 2. CHILLED: frost ice crystal stars & corner rime
-        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.CHILLED)) {
-            float[][] frost = {{2.2f, 2.6f}, {12.4f, 11.4f}, {8.2f, 1.8f}};
-            for (float[] f : frost) {
-                fillRect(c, p, x + u * (f[0] - 0.8f), y + v * f[1], x + u * (f[0] + 1.4f), y + v * (f[1] + 0.7f), 0xe08ceeff);
-                fillRect(c, p, x + u * f[0], y + v * (f[1] - 0.8f), x + u * (f[0] + 0.7f), y + v * (f[1] + 1.4f), 0xe8e8fcff);
+        // 2. Layered PNG sprite sheet overlays (2-frame animated 32x32 RGBA sprites)
+        if (mutationsAtlas != null) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFFFFF);
+            int maxLayers = 4;
+            int layer = 0;
+            for (int i = allMuts.length - 1; i >= 0 && layer < maxLayers; i--) {
+                GardenModels.MutationType m = allMuts[i];
+                if ((clean & m.bit()) == 0) continue;
+                int frame = (elapsedSec > 0f && (((int) (elapsedSec * 4.2f + seed + i)) % 2 == 1)) ? 1 : 0;
+                int sx = frame * 32;
+                int sy = i * 32;
+                float bob = elapsedSec > 0f ? (float) Math.sin(phase * 1.15f + i) * (h * 0.035f) : 0f;
+                float pad = w * 0.04f;
+                SRC.set(sx, sy, sx + 32, sy + 32);
+                DST.set((int) (x - pad), (int) (y - pad + bob),
+                        (int) (x + w + pad), (int) (y + h + pad + bob));
+                p.setAlpha(layer == 0 ? 235 : 195);
+                c.drawBitmap(mutationsAtlas, SRC, DST, p);
+                layer++;
             }
+            p.setAlpha(255);
         }
 
-        // 3. SUNLIT: warm golden sunbeams & soft shimmer motes
-        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.SUNLIT)) {
-            float pulse = (float) (0.65 + 0.35 * Math.sin(phase * 1.3f));
-            int alpha = (int) (190 * pulse);
-            fillRect(c, p, x + u * 3f, y + v * 0.8f, x + u * 13f, y + v * 1.8f, 0x44ffe270);
-            fillRect(c, p, x + u * 12.2f, y + v * 1.8f, x + u * 13.8f, y + v * 2.6f, (alpha << 24) | 0xfff6b3);
-            fillRect(c, p, x + u * 12.6f, y + v * 1.4f, x + u * 13.4f, y + v * 3.0f, (alpha << 24) | 0xffffff);
-            fillRect(c, p, x + u * 2.6f, y + v * 3.2f, x + u * 3.8f, y + v * 4.2f, (alpha << 24) | 0xffd64a);
+        // 3. Realistic animated micro-particles & highlights over crop
+        float rBase = Math.min(w, h);
+        for (GardenModels.MutationType m : allMuts) {
+            if ((clean & m.bit()) == 0) continue;
+            float t = elapsedSec > 0f ? ((elapsedSec * 1.6f + m.ordinal() * 0.31f + seed * 0.17f) % 1.0f) : 0.35f;
+            float px = x + w * (0.20f + 0.60f * ((m.ordinal() * 37 + seed * 13) % 10) / 10f);
+            float py = y + h * (0.82f - t * 0.65f);
+            int pAlpha = (int) ((elapsedSec > 0f ? (1f - Math.abs(t - 0.5f) * 1.6f) : 0.85f) * 210f);
+            pAlpha = Math.max(40, Math.min(230, pAlpha));
+            p.setStyle(Paint.Style.FILL);
+            p.setColor((m.secondaryColor & 0x00FFFFFF) | (pAlpha << 24));
+            c.drawCircle(px, py, Math.max(1.4f, rBase * 0.045f), p);
         }
 
-        // 4. HONEYGLAZED: glossy rounded amber honey drips
-        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.HONEYGLAZED)) {
-            fillRect(c, p, x + u * 4.2f, y + v * 5.2f, x + u * 5.6f, y + v * 8.4f, 0xe0f29918);
-            fillRect(c, p, x + u * 3.9f, y + v * 7.8f, x + u * 5.9f, y + v * 9.6f, 0xe8ffb838);
-            fillRect(c, p, x + u * 4.3f, y + v * 8.1f, x + u * 5.0f, y + v * 8.9f, 0xf0fff2b2);
-            fillRect(c, p, x + u * 10.2f, y + v * 8.2f, x + u * 11.4f, y + v * 11.4f, 0xe0eb8c14);
-        }
-
-        // 5. STARSTRUCK: violet nebula glow & twinkling 4-point pixel stars
-        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.STARSTRUCK)) {
-            float blink = (float) (0.55 + 0.45 * Math.sin(phase * 1.7f));
-            int col = ((int) (235 * blink) << 24) | 0xfff5a6;
-            fillRect(c, p, x + u * 2.5f, y + v * 2.6f, x + u * 5.1f, y + v * 3.3f, col);
-            fillRect(c, p, x + u * 3.4f, y + v * 1.6f, x + u * 4.2f, y + v * 4.3f, col);
-            fillRect(c, p, x + u * 11.2f, y + v * 11.6f, x + u * 13.8f, y + v * 12.3f, 0xdcb894ff);
-            fillRect(c, p, x + u * 12.1f, y + v * 10.6f, x + u * 12.9f, y + v * 13.3f, 0xdce8d6ff);
-        }
-
-        // 6. BLOODLIT: rising crimson ember sparks & ruby rim glints
-        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.BLOODLIT)) {
-            float drift = elapsedSec == 0f ? 0f : ((elapsedSec * 4f + seed) % 3f);
-            fillRect(c, p, x + u * 2.0f, y + v * (11.2f - drift), x + u * 3.2f, y + v * (12.4f - drift), 0xe8ff475a);
-            fillRect(c, p, x + u * 2.2f, y + v * (11.4f - drift), x + u * 2.8f, y + v * (12.0f - drift), 0xf0ffd6dc);
-            fillRect(c, p, x + u * 12.4f, y + v * (6.2f - drift * 0.7f), x + u * 13.6f, y + v * (7.4f - drift * 0.7f), 0xe8ff5c6c);
-        }
-
-        // 7. SHOCKED: stepped jagged lightning bolts
-        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.SHOCKED)) {
-            boolean flip = elapsedSec > 0f && (((int) (elapsedSec * 8f + seed)) % 2 == 1);
-            int zCol = flip ? 0xffffff7a : 0xff52f2ff;
-            fillRect(c, p, x + u * 10.4f, y + v * 1.2f, x + u * 12.0f, y + v * 2.4f, zCol);
-            fillRect(c, p, x + u * 9.6f, y + v * 2.4f, x + u * 11.4f, y + v * 3.5f, 0xffffffff);
-            fillRect(c, p, x + u * 10.6f, y + v * 3.5f, x + u * 12.6f, y + v * 4.5f, zCol);
-            fillRect(c, p, x + u * 9.8f, y + v * 4.5f, x + u * 11.2f, y + v * 5.8f, zCol);
-            fillRect(c, p, x + u * 2.0f, y + v * 9.6f, x + u * 3.6f, y + v * 10.6f, zCol);
-        }
-
-        // 8. AURORA: emerald-teal-violet shimmering ribbons
-        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.AURORA)) {
-            float sway = (float) Math.sin(phase * 1.1f) * u * 1.2f;
-            fillRect(c, p, x + u * 2.2f + sway, y + v * 1.4f, x + u * 8.4f + sway, y + v * 2.4f, 0xa854ffad);
-            fillRect(c, p, x + u * 6.4f - sway, y + v * 2.4f, x + u * 13.0f - sway, y + v * 3.4f, 0xa8b085ff);
-        }
-
-        // 9. PRISMATIC: cycling rainbow spectrum diamond glints
-        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.PRISMATIC)) {
-            int[] prismCols = {0xffff5c8a, 0xffffb84d, 0xffffff66, 0xff6bff8e, 0xff66e0ff, 0xffb885ff};
-            int shift = elapsedSec == 0f ? 0 : ((int) (elapsedSec * 6f + seed));
-            for (int i = 0; i < 6; i++) {
-                int cIdx = Math.abs(i + shift) % prismCols.length;
-                float px = x + u * (2.0f + (i % 3) * 5.0f);
-                float py = y + v * (i < 3 ? 3.2f : 12.2f);
-                fillRect(c, p, px, py, px + u * 1.4f, py + v * 1.4f, prismCols[cIdx]);
-            }
-        }
-
-        // 10. CELESTIAL: radiant golden halo & orbiting star motes
-        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.CELESTIAL)) {
-            fillRect(c, p, x + u * 4.0f, y + v * 0.6f, x + u * 12.0f, y + v * 1.4f, 0xe8fff078);
-            fillRect(c, p, x + u * 7.2f, y + v * 0.2f, x + u * 8.8f, y + v * 1.8f, 0xffffffff);
-            float orb = (float) Math.sin(phase * 1.6f) * u * 1.8f;
-            fillRect(c, p, x + u * 1.2f, y + v * 6.5f + orb, x + u * 2.6f, y + v * 7.9f + orb, 0xfffff078);
-            fillRect(c, p, x + u * 13.4f, y + v * 6.5f - orb, x + u * 14.8f, y + v * 7.9f - orb, 0xfffff078);
-        }
+        p.setAlpha(255);
+        p.setAntiAlias(prevAA);
+        p.setFilterBitmap(prevFilter);
     }
 
     /**

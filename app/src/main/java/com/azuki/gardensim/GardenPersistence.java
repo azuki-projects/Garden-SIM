@@ -384,7 +384,7 @@ public final class GardenPersistence {
                     ps.watered = o.optBoolean("w", false);
                     ps.fertilized = o.optBoolean("f", false);
                     ps.hasWeed = o.optBoolean("d", false);
-                    ps.mutationsMask = ps.cropIndex >= 0 ? (o.optInt("m", 0) & 0x3FF) : 0;
+                    ps.mutationsMask = ps.cropIndex >= 0 ? (o.optInt("m", 0) & GardenModels.MUTATION_MASK_ALL) : 0;
                     d.plots.add(ps);
                 }
             } catch (Exception ignored) {}
@@ -490,7 +490,7 @@ public final class GardenPersistence {
                         float kg = Float.parseFloat(parts[1]);
                         int qualIdx = Integer.parseInt(parts[2]);
                         boolean fav = parts.length >= 4 && "1".equals(parts[3]);
-                        int mutMask = parts.length >= 5 ? (Integer.parseInt(parts[4]) & 0x3FF) : 0;
+                        int mutMask = parts.length >= 5 ? (Integer.parseInt(parts[4]) & GardenModels.MUTATION_MASK_ALL) : 0;
                         if (typeIdx >= 0 && typeIdx < cropLen && qualIdx >= 0 && qualIdx < GardenModels.QualityTier.values().length) {
                             d.basket.add(new GardenModels.HarvestItem(
                                     GardenModels.CropType.values()[typeIdx],
@@ -813,7 +813,7 @@ public final class GardenPersistence {
                 p.watered = po.optBoolean("w", false);
                 p.fertilized = po.optBoolean("f", false);
                 p.hasWeed = po.optBoolean("d", false);
-                p.mutationsMask = p.cropIndex >= 0 ? (po.optInt("m", 0) & 0x3FF) : 0;
+                p.mutationsMask = p.cropIndex >= 0 ? (po.optInt("m", 0) & GardenModels.MUTATION_MASK_ALL) : 0;
                 d.plots.add(p);
             }
         }

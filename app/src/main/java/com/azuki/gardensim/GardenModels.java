@@ -190,6 +190,8 @@ public final class GardenModels {
         }
     }
 
+    public static final int MUTATION_MASK_ALL = 0xFFFFF;
+
     public enum MutationType {
         WET("Wet", "WET", 1.5f, 0xff4cc4ff, 0xffc2f0ff),
         CHILLED("Chilled", "CHILL", 2.0f, 0xff7ae8ff, 0xffe8fcff),
@@ -200,7 +202,17 @@ public final class GardenModels {
         SHOCKED("Shocked", "SHOCK", 4.0f, 0xff52f2ff, 0xffffff7a),
         AURORA("Aurora", "AURORA", 5.0f, 0xff54ffad, 0xffb085ff),
         PRISMATIC("Prismatic", "PRISM", 6.0f, 0xffff6ec7, 0xff70f8ff),
-        CELESTIAL("Celestial", "CELES", 8.0f, 0xfffff078, 0xffffffff);
+        CELESTIAL("Celestial", "CELES", 8.0f, 0xfffff078, 0xffffffff),
+        DEWKISSED("Dewkissed", "DEW", 1.8f, 0xff66f0c8, 0xffd9fff4),
+        MOSSY("Mossy", "MOSS", 2.2f, 0xff6cd94c, 0xffc8ff9e),
+        WINDSWEPT("Windswept", "WIND", 2.5f, 0xff8ee8d8, 0xffe6fffb),
+        BLOSSOMED("Blossomed", "PETAL", 3.0f, 0xffff94c2, 0xffffe6f2),
+        SANDWASHED("Sandwashed", "SAND", 3.2f, 0xffe8c068, 0xfffff0ba),
+        GLACIAL("Glacial", "ICE", 4.5f, 0xff63d4ff, 0xffffffff),
+        MAGMA("Magma", "MAGMA", 5.5f, 0xffff6229, 0xffffd65c),
+        METEORIC("Meteoric", "METEOR", 7.0f, 0xffff8e42, 0xfffff2a6),
+        SOLARFLARE("Solarflare", "SOLAR", 9.0f, 0xffffc42e, 0xffffffff),
+        VOIDBORN("Voidborn", "VOID", 10.0f, 0xffb45cff, 0xffe8c2ff);
 
         public final String displayName;
         public final String shortTag;
@@ -225,11 +237,11 @@ public final class GardenModels {
         }
 
         public static int count(int mask) {
-            return Integer.bitCount(mask & 0x3FF);
+            return Integer.bitCount(mask & MUTATION_MASK_ALL);
         }
 
         public static double computeMultiplier(int mask) {
-            int clean = mask & 0x3FF;
+            int clean = mask & MUTATION_MASK_ALL;
             if (clean == 0) return 1.0;
             double mult = 1.0;
             for (MutationType m : values()) {
@@ -249,7 +261,7 @@ public final class GardenModels {
         }
 
         public static String formatTags(int mask, int maxShown) {
-            int clean = mask & 0x3FF;
+            int clean = mask & MUTATION_MASK_ALL;
             if (clean == 0) return "";
             StringBuilder sb = new StringBuilder();
             int shown = 0;
@@ -290,7 +302,27 @@ public final class GardenModels {
         RAINBOW_PRISM("PRISM RAIN", "Spectral mist +25% sell | Prismatic (6x)", 1.35f, 1.25f, 50_000L,
                 MutationType.PRISMATIC, 0.20f, 6000L, false, 2, 0x1c693678),
         CELESTIAL_ECLIPSE("ECLIPSE", "Cosmic 1.6x grow +30% sell | Celestial (8x)", 1.60f, 1.30f, 45_000L,
-                MutationType.CELESTIAL, 0.16f, 6500L, false, 3, 0x3a1c1230);
+                MutationType.CELESTIAL, 0.16f, 6500L, false, 3, 0x3a1c1230),
+        MORNING_MIST("MORNING MIST", "Auto-waters + gentle mist | Dewkissed (1.8x)", 1.15f, 1.05f, 70_000L,
+                MutationType.DEWKISSED, 0.50f, 4600L, true, 1, 0x1e5cb8a4),
+        FOREST_SPORES("SPORE BLOOM", "Lush spores 1.25x grow | Mossy (2.2x)", 1.25f, 1.08f, 65_000L,
+                MutationType.MOSSY, 0.44f, 4900L, false, 0, 0x1e38752c),
+        GALE_WINDS("GALE WINDS", "Fresh gusts 1.3x grow | Windswept (2.5x)", 1.30f, 1.10f, 60_000L,
+                MutationType.WINDSWEPT, 0.40f, 5000L, false, 1, 0x1a78c4cf),
+        SAKURA_BREEZE("SAKURA WIND", "Petal breeze +15% sell | Blossomed (3x)", 1.18f, 1.15f, 65_000L,
+                MutationType.BLOSSOMED, 0.36f, 5200L, false, 2, 0x20ff8ec2),
+        DESERT_MIRAGE("HEAT MIRAGE", "Sun-baked glow +18% sell | Sandwashed (3.2x)", 1.12f, 1.18f, 60_000L,
+                MutationType.SANDWASHED, 0.34f, 5400L, false, 2, 0x22e8a438),
+        BLIZZARD_GUST("BLIZZARD", "Deep freeze +22% sell | Glacial (4.5x)", 0.90f, 1.22f, 55_000L,
+                MutationType.GLACIAL, 0.28f, 5600L, false, 1, 0x2c64b4f5),
+        VOLCANIC_ASH("ASH FALL", "Warm volcanic soil 1.4x grow | Magma (5.5x)", 1.40f, 1.20f, 55_000L,
+                MutationType.MAGMA, 0.24f, 5800L, false, 2, 0x286e2010),
+        METEOR_SHOWER("METEOR RAIN", "+Giant luck & 1.35x grow | Meteoric (7x)", 1.35f, 1.26f, 50_000L,
+                MutationType.METEORIC, 0.20f, 6000L, false, 3, 0x2c201640),
+        SOLAR_FLARE("SOLAR FLARE", "Radiant 1.55x grow +28% sell | Solarflare (9x)", 1.55f, 1.28f, 48_000L,
+                MutationType.SOLARFLARE, 0.16f, 6400L, false, 2, 0x28ffb82e),
+        VOID_RIFT("VOID RIFT", "Cosmic rift +35% sell | Voidborn (10x)", 1.45f, 1.35f, 45_000L,
+                MutationType.VOIDBORN, 0.14f, 6600L, false, 3, 0x361c0a33);
 
         public final String label;
         public final String effectText;
@@ -560,7 +592,7 @@ public final class GardenModels {
             this.weightKg = weightKg;
             this.quality = quality;
             this.favorite = favorite;
-            this.mutationsMask = mutationsMask & 0x3FF;
+            this.mutationsMask = mutationsMask & MUTATION_MASK_ALL;
         }
 
         public double computePrice(WeatherType weather, int surgeCropIndex) {
@@ -787,7 +819,10 @@ public final class GardenModels {
         boolean hasStarfall = fallbackWeather == WeatherType.STARRY_NIGHT;
         if (activeEvents != null) {
             for (ActiveEvent ev : activeEvents) {
-                if (ev.type == WorldEventType.STARRY_NIGHT || ev.type == WorldEventType.CELESTIAL_ECLIPSE) {
+                if (ev.type == WorldEventType.STARRY_NIGHT
+                        || ev.type == WorldEventType.CELESTIAL_ECLIPSE
+                        || ev.type == WorldEventType.METEOR_SHOWER
+                        || ev.type == WorldEventType.SOLAR_FLARE) {
                     hasStarfall = true;
                 }
             }

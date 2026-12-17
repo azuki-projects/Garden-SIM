@@ -63,7 +63,7 @@ public final class CloudGiftClient {
             this.weightKg = weightKg;
             this.quality = quality;
             this.basketIndex = basketIndex;
-            this.mutationsMask = mutationsMask & 0x3FF;
+            this.mutationsMask = mutationsMask & GardenModels.MUTATION_MASK_ALL;
         }
     }
 
@@ -96,7 +96,7 @@ public final class CloudGiftClient {
             this.amount = amount;
             this.weightKg = weightKg;
             this.quality = quality;
-            this.mutationsMask = mutationsMask & 0x3FF;
+            this.mutationsMask = mutationsMask & GardenModels.MUTATION_MASK_ALL;
             this.message = message;
         }
     }

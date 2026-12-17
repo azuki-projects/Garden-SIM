@@ -265,6 +265,10 @@ public class GardenGameView extends View {
             PixelArtDraw.setHarvestStandBitmap(standBmp);
         } catch (Exception ignored) {}
         try {
+            Bitmap mutationsBmp = BitmapFactory.decodeStream(context.getAssets().open("sprites/garden_mutations.png"), null, opts);
+            PixelArtDraw.setMutationsAtlas(mutationsBmp);
+        } catch (Exception ignored) {}
+        try {
             loadingBackdrop = BitmapFactory.decodeResource(context.getResources(), R.drawable.img_loading_backdrop, opts);
         } catch (Exception ignored) {}
     }
@@ -313,6 +317,11 @@ public class GardenGameView extends View {
             return true;
         }
         if (inLoading) {
+            if (loadingRenderer.isShowingWhatsNew()) {
+                loadingRenderer.setShowWhatsNewModal(false);
+                invalidate();
+                return true;
+            }
             if (loadingRenderer.isShowingCredits()) {
                 loadingRenderer.setShowCreditsModal(false);
                 invalidate();
@@ -488,9 +497,16 @@ public class GardenGameView extends View {
                     for (GardenModels.PlotState p : data.plots) {
                         if (!p.isEmpty()) p.watered = true;
                     }
-                } else if (chosen == GardenModels.WorldEventType.GOLDEN_HOUR || chosen == GardenModels.WorldEventType.HONEY_BREEZE) {
+                } else if (chosen == GardenModels.WorldEventType.GOLDEN_HOUR
+                        || chosen == GardenModels.WorldEventType.HONEY_BREEZE
+                        || chosen == GardenModels.WorldEventType.DESERT_MIRAGE
+                        || chosen == GardenModels.WorldEventType.SOLAR_FLARE) {
                     data.weatherIndex = GardenModels.WeatherType.GOLDEN_HOUR.ordinal();
-                } else if (chosen == GardenModels.WorldEventType.STARRY_NIGHT || chosen == GardenModels.WorldEventType.BLOOD_MOON || chosen == GardenModels.WorldEventType.CELESTIAL_ECLIPSE) {
+                } else if (chosen == GardenModels.WorldEventType.STARRY_NIGHT
+                        || chosen == GardenModels.WorldEventType.BLOOD_MOON
+                        || chosen == GardenModels.WorldEventType.CELESTIAL_ECLIPSE
+                        || chosen == GardenModels.WorldEventType.METEOR_SHOWER
+                        || chosen == GardenModels.WorldEventType.VOID_RIFT) {
                     data.weatherIndex = GardenModels.WeatherType.STARRY_NIGHT.ordinal();
                 }
                 spawnPopup(getWidth() * 0.5f, 92f,

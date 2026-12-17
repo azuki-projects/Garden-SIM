@@ -23,9 +23,13 @@ public final class LoadingSceneRenderer {
     private final Rect dst = new Rect();
 
     private float enterBtnL, enterBtnT, enterBtnR, enterBtnB;
+    private float whatsNewBtnL, whatsNewBtnT, whatsNewBtnR, whatsNewBtnB;
     private float creditsBtnL, creditsBtnT, creditsBtnR, creditsBtnB;
+    private float newBannerL, newBannerT, newBannerR, newBannerB;
     private float closeCreditsL, closeCreditsT, closeCreditsR, closeCreditsB;
+    private float closeWhatsNewL, closeWhatsNewT, closeWhatsNewR, closeWhatsNewB;
     private boolean showCreditsModal = false;
+    private boolean showWhatsNewModal = false;
 
     public boolean isShowingCredits() {
         return showCreditsModal;
@@ -33,6 +37,14 @@ public final class LoadingSceneRenderer {
 
     public void setShowCreditsModal(boolean show) {
         this.showCreditsModal = show;
+    }
+
+    public boolean isShowingWhatsNew() {
+        return showWhatsNewModal;
+    }
+
+    public void setShowWhatsNewModal(boolean show) {
+        this.showWhatsNewModal = show;
     }
 
     public void draw(Canvas c, Paint p, Bitmap backdrop, Bitmap kenney, Bitmap extras,
@@ -136,10 +148,21 @@ public final class LoadingSceneRenderer {
                 tx + titleW - 18 - iconSz, ty + (titleH - iconSz) * 0.5f - floatBob, iconSz, iconSz, p);
 
         float titleTextSize = Math.max(20f, Math.min(34f, titleW * 0.062f));
-        PixelArtDraw.drawPixelText(c, p, "GARDEN SIMULATOR", w * 0.5f, ty + titleH * 0.50f,
-                titleTextSize, 0xffffe89e, true, true);
+        PixelArtDraw.drawPixelTitleText(c, p, "GARDEN SIMULATOR", w * 0.5f, ty + titleH * 0.50f,
+                titleTextSize, 0xffffe89e, true);
         PixelArtDraw.drawPixelText(c, p, "COZY PIXEL FARM  •  WEIGHT & HARVEST EDITION", w * 0.5f, ty + titleH * 0.78f,
                 Math.max(12.5f, titleTextSize * 0.45f), 0xffc6e8a9, false, true);
+
+        // Version pill on top-right of Title Plaque
+        String verTag = "v" + BuildConfig.VERSION_NAME;
+        float vPillW = 70f;
+        float vPillH = 22f;
+        float vPillL = tx + titleW - vPillW - 8f;
+        float vPillT = ty - 10f;
+        PixelArtDraw.drawPixelFrame(c, p, vPillL, vPillT, vPillL + vPillW, vPillT + vPillH,
+                0xff477d33, 0xff141f16, 0xff8ce063, 0xff284d1b, 2f);
+        PixelArtDraw.drawPixelText(c, p, verTag, vPillL + vPillW * 0.5f, vPillT + 15.5f,
+                12f, 0xfffff2a6, true, true);
 
         // 5. Loading Bar + Dynamic Fading Text OR Enter / Credits Buttons
         float barW = Math.min(w * 0.64f, 440f);
@@ -194,31 +217,91 @@ public final class LoadingSceneRenderer {
             PixelArtDraw.drawPixelTextAlpha(c, p, "ENTER GARDEN", w * 0.5f, enterBtnT + 31f,
                     18f, 0xfffff2bc, Math.max(165, pulseAlpha), true, true);
 
-            float cBtnW = 148f;
+            float rowW = Math.min(340f, w - 36f);
+            float halfBtnW = (rowW - 12f) * 0.5f;
             float cBtnH = 38f;
-            creditsBtnL = w * 0.5f - cBtnW * 0.5f;
-            creditsBtnT = enterBtnB + 12f;
-            creditsBtnR = creditsBtnL + cBtnW;
+            whatsNewBtnL = w * 0.5f - rowW * 0.5f;
+            whatsNewBtnT = enterBtnB + 12f;
+            whatsNewBtnR = whatsNewBtnL + halfBtnW;
+            whatsNewBtnB = whatsNewBtnT + cBtnH;
+            PixelArtDraw.drawWoodButton(c, p, whatsNewBtnL, whatsNewBtnT, whatsNewBtnR, whatsNewBtnB, true, false);
+            PixelArtDraw.drawPixelText(c, p, "NEW IN v" + BuildConfig.VERSION_NAME,
+                    (whatsNewBtnL + whatsNewBtnR) * 0.5f, whatsNewBtnT + 24f, 13f, 0xfffff2bc, true, true);
+
+            creditsBtnL = whatsNewBtnR + 12f;
+            creditsBtnT = whatsNewBtnT;
+            creditsBtnR = creditsBtnL + halfBtnW;
             creditsBtnB = creditsBtnT + cBtnH;
             PixelArtDraw.drawWoodButton(c, p, creditsBtnL, creditsBtnT, creditsBtnR, creditsBtnB, false, false);
-            PixelArtDraw.drawPixelText(c, p, "CREDITS", w * 0.5f, creditsBtnT + 25f,
-                    14f, 0xffffe8b0, true, true);
+            PixelArtDraw.drawPixelText(c, p, "CREDITS",
+                    (creditsBtnL + creditsBtnR) * 0.5f, creditsBtnT + 24f, 13.5f, 0xffffe8b0, true, true);
         }
 
-        // 6. Always-visible Credits Footer Strip
+        // 6. Always-visible "NEW IN v<version>" Banner + Credits Footer Strip
         float footW = Math.min(w - 32f, 520f);
         float footH = 30f;
         float fx = (w - footW) * 0.5f;
         float fy = h - footH - 10f;
+
+        newBannerL = fx;
+        newBannerT = fy - 32f;
+        newBannerR = fx + footW;
+        newBannerB = fy - 5f;
+        PixelArtDraw.fillRect(c, p, newBannerL, newBannerT, newBannerR, newBannerB, 0xd8213a23);
+        PixelArtDraw.strokeRect(c, p, newBannerL, newBannerT, newBannerR, newBannerB, 0xff7cc949, 2f);
+        PixelArtDraw.drawPixelText(c, p,
+                "NEW IN v" + BuildConfig.VERSION_NAME + ": 20 Mutations & Events • PNG Effects • World Grass  (Tap)",
+                w * 0.5f, newBannerT + 18f, 11.4f, 0xfffff0a8, true, true);
+
         PixelArtDraw.fillRect(c, p, fx, fy, fx + footW, fy + footH, 0xcc18281a);
         PixelArtDraw.strokeRect(c, p, fx, fy, fx + footW, fy + footH, 0xff496e46, 2f);
         PixelArtDraw.drawPixelText(c, p, "A GAME BY AZUKI DAN  •  SPRITES: KENNEY TINY FARM (CC0)",
                 w * 0.5f, fy + 20f, 12.8f, 0xffe4efc8, false, true);
 
-        // 7. Credits Modal (if open)
-        if (showCreditsModal) {
+        // 7. Modals (if open)
+        if (showWhatsNewModal) {
+            drawWhatsNewModal(c, p, extras, w, h);
+        } else if (showCreditsModal) {
             drawCreditsModal(c, p, kenney, extras, w, h);
         }
+    }
+
+    public void drawWhatsNewModal(Canvas c, Paint p, Bitmap extras, int w, int h) {
+        PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0xaa0b130d);
+        float mw = Math.min(520f, w - 36f);
+        float mh = Math.min(310f, h - 36f);
+        float mx = (w - mw) * 0.5f;
+        float my = (h - mh) * 0.5f;
+        PixelArtDraw.drawWoodPanel(c, p, mx, my, mx + mw, my + mh, 4f);
+        PixelArtDraw.fillRect(c, p, mx + 8, my + 8, mx + mw - 8, my + 52, 0xff70472c);
+
+        PixelArtDraw.drawExtraIcon(c, extras, 5, 2, mx + 16, my + 14, 30, 30, p);
+        PixelArtDraw.drawPixelText(c, p, "WHAT'S NEW IN v" + BuildConfig.VERSION_NAME,
+                mx + 54, my + 37, 17f, 0xffffe8a2, true, false);
+
+        closeWhatsNewL = mx + mw - 46;
+        closeWhatsNewT = my + 12;
+        closeWhatsNewR = mx + mw - 12;
+        closeWhatsNewB = my + 46;
+        PixelArtDraw.drawWoodButton(c, p, closeWhatsNewL, closeWhatsNewT, closeWhatsNewR, closeWhatsNewB, true, false);
+        PixelArtDraw.drawPixelText(c, p, "X", (closeWhatsNewL + closeWhatsNewR) * 0.5f,
+                closeWhatsNewT + 24f, 15f, 0xffffffff, true, true);
+
+        float cy = my + 82f;
+        PixelArtDraw.drawPixelText(c, p, "1. Normal Readable UI Fonts", mx + 24, cy, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Clean normal text everywhere (pixel title kept on loading screen).",
+                mx + 24, cy + 20f, 12.2f, 0xfff2f6ea, false, false);
+
+        PixelArtDraw.drawPixelText(c, p, "2. World-Locked Grass Map", mx + 24, cy + 56f, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Textured meadow grass stays anchored to the barn and plots.",
+                mx + 24, cy + 76f, 12.2f, 0xfff2f6ea, false, false);
+
+        PixelArtDraw.drawPixelText(c, p, "3. +10 Mutations & +10 Events", mx + 24, cy + 112f, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "20 total weather events & realistic PNG crop mutation effects.",
+                mx + 24, cy + 132f, 12.2f, 0xfff2f6ea, false, false);
+
+        PixelArtDraw.drawPixelText(c, p, "Tap anywhere to close", w * 0.5f, my + mh - 24f,
+                13f, 0xffd7f3b4, false, true);
     }
 
     public void drawCreditsModal(Canvas c, Paint p, Bitmap kenney, Bitmap extras, int w, int h) {
@@ -268,7 +351,7 @@ public final class LoadingSceneRenderer {
         PixelArtDraw.drawPixelText(c, p, "Kenney Tiny Farm (CC0 1.0 Public Domain)", w * 0.5f, cy + 73f, 14f, 0xffffffff, false, true);
 
         PixelArtDraw.drawPixelText(c, p, "TYPOGRAPHY, AUDIO & CLOUD", w * 0.5f, cy + 104f, 12.5f, 0xffb7d89d, false, true);
-        PixelArtDraw.drawPixelText(c, p, "Silkscreen & Pixelify Sans • Node.js & MongoDB", w * 0.5f, cy + 123f, 13.5f, 0xffffffff, false, true);
+        PixelArtDraw.drawPixelText(c, p, "Silkscreen Title & Clean UI • Node.js & MongoDB", w * 0.5f, cy + 123f, 13.5f, 0xffffffff, false, true);
 
         PixelArtDraw.drawPixelText(c, p, "Thank you for growing with us!", w * 0.5f, my + mh - 24f, 14f, 0xffd7f3b4, false, true);
         c.restore();
@@ -279,6 +362,10 @@ public final class LoadingSceneRenderer {
      * Returns: 0 = nothing, 1 = enter game, 2 = toggled credits
      */
     public int handleTap(float x, float y, float loadProgress) {
+        if (showWhatsNewModal) {
+            showWhatsNewModal = false;
+            return 2;
+        }
         if (showCreditsModal) {
             if (x >= closeCreditsL - 8 && x <= closeCreditsR + 8 && y >= closeCreditsT - 8 && y <= closeCreditsB + 8) {
                 showCreditsModal = false;
@@ -286,7 +373,15 @@ public final class LoadingSceneRenderer {
             }
             return 2;
         }
+        if (x >= newBannerL - 6 && x <= newBannerR + 6 && y >= newBannerT - 6 && y <= newBannerB + 6) {
+            showWhatsNewModal = true;
+            return 2;
+        }
         if (loadProgress >= 1.0f) {
+            if (x >= whatsNewBtnL - 6 && x <= whatsNewBtnR + 6 && y >= whatsNewBtnT - 6 && y <= whatsNewBtnB + 6) {
+                showWhatsNewModal = true;
+                return 2;
+            }
             if (x >= creditsBtnL - 6 && x <= creditsBtnR + 6 && y >= creditsBtnT - 6 && y <= creditsBtnB + 6) {
                 showCreditsModal = true;
                 return 2;

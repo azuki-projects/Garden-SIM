@@ -1007,7 +1007,7 @@ public final class GardenPanelRenderer {
 
             PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 58, iy + rowH,
                     0xff22362a, 0xff131f18, et.mutation.primaryColor, 0xff18261e, 2f);
-            PixelArtDraw.drawExtraIcon(c, extras, et.iconCol, 1, x + 22, iy + (rowH - 32f) * 0.5f, 32, 32, p);
+            PixelArtDraw.drawMutationIcon(c, p, et.mutation, x + 22, iy + (rowH - 32f) * 0.5f, 32, 0f);
 
             PixelArtDraw.drawPixelText(c, p,
                     et.label + " -> " + et.mutation.displayName.toUpperCase(Locale.US)

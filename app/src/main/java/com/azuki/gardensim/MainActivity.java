@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
         inlineInputField.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         inlineInputField.setTextColor(0xffffffff);
         inlineInputField.setHintTextColor(0xff9ec796);
-        inlineInputField.setTypeface(PixelFontHelper.getBodyFont());
+        inlineInputField.setTypeface(android.graphics.Typeface.SANS_SERIF);
         inlineInputField.setIncludeFontPadding(false);
         inlineInputField.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_DONE
@@ -297,7 +297,7 @@ public class MainActivity extends Activity {
         inlineInputField.setPadding(hPad, 0, hPad, 0);
         float textPx = Math.max(14f * density * 0.9f, Math.min(24f * density, boxH * 0.48f));
         inlineInputField.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx);
-        inlineInputField.setTypeface(normalFont ? android.graphics.Typeface.SANS_SERIF : PixelFontHelper.getBodyFont());
+        inlineInputField.setTypeface(android.graphics.Typeface.SANS_SERIF);
 
         int limit = Math.max(1, maxLength);
         if (numericOnly) {
