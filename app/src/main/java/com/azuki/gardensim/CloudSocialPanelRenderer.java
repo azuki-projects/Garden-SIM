@@ -25,7 +25,7 @@ public final class CloudSocialPanelRenderer {
                      List<CloudGiftClient.LeaderboardEntry> leaderboard,
                      String recipientId, String recipientPreview,
                      int selectedGiftOpt, int giftSeedIndex, int giftCropBasketIndex,
-                     int giftCoinAmount, int giftItemQty,
+                     double giftCoinAmount, int giftItemQty,
                      List<CloudGiftClient.GiftDraft> giftBundle,
                      String giftNote, String statusMessage, boolean busy) {
 
@@ -188,7 +188,7 @@ public final class CloudSocialPanelRenderer {
             PixelArtDraw.drawPixelText(c, p, "#" + e.rank, x + 36, iy + rowH * 0.63f, 13f, rankCol, true, true);
             PixelArtDraw.drawPixelText(c, p, e.displayName + " (" + e.cloudId + ")",
                     x + 62, iy + rowH * 0.44f, 11.5f, 0xffffffff, true, false);
-            PixelArtDraw.drawPixelText(c, p, "LV." + e.level + " - " + e.plotCount + " PLOTS - " + e.coins + "G",
+            PixelArtDraw.drawPixelText(c, p, "LV." + e.level + " - " + e.plotCount + " PLOTS - " + GardenModels.formatCoins(e.coins) + "G",
                     x + 62, iy + rowH * 0.80f, 9.5f, 0xffbfe0a8, false, false);
             PixelArtDraw.drawPixelText(c, p, String.format(Locale.US, "%.1f KG", e.totalKg),
                     x + pw - 96, iy + rowH * 0.63f, 12.5f, 0xffffe57a, true, true);
@@ -207,7 +207,7 @@ public final class CloudSocialPanelRenderer {
                              float bodyT, float bodyB,
                              String recipientId, String recipientPreview,
                              int selectedGiftOpt, int giftSeedIndex, int giftCropBasketIndex,
-                             int giftCoinAmount, int giftItemQty,
+                             double giftCoinAmount, int giftItemQty,
                              List<CloudGiftClient.GiftDraft> giftBundle,
                              String giftNote, boolean busy) {
         // 1. Recipient Bar
@@ -249,7 +249,7 @@ public final class CloudSocialPanelRenderer {
         if (selectedGiftOpt == GIFT_OPT_COINS) {
             PixelArtDraw.drawExtraIcon(c, extras, 7, 0, x + 22, pickY + 14, 36, 36, p);
             PixelArtDraw.drawPixelText(c, p, "UNLIMITED COIN SHARE", x + 66, pickY + 26, 11.5f, 0xffffdc64, true, false);
-            PixelArtDraw.drawPixelText(c, p, "OWN: " + data.coins + " COINS (NO LIMIT)", x + 66, pickY + 46, 9.5f, 0xffbfe0a8, false, false);
+            PixelArtDraw.drawPixelText(c, p, "OWN: " + GardenModels.formatCoins(data.coins) + " COINS (NO LIMIT)", x + 66, pickY + 46, 9.5f, 0xffbfe0a8, false, false);
 
             // [-] [ AMOUNT (tap to edit) ] [+] [ALL]
             PixelArtDraw.drawWoodButton(c, p, x + pw - 252, pickY + 14, x + pw - 216, pickY + 52, false, busy);
@@ -257,7 +257,7 @@ public final class CloudSocialPanelRenderer {
 
             PixelArtDraw.drawPixelFrame(c, p, x + pw - 212, pickY + 14, x + pw - 118, pickY + 52,
                     0xff162417, 0xff0d150e, 0xff4c754d, 0xff182619, 2f);
-            PixelArtDraw.drawPixelText(c, p, giftCoinAmount + "G", x + pw - 165, pickY + 34, 11f, 0xffffe582, true, true);
+            PixelArtDraw.drawPixelText(c, p, GardenModels.formatCoins(giftCoinAmount) + "G", x + pw - 165, pickY + 34, 11f, 0xffffe582, true, true);
             PixelArtDraw.drawPixelText(c, p, "TAP TO EDIT", x + pw - 165, pickY + 48, 7.5f, 0xff9ec796, false, true);
 
             PixelArtDraw.drawWoodButton(c, p, x + pw - 114, pickY + 14, x + pw - 78, pickY + 52, false, busy);
@@ -390,11 +390,11 @@ public final class CloudSocialPanelRenderer {
         for (int i = 0; i < shown; i++) {
             CloudGiftClient.GiftDraft d = bundle.get(i);
             if (i > 0) sb.append(", ");
-            if ("COINS".equals(d.giftType)) sb.append(d.amount).append("G");
-            else if ("COMPOST".equals(d.giftType)) sb.append("Compost x").append(d.amount);
+            if ("COINS".equals(d.giftType)) sb.append(GardenModels.formatCoins(d.amount)).append("G");
+            else if ("COMPOST".equals(d.giftType)) sb.append("Compost x").append((int) Math.round(d.amount));
             else if ("SEEDS".equals(d.giftType)) {
                 GardenModels.CropType ct = GardenModels.CropType.values()[d.cropIndex];
-                sb.append(ct.displayName).append(" x").append(d.amount);
+                sb.append(ct.displayName).append(" x").append((int) Math.round(d.amount));
             } else {
                 GardenModels.CropType ct = GardenModels.CropType.values()[d.cropIndex];
                 sb.append(ct.displayName).append(" ").append(String.format(Locale.US, "%.1fkg", d.weightKg));
@@ -452,10 +452,10 @@ public final class CloudSocialPanelRenderer {
     }
 
     private String formatGiftSummary(CloudGiftClient.InboxGift g) {
-        if ("COINS".equals(g.giftType)) return "+" + g.amount + " COINS";
-        if ("COMPOST".equals(g.giftType)) return "RICH COMPOST x" + g.amount;
+        if ("COINS".equals(g.giftType)) return "+" + GardenModels.formatCoins(g.amount) + " COINS";
+        if ("COMPOST".equals(g.giftType)) return "RICH COMPOST x" + ((int) Math.round(g.amount));
         GardenModels.CropType ct = GardenModels.CropType.values()[Math.max(0, Math.min(GardenModels.CropType.values().length - 1, g.cropIndex))];
-        if ("SEEDS".equals(g.giftType)) return ct.displayName.toUpperCase(Locale.US) + " SEEDS x" + g.amount;
+        if ("SEEDS".equals(g.giftType)) return ct.displayName.toUpperCase(Locale.US) + " SEEDS x" + ((int) Math.round(g.amount));
         String base = String.format(Locale.US, "%s (%.2f KG - %s)", ct.displayName.toUpperCase(Locale.US), g.weightKg, g.quality);
         if (g.mutationsMask != 0) {
             base += " [" + GardenModels.MutationType.formatTags(g.mutationsMask, 2) + "]";

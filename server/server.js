@@ -16,20 +16,22 @@ app.use(express.static(path.join(__dirname, 'public')));
 const PORT = Number(process.env.PORT || 3000);
 const MONGO_URI = (process.env.URI || process.env.MONGODB_URI || '').trim();
 const DB_NAME = (process.env.MONGODB_DB_NAME || 'garden_sim').trim();
-const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 8)));
-const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.2.5').trim();
+const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 9)));
+const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.3.0').trim();
 const UPDATE_DOWNLOAD_URL = (process.env.UPDATE_DOWNLOAD_URL || '').trim();
 
 const CLOUD_ID_RE = /^GDN-[A-Z0-9]{6}$/;
 const ALLOWED_GIFT_TYPES = new Set(['COINS', 'SEEDS', 'COMPOST', 'CROP']);
 const ALLOWED_QUALITIES = new Set(['LIGHT', 'NORMAL', 'PLUMP', 'GIANT']);
 const CHAT_COOLDOWN_MS = 5000;
+const DM_COOLDOWN_MS = 1500;
 
 let db = null;
 let playersCol = null;
 let giftsCol = null;
 let friendsCol = null;
 let chatCol = null;
+let dmCol = null;
 
 function hashToken(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -84,11 +86,13 @@ async function connectMongo() {
   if (!names.has('gifts')) await db.createCollection('gifts');
   if (!names.has('friends')) await db.createCollection('friends');
   if (!names.has('global_chat')) await db.createCollection('global_chat');
+  if (!names.has('private_messages')) await db.createCollection('private_messages');
 
   playersCol = db.collection('players');
   giftsCol = db.collection('gifts');
   friendsCol = db.collection('friends');
   chatCol = db.collection('global_chat');
+  dmCol = db.collection('private_messages');
 
   await playersCol.createIndex({ cloudId: 1 }, { unique: true });
   await playersCol.createIndex({ 'farmState.totalKgHarvested': -1 });
@@ -97,11 +101,12 @@ async function connectMongo() {
   await friendsCol.createIndex({ recipientCloudId: 1, status: 1, updatedAt: -1 });
   await friendsCol.createIndex({ requesterCloudId: 1, status: 1, updatedAt: -1 });
   await chatCol.createIndex({ createdAt: -1 });
+  await dmCol.createIndex({ pairKey: 1, createdAt: -1 });
   console.log(`Connected to MongoDB database "${DB_NAME}" (collections & indexes ready).`);
 }
 
 function requireDb(req, res, next) {
-  if (!playersCol || !giftsCol || !friendsCol || !chatCol) {
+  if (!playersCol || !giftsCol || !friendsCol || !chatCol || !dmCol) {
     return res.status(503).json({ error: 'Database not connected' });
   }
   next();
@@ -226,7 +231,7 @@ app.get('/api/app/version', (req, res) => {
 
 app.get('/api/health', (req, res) => {
   res.json({
-    ok: Boolean(playersCol && giftsCol && friendsCol && chatCol),
+    ok: Boolean(playersCol && giftsCol && friendsCol && chatCol && dmCol),
     service: 'garden-sim-mongodb',
     database: DB_NAME,
     latestVersionCode: LATEST_VERSION_CODE,
@@ -435,9 +440,9 @@ app.post('/api/gifts/send', requireDb, async (req, res) => {
       if (!Number.isFinite(rawAmount) || rawAmount < 1) {
         return res.status(400).json({ error: 'Gift amount must be at least 1' });
       }
-      // Unlimited coin sharing; seeds/compost/crops bounded sensibly per stack
+      // Unlimited coin sharing up to double-precision max suffix; seeds/compost/crops bounded sensibly
       const amount = giftType === 'COINS'
-        ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(rawAmount))
+        ? Math.min(1e300, Math.floor(rawAmount))
         : Math.max(1, Math.min(9999, Math.floor(rawAmount)));
 
       const cropIndex = Math.max(0, Math.min(25, Math.floor(Number(raw.cropIndex || 0))));
@@ -930,6 +935,133 @@ app.post('/api/friends/remove', requireDb, async (req, res) => {
   } catch (err) {
     console.error('Remove friend error:', err);
     return res.status(500).json({ error: 'Failed to remove friend' });
+  }
+});
+
+async function fetchPrivateMessages(pairKey, limit) {
+  const docs = await dmCol
+    .find({ pairKey })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .toArray();
+  return docs.reverse().map((m) => ({
+    id: String(m._id),
+    senderCloudId: m.senderCloudId,
+    senderDisplayName: m.senderDisplayName || 'Gardener',
+    senderLevel: Number(m.senderLevel) || 1,
+    message: m.message || '',
+    createdAtMs: m.createdAt ? new Date(m.createdAt).getTime() : Date.now(),
+  }));
+}
+
+/**
+ * Fetch 1-on-1 private chat history with an accepted friend.
+ */
+app.get('/api/friends/dm/:cloudId/:friendCloudId', requireDb, async (req, res) => {
+  try {
+    const cloudId = String(req.params.cloudId || '').trim().toUpperCase();
+    const friendCloudId = String(req.params.friendCloudId || '').trim().toUpperCase();
+    const auth = await authenticatePlayer(cloudId, extractBearer(req));
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+
+    if (!CLOUD_ID_RE.test(friendCloudId) || friendCloudId === cloudId) {
+      return res.status(400).json({ error: 'Invalid friend Cloud ID' });
+    }
+
+    const pairKey = makePairKey(cloudId, friendCloudId);
+    const rel = await friendsCol.findOne({ pairKey, status: 'ACCEPTED' });
+    if (!rel) {
+      return res.status(403).json({ error: 'You can only private chat with accepted friends' });
+    }
+
+    const rawLimit = Number(req.query.limit || 50);
+    const limit = Math.max(1, Math.min(80, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 50));
+    const messages = await fetchPrivateMessages(pairKey, limit);
+    return res.json(attachUpdateCheck(req, {
+      ok: true,
+      cooldownMs: DM_COOLDOWN_MS,
+      messages,
+    }));
+  } catch (err) {
+    console.error('Private DM fetch error:', err);
+    return res.status(500).json({ error: 'Failed to load private messages' });
+  }
+});
+
+/**
+ * Send a 1-on-1 private message to an accepted friend.
+ */
+app.post('/api/friends/dm/send', requireDb, async (req, res) => {
+  try {
+    const body = req.body;
+    if (!isPlainObject(body)) return res.status(400).json({ error: 'Invalid request body' });
+
+    const cloudId = typeof body.cloudId === 'string' ? body.cloudId.trim().toUpperCase() : '';
+    const friendCloudId = typeof body.friendCloudId === 'string' ? body.friendCloudId.trim().toUpperCase() : '';
+    const auth = await authenticatePlayer(cloudId, extractBearer(req));
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+
+    if (!CLOUD_ID_RE.test(friendCloudId) || friendCloudId === cloudId) {
+      return res.status(400).json({ error: 'Invalid friend Cloud ID' });
+    }
+
+    const cleanMsg = sanitizeChatMessage(body.message);
+    if (!cleanMsg) {
+      return res.status(400).json({ error: 'Message cannot be empty' });
+    }
+
+    const pairKey = makePairKey(cloudId, friendCloudId);
+    const rel = await friendsCol.findOne({ pairKey, status: 'ACCEPTED' });
+    if (!rel) {
+      return res.status(403).json({ error: 'You can only private chat with accepted friends' });
+    }
+
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - DM_COOLDOWN_MS);
+    const rateOk = await playersCol.findOneAndUpdate(
+      {
+        cloudId,
+        $or: [
+          { lastDmAt: { $exists: false } },
+          { lastDmAt: null },
+          { lastDmAt: { $lte: cutoff } },
+        ],
+      },
+      { $set: { lastDmAt: now, lastSeenAt: now } },
+      { returnDocument: 'after' }
+    );
+
+    if (!rateOk) {
+      const lastTs = auth.player.lastDmAt ? new Date(auth.player.lastDmAt).getTime() : 0;
+      const elapsed = Math.max(0, now.getTime() - lastTs);
+      const retryAfterMs = Math.max(200, DM_COOLDOWN_MS - elapsed);
+      return res.status(429).json({
+        error: `Wait ${Math.ceil(retryAfterMs / 1000)}s before sending again`,
+        retryAfterMs,
+      });
+    }
+
+    const senderLevel = Number(auth.player.farmState && auth.player.farmState.level) || 1;
+    const senderDisplayName = sanitizeDisplayName(auth.player.displayName);
+    await dmCol.insertOne({
+      pairKey,
+      senderCloudId: cloudId,
+      recipientCloudId: friendCloudId,
+      senderDisplayName,
+      senderLevel,
+      message: cleanMsg,
+      createdAt: now,
+    });
+
+    const messages = await fetchPrivateMessages(pairKey, 50);
+    return res.json(attachUpdateCheck(req, {
+      ok: true,
+      cooldownMs: DM_COOLDOWN_MS,
+      messages,
+    }));
+  } catch (err) {
+    console.error('Private DM send error:', err);
+    return res.status(500).json({ error: 'Failed to send private message' });
   }
 });
 

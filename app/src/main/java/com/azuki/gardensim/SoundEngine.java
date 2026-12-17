@@ -550,7 +550,7 @@ public final class SoundEngine {
     }
 
     public void playSell() {
-        playSequence(new int[]{880, 1175}, new int[]{50, 100}, 0.20f);
+        // Silenced so selling crops and gaining/sending coins never spams audio.
     }
 
     public void playLevelUp() {

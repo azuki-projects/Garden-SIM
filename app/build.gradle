@@ -10,8 +10,8 @@ android {
         applicationId "com.azuki.gardensim"
         minSdk 23
         targetSdk 28
-        versionCode 8
-        versionName "5.2.5"
+        versionCode 9
+        versionName "5.3.0"
     }
 
     signingConfigs {

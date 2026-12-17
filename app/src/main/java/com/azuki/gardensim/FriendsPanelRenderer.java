@@ -4,6 +4,8 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -12,6 +14,8 @@ public final class FriendsPanelRenderer {
     public static final int SUB_REQUESTS = 1;
     public static final int SUB_ADD_FRIEND = 2;
 
+    private static final SimpleDateFormat TIME_FMT = new SimpleDateFormat("HH:mm", Locale.US);
+
     public void draw(Canvas c, Paint p, Bitmap extras,
                      GardenPersistence.GameData data, int w, int h,
                      int subTab, int scrollOffset,
@@ -19,7 +23,12 @@ public final class FriendsPanelRenderer {
                      List<CloudGiftClient.FriendRequestEntry> incoming,
                      List<CloudGiftClient.FriendRequestEntry> outgoing,
                      List<CloudGiftClient.DiscoverPlayerEntry> discoverPlayers,
-                     String searchQuery, String statusMessage, boolean busy) {
+                     String searchQuery,
+                     CloudGiftClient.FriendEntry activeDmFriend,
+                     int dmScrollOffset,
+                     List<CloudGiftClient.ChatMessage> dmMessages,
+                     String dmDraft, long dmCooldownRemainingMs,
+                     String statusMessage, boolean busy) {
 
         PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x880c140e);
         float ps = Math.max(0.75f, Math.min(1.30f, data.popupUiScale));
@@ -33,8 +42,22 @@ public final class FriendsPanelRenderer {
 
         PixelArtDraw.drawWoodPanel(c, p, x, y, x + pw, y + ph, 4f);
         PixelArtDraw.fillRect(c, p, x + 8, y + 8, x + pw - 8, y + 52, 0xff70472c);
+
+        if (activeDmFriend != null) {
+            PixelArtDraw.drawChatIcon(c, p, x + 14, y + 14, 28f);
+            String titleName = activeDmFriend.displayName == null ? "FRIEND" : activeDmFriend.displayName.toUpperCase(Locale.US);
+            if (titleName.length() > 16) titleName = titleName.substring(0, 14) + "..";
+            PixelArtDraw.drawPixelText(c, p, "CHAT: " + titleName, x + 48, y + 36, 15f, 0xffffe8a4, true, false);
+            GardenPanelRenderer.drawPopupHeaderControls(c, p, x + pw, y, ps);
+
+            drawPrivateChatView(c, p, data, x, y, pw, ph, activeDmFriend, dmScrollOffset,
+                    dmMessages, dmDraft, dmCooldownRemainingMs, statusMessage, busy);
+            c.restore();
+            return;
+        }
+
         PixelArtDraw.drawFriendsIcon(c, p, x + 14, y + 14, 28f);
-        PixelArtDraw.drawPixelText(c, p, "FRIENDS & DIRECT GIFTING", x + 48, y + 36, 15f, 0xffffe8a4, true, false);
+        PixelArtDraw.drawPixelText(c, p, "FRIENDS & PRIVATE CHAT", x + 48, y + 36, 15f, 0xffffe8a4, true, false);
 
         GardenPanelRenderer.drawPopupHeaderControls(c, p, x + pw, y, ps);
 
@@ -78,7 +101,7 @@ public final class FriendsPanelRenderer {
     private void drawFriendsTab(Canvas c, Paint p, GardenPersistence.GameData data,
                                 float x, float pw, float bodyT, float bodyB, int scroll,
                                 List<CloudGiftClient.FriendEntry> friends, boolean busy) {
-        PixelArtDraw.drawPixelText(c, p, "TAP GIFT TO SEND DIRECTLY TO A FRIEND!",
+        PixelArtDraw.drawPixelText(c, p, "TAP CHAT OR GIFT WITH YOUR FRIENDS!",
                 x + 16, bodyT + 22, 11f, 0xffffe599, true, false);
 
         PixelArtDraw.drawGreenButton(c, p, x + pw - 134, bodyT, x + pw - 14, bodyT + 36, !busy);
@@ -110,18 +133,23 @@ public final class FriendsPanelRenderer {
                     0xff253e27, 0xff132014, 0xff466f47, 0xff192a1a, 2f);
 
             PixelArtDraw.drawFriendsIcon(c, p, x + 22, iy + (rowH - 28f) * 0.5f, 28f);
-            PixelArtDraw.drawPixelText(c, p, f.displayName + " (" + f.cloudId + ")",
-                    x + 58, iy + rowH * 0.42f, 12f, 0xffffe89e, true, false);
+            String fName = f.displayName == null ? "Gardener" : f.displayName;
+            if (fName.length() > 14) fName = fName.substring(0, 12) + "..";
+            PixelArtDraw.drawPixelText(c, p, fName + " (" + f.cloudId + ")",
+                    x + 56, iy + rowH * 0.42f, 11.2f, 0xffffe89e, true, false);
             PixelArtDraw.drawPixelText(c, p,
-                    String.format(Locale.US, "LV.%d  -  %.1f KG HARVESTED", f.level, f.totalKg),
-                    x + 58, iy + rowH * 0.78f, 9.5f, 0xffcbe2be, false, false);
+                    String.format(Locale.US, "LV.%d  -  %.1f KG", f.level, f.totalKg),
+                    x + 56, iy + rowH * 0.78f, 9.5f, 0xffcbe2be, false, false);
 
-            // Direct GIFT button + Remove [X] button
-            PixelArtDraw.drawGreenButton(c, p, x + pw - 196, iy + 6, x + pw - 104, iy + rowH - 6, !busy);
-            PixelArtDraw.drawPixelText(c, p, "GIFT", x + pw - 150, iy + rowH * 0.63f, 11.5f, 0xffffffff, true, true);
+            // Private CHAT + Direct GIFT + Remove DEL buttons
+            PixelArtDraw.drawGreenButton(c, p, x + pw - 246, iy + 6, x + pw - 178, iy + rowH - 6, !busy);
+            PixelArtDraw.drawPixelText(c, p, "CHAT", x + pw - 212, iy + rowH * 0.63f, 10.5f, 0xffa8ff8e, true, true);
 
-            PixelArtDraw.drawWoodButton(c, p, x + pw - 100, iy + 6, x + pw - 62, iy + rowH - 6, false, busy);
-            PixelArtDraw.drawPixelText(c, p, "DEL", x + pw - 81, iy + rowH * 0.63f, 9.5f, 0xffffb3a0, true, true);
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 174, iy + 6, x + pw - 106, iy + rowH - 6, !busy, busy);
+            PixelArtDraw.drawPixelText(c, p, "GIFT", x + pw - 140, iy + rowH * 0.63f, 10.5f, 0xffffffff, true, true);
+
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 102, iy + 6, x + pw - 62, iy + rowH - 6, false, busy);
+            PixelArtDraw.drawPixelText(c, p, "DEL", x + pw - 82, iy + rowH * 0.63f, 9.5f, 0xffffb3a0, true, true);
         }
 
         PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listT, x + pw - 14, listT + 50, start > 0, start == 0);
@@ -270,5 +298,152 @@ public final class FriendsPanelRenderer {
         boolean canDown = start < players.size() - maxVis;
         PixelArtDraw.drawWoodButton(c, p, x + pw - 50, bodyB - 52, x + pw - 14, bodyB - 2, canDown, !canDown);
         PixelArtDraw.drawPixelText(c, p, "DN", x + pw - 32, bodyB - 21, 10.5f, 0xffffffff, true, true);
+    }
+
+    private void drawPrivateChatView(Canvas c, Paint p, GardenPersistence.GameData data,
+                                     float x, float y, float pw, float ph,
+                                     CloudGiftClient.FriendEntry friend, int scrollOffset,
+                                     List<CloudGiftClient.ChatMessage> messages,
+                                     String dmDraft, long cooldownRemainingMs,
+                                     String statusMessage, boolean busy) {
+        // Sub-header: [< BACK] [Friend ID / Level] [GIFT] [SYNC]
+        float topY = y + 56f;
+        float topH = 38f;
+        PixelArtDraw.drawWoodButton(c, p, x + 14, topY, x + 94, topY + topH, false, false);
+        PixelArtDraw.drawPixelText(c, p, "< BACK", x + 54, topY + 24, 10.5f, 0xffffe8a4, true, true);
+
+        PixelArtDraw.drawPixelFrame(c, p, x + 98, topY, x + pw - 196, topY + topH,
+                0xff223824, 0xff121e14, 0xff466f47, 0xff182819, 2f);
+        PixelArtDraw.drawPixelText(c, p,
+                friend.cloudId + "  |  LV." + friend.level + " PRIVATE",
+                x + 108, topY + 24, 10.5f, 0xffcbe2be, true, false);
+
+        PixelArtDraw.drawWoodButton(c, p, x + pw - 192, topY, x + pw - 118, topY + topH, !busy, busy);
+        PixelArtDraw.drawPixelText(c, p, "GIFT", x + pw - 155, topY + 24, 10.5f, 0xffffe582, true, true);
+
+        PixelArtDraw.drawGreenButton(c, p, x + pw - 114, topY, x + pw - 14, topY + topH, !busy);
+        PixelArtDraw.drawPixelText(c, p, "REFRESH", x + pw - 64, topY + 24, 10.5f, 0xffffffff, true, true);
+
+        float listT = topY + topH + 6f;
+        float inputY = y + ph - 78f;
+        float listB = inputY - 6f;
+
+        if (messages == null || messages.isEmpty()) {
+            PixelArtDraw.drawPixelFrame(c, p, x + 14, listT, x + pw - 14, listB,
+                    0xff1e3220, 0xff111d13, 0xff446a45, 0xff162618, 2f);
+            PixelArtDraw.drawChatIcon(c, p, x + pw * 0.5f - 22f, listT + 30f, 44f);
+            PixelArtDraw.drawPixelText(c, p, "NO PRIVATE MESSAGES YET",
+                    x + pw * 0.5f, listT + 100f, 15.5f, 0xffffe8a4, true, true);
+            PixelArtDraw.drawPixelText(c, p, "Tap below to message " + friend.displayName + " privately!",
+                    x + pw * 0.5f, listT + 128f, 12f, 0xffc6e0b8, false, true);
+        } else {
+            int maxVis = 3;
+            int total = messages.size();
+            int maxScroll = Math.max(0, total - maxVis);
+            int start = Math.max(0, Math.min(maxScroll, scrollOffset));
+            float rowH = (listB - listT) / maxVis - 4f;
+
+            for (int idx = 0; idx < maxVis; idx++) {
+                int r = start + idx;
+                if (r >= total) break;
+                CloudGiftClient.ChatMessage m = messages.get(r);
+                boolean isMe = data.cloudId != null && data.cloudId.equalsIgnoreCase(m.senderCloudId);
+                float iy = listT + idx * (rowH + 4f);
+
+                PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 56, iy + rowH,
+                        isMe ? 0xff2b472d : 0xff1f3422,
+                        0xff121e14,
+                        isMe ? 0xff7fb85c : 0xff436844,
+                        0xff162618, 2f);
+
+                String timeStr = TIME_FMT.format(new Date(m.createdAtMs));
+                String header = isMe ? "YOU" : (m.senderDisplayName + " (Lv." + m.senderLevel + ")");
+                PixelArtDraw.drawPixelText(c, p, header, x + 22, iy + 20f,
+                        12.5f, isMe ? 0xffffe57a : 0xff9ef07a, true, false);
+                PixelArtDraw.drawPixelText(c, p, timeStr, x + pw - 82, iy + 20f,
+                        11f, 0xffa8c89e, false, true);
+
+                String body = m.message == null ? "" : m.message;
+                String[] lines = wrapTwoLines(p, body, pw - 92f, 14f);
+                PixelArtDraw.drawPixelText(c, p, lines[0], x + 22, iy + 39f,
+                        14f, 0xffffffff, false, false);
+                if (lines[1] != null && !lines[1].isEmpty()) {
+                    PixelArtDraw.drawPixelText(c, p, lines[1], x + 22, iy + 56f,
+                            14f, 0xffffffff, false, false);
+                }
+            }
+
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listT, x + pw - 14, listT + 58, start > 0, start == 0);
+            PixelArtDraw.drawPixelText(c, p, "UP", x + pw - 32, listT + 35, 11.5f, 0xffffffff, true, true);
+
+            boolean canDown = start < maxScroll;
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listB - 58, x + pw - 14, listB, canDown, !canDown);
+            PixelArtDraw.drawPixelText(c, p, "DN", x + pw - 32, listB - 23, 11.5f, 0xffffffff, true, true);
+        }
+
+        // Compose Bar
+        float inputH = 42f;
+        PixelArtDraw.drawPixelFrame(c, p, x + 14, inputY, x + pw - 138, inputY + inputH,
+                0xff162417, 0xff0d150e, 0xff5a8a5b, 0xff172719, 2f);
+        boolean hasDraft = dmDraft != null && !dmDraft.trim().isEmpty();
+        String draftShown = hasDraft ? dmDraft.trim() : "TAP TO TYPE PRIVATE MESSAGE...";
+        p.setTypeface(PixelFontHelper.getBodyFont());
+        p.setTextSize(13f);
+        float maxDraftW = (pw - 138f) - 32f;
+        while (draftShown.length() > 6 && p.measureText(draftShown) > maxDraftW) {
+            if (hasDraft) {
+                draftShown = "..." + draftShown.substring(4);
+            } else {
+                draftShown = draftShown.substring(0, draftShown.length() - 4) + "...";
+            }
+        }
+        PixelArtDraw.drawPixelText(c, p, draftShown, x + 22, inputY + 26f,
+                13f, hasDraft ? 0xffffffff : 0xff9ec796, false, false);
+
+        boolean cooling = cooldownRemainingMs > 0L;
+        int waitSec = (int) Math.ceil(cooldownRemainingMs / 1000.0);
+        String btnText = busy ? "SENDING" : (cooling ? ("WAIT " + waitSec + "s") : "SEND");
+        if (cooling || busy) {
+            PixelArtDraw.drawWoodButton(c, p, x + pw - 132, inputY, x + pw - 14, inputY + inputH, false, true);
+        } else {
+            PixelArtDraw.drawGreenButton(c, p, x + pw - 132, inputY, x + pw - 14, inputY + inputH, true);
+        }
+        PixelArtDraw.drawPixelText(c, p, btnText, x + pw - 73, inputY + 26f,
+                13f, (cooling || busy) ? 0xffffd888 : 0xffffffff, true, true);
+
+        PixelArtDraw.fillRect(c, p, x + 12, y + ph - 30, x + pw - 12, y + ph - 10, 0xaa172619);
+        String msg = busy ? "SYNCING PRIVATE CHAT..."
+                : (cooling ? ("COOLDOWN: WAIT " + waitSec + "s")
+                : (statusMessage != null && !statusMessage.isEmpty() ? statusMessage
+                : ("PRIVATE CHAT WITH " + friend.displayName.toUpperCase(Locale.US))));
+        PixelArtDraw.drawPixelText(c, p, msg, x + pw * 0.5f, y + ph - 15, 10.5f,
+                cooling ? 0xffffdc7a : 0xffd5efc0, false, true);
+    }
+
+    private static String[] wrapTwoLines(Paint p, String text, float maxWidth, float textSize) {
+        p.setTypeface(PixelFontHelper.getBodyFont());
+        p.setTextSize(textSize);
+        if (text == null) return new String[]{"", null};
+        String s = text.trim();
+        if (s.isEmpty() || p.measureText(s) <= maxWidth) {
+            return new String[]{s, null};
+        }
+        int split = s.length();
+        while (split > 1 && p.measureText(s.substring(0, split)) > maxWidth) {
+            split--;
+        }
+        int space = s.lastIndexOf(' ', split);
+        if (space > 4) {
+            split = space;
+        }
+        String line1 = s.substring(0, split).trim();
+        String rest = s.substring(split).trim();
+        if (p.measureText(rest) > maxWidth) {
+            while (rest.length() > 4 && p.measureText(rest + "...") > maxWidth) {
+                rest = rest.substring(0, rest.length() - 1);
+            }
+            rest = rest.trim() + "...";
+        }
+        return new String[]{line1, rest};
     }
 }

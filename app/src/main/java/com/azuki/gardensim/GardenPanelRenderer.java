@@ -233,7 +233,8 @@ public final class GardenPanelRenderer {
         if (statusW > 65f) {
             PixelArtDraw.drawWoodPanel(c, p, statusL, 6, statusR, 74, 3f);
             PixelArtDraw.drawExtraIcon(c, extras, 7, 0, statusL + 6, 13, 20, 20, p);
-            String coinStr = statusW < 135f ? (data.coins + "G") : (data.coins + " COINS");
+            String formattedCoins = GardenModels.formatCoins(data.coins);
+            String coinStr = statusW < 135f ? (formattedCoins + "G") : (formattedCoins + " COINS");
             PixelArtDraw.drawPixelText(c, p, coinStr, statusL + 29, 30, 12f, 0xffffdc64, true, false);
 
             PixelArtDraw.drawExtraIcon(c, extras, 6, 0, statusL + 6, 41, 20, 20, p);
@@ -712,7 +713,8 @@ public final class GardenPanelRenderer {
             int r = start + idx;
             if (r >= totalRows) break;
             GardenModels.HarvestItem item = data.basket.get(r);
-            int val = item.computePrice(data.activeEvents, data.surgeCropIndex);
+            double val = item.computePrice(data.activeEvents, data.surgeCropIndex);
+            String valStr = GardenModels.formatCoins(val);
             float iy = listT + idx * (rowH + 4f);
 
             PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 58, iy + rowH,
@@ -734,8 +736,8 @@ public final class GardenPanelRenderer {
             PixelArtDraw.drawPixelText(c, p, titleLine, x + 58, iy + rowH * 0.34f, 11.2f,
                     item.favorite ? 0xffffe57a : 0xffffffff, true, false);
 
-            String midLine = String.format(Locale.US, "WT: %.2fkg  |  %s  |  SELL: +%dG",
-                    item.weightKg, item.quality.tag, val);
+            String midLine = String.format(Locale.US, "WT: %.2fkg  |  %s  |  SELL: +%sG",
+                    item.weightKg, item.quality.tag, valStr);
             PixelArtDraw.drawPixelText(c, p, midLine, x + 58, iy + rowH * 0.62f, 9.0f,
                     item.quality.color, false, false);
 
@@ -762,7 +764,7 @@ public final class GardenPanelRenderer {
             // [SELL THIS] button
             PixelArtDraw.drawGreenButton(c, p, x + pw - 154, iy + 5, x + pw - 64, iy + rowH - 5,
                     !item.favorite);
-            PixelArtDraw.drawPixelText(c, p, item.favorite ? "LOCKED" : ("SELL +" + val),
+            PixelArtDraw.drawPixelText(c, p, item.favorite ? "LOCKED" : ("SELL +" + valStr),
                     x + pw - 109, iy + rowH * 0.64f, 9.0f,
                     item.favorite ? 0xff9aa896 : 0xffffffff, true, true);
         }
@@ -775,7 +777,7 @@ public final class GardenPanelRenderer {
         PixelArtDraw.drawPixelText(c, p, "DN", x + pw - 32, listB - 22, 11f, 0xffffffff, true, true);
 
         int sellableCount = 0;
-        int sellableTotal = 0;
+        double sellableTotal = 0.0;
         int favCount = 0;
         for (GardenModels.HarvestItem item : data.basket) {
             if (item.favorite) {
@@ -789,8 +791,8 @@ public final class GardenPanelRenderer {
         float btnY = y + ph - 58f;
         PixelArtDraw.drawWoodButton(c, p, x + 18, btnY, x + pw - 18, btnY + 48f, sellableCount > 0, sellableCount == 0);
         String sellAllLabel = sellableCount > 0
-                ? String.format(Locale.US, "SELL ALL (%d) - +%d COINS%s",
-                sellableCount, sellableTotal, favCount > 0 ? (" (KEEPS " + favCount + " FAV)") : "")
+                ? String.format(Locale.US, "SELL ALL (%d) - +%s COINS%s",
+                sellableCount, GardenModels.formatCoins(sellableTotal), favCount > 0 ? (" (KEEPS " + favCount + " FAV)") : "")
                 : ("ALL " + favCount + " CROP(S) FAVORITED - TAP FAV TO UNLOCK");
         PixelArtDraw.drawPixelText(c, p, sellAllLabel, x + pw * 0.5f, btnY + 30f,
                 sellableCount > 0 ? 12.5f : 11f,
@@ -876,8 +878,8 @@ public final class GardenPanelRenderer {
                                   GardenPersistence.GameData data, float x, float y, float pw, float ph,
                                   int scrollRow) {
         PixelArtDraw.drawPixelText(c, p,
-                String.format(Locale.US, "TOTAL: %.1f KG  |  QUESTS: %d  |  EARNED: %dG",
-                        data.totalKgHarvested, data.questsCompleted, data.totalSoldCoins),
+                String.format(Locale.US, "TOTAL: %.1f KG  |  QUESTS: %d  |  EARNED: %sG",
+                        data.totalKgHarvested, data.questsCompleted, GardenModels.formatCoins(data.totalSoldCoins)),
                 x + pw * 0.5f, y + 72, 11f, 0xffd2eab9, false, true);
 
         GardenModels.CropType[] crops = GardenModels.CropType.values();

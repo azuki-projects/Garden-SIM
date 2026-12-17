@@ -552,22 +552,104 @@ public final class GardenModels {
             this.mutationsMask = mutationsMask & 0x3FF;
         }
 
-        public int computePrice(WeatherType weather, int surgeCropIndex) {
+        public double computePrice(WeatherType weather, int surgeCropIndex) {
             return computePrice(null, weather, surgeCropIndex);
         }
 
-        public int computePrice(List<ActiveEvent> activeEvents, int surgeCropIndex) {
+        public double computePrice(List<ActiveEvent> activeEvents, int surgeCropIndex) {
             return computePrice(activeEvents, null, surgeCropIndex);
         }
 
-        public int computePrice(List<ActiveEvent> activeEvents, WeatherType fallbackWeather, int surgeCropIndex) {
+        public double computePrice(List<ActiveEvent> activeEvents, WeatherType fallbackWeather, int surgeCropIndex) {
             double base = (double) weightKg * (double) type.pricePerKg * (double) quality.priceMultiplier;
             base *= computeEventsSellMultiplier(activeEvents, fallbackWeather);
             if (type.ordinal() == surgeCropIndex) base *= 1.35;
             base *= MutationType.computeMultiplier(mutationsMask);
-            long rounded = Math.round(base);
-            return (int) Math.max(2L, Math.min(1_000_000_000L, rounded));
+            if (!Double.isFinite(base)) return 1e306;
+            if (base < 1e15) {
+                return Math.max(2.0, (double) Math.round(base));
+            }
+            return Math.min(1e306, Math.floor(base));
         }
+    }
+
+    private static final String[] SHORT_SUFFIXES = {
+            "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No"
+    };
+    private static final String[] ILLION_UNITS = {
+            "", "U", "D", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No"
+    };
+    private static final String[] ILLION_TENS = {
+            "", "Dc", "Vg", "Tg", "Qag", "Qig", "Sxg", "Spg", "Ocg", "Nog"
+    };
+
+    public static String suffixForTier(int tier) {
+        if (tier <= 0) return "";
+        if (tier < SHORT_SUFFIXES.length) return SHORT_SUFFIXES[tier];
+        int illionIndex = tier - 1; // 10 = Dc (10^33), 20 = Vg (10^63), ..., 100 = Ce (10^303), 101 = UCe (10^306)
+        if (illionIndex >= 100) {
+            int rem = illionIndex - 100;
+            if (rem == 0) return "Ce";
+            if (rem < ILLION_UNITS.length) return ILLION_UNITS[rem] + "Ce";
+            return "Ce+";
+        }
+        int u = illionIndex % 10;
+        int t = illionIndex / 10;
+        return ILLION_UNITS[u] + ILLION_TENS[t];
+    }
+
+    public static String formatCoins(double value) {
+        if (Double.isNaN(value)) return "0";
+        if (value < 0.0) return "-" + formatCoins(-value);
+        if (Double.isInfinite(value)) return "MAX";
+        if (value < 1000.0) {
+            return String.valueOf(Math.round(value));
+        }
+        int tier = (int) Math.floor(Math.log10(value) / 3.0);
+        if (tier < 1) tier = 1;
+        if (tier > 102) tier = 102;
+        double scale = Math.pow(1000.0, tier);
+        double scaled = value / scale;
+        while (Math.round(scaled * 100.0) >= 100000L && tier < 102) {
+            tier++;
+            scale = Math.pow(1000.0, tier);
+            scaled = value / scale;
+        }
+        return String.format(java.util.Locale.US, "%.2f%s", scaled, suffixForTier(tier));
+    }
+
+    public static double parseCoinInput(String raw) {
+        if (raw == null) return -1.0;
+        String s = raw.trim().replace(",", "");
+        if (s.isEmpty()) return -1.0;
+        int split = 0;
+        while (split < s.length()) {
+            char ch = s.charAt(split);
+            if ((ch >= '0' && ch <= '9') || ch == '.' || ch == 'e' || ch == 'E' || ch == '+' || ch == '-') {
+                split++;
+            } else {
+                break;
+            }
+        }
+        if (split == 0) return -1.0;
+        double num;
+        try {
+            num = Double.parseDouble(s.substring(0, split));
+        } catch (Exception e) {
+            return -1.0;
+        }
+        if (!Double.isFinite(num) || num <= 0.0) return -1.0;
+        String suf = s.substring(split).trim();
+        if (suf.isEmpty()) {
+            return Math.min(1e306, Math.floor(num));
+        }
+        for (int tier = 1; tier <= 102; tier++) {
+            if (suffixForTier(tier).equalsIgnoreCase(suf)) {
+                double val = num * Math.pow(1000.0, tier);
+                return Double.isFinite(val) ? Math.min(1e306, Math.floor(val)) : 1e306;
+            }
+        }
+        return -1.0;
     }
 
     public static final class FarmQuest {

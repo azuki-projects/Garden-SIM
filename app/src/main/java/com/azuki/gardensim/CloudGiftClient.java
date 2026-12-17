@@ -45,17 +45,17 @@ public final class CloudGiftClient {
     public static final class GiftDraft {
         public final String giftType;
         public final int cropIndex;
-        public final int amount;
+        public final double amount;
         public final float weightKg;
         public final String quality;
         public final int basketIndex;
         public final int mutationsMask;
 
-        public GiftDraft(String giftType, int cropIndex, int amount, float weightKg, String quality, int basketIndex) {
+        public GiftDraft(String giftType, int cropIndex, double amount, float weightKg, String quality, int basketIndex) {
             this(giftType, cropIndex, amount, weightKg, quality, basketIndex, 0);
         }
 
-        public GiftDraft(String giftType, int cropIndex, int amount, float weightKg, String quality,
+        public GiftDraft(String giftType, int cropIndex, double amount, float weightKg, String quality,
                          int basketIndex, int mutationsMask) {
             this.giftType = giftType;
             this.cropIndex = cropIndex;
@@ -73,20 +73,20 @@ public final class CloudGiftClient {
         public final String senderDisplayName;
         public final String giftType;
         public final int cropIndex;
-        public final int amount;
+        public final double amount;
         public final float weightKg;
         public final String quality;
         public final int mutationsMask;
         public final String message;
 
         public InboxGift(String giftId, String senderCloudId, String senderDisplayName,
-                         String giftType, int cropIndex, int amount, float weightKg,
+                         String giftType, int cropIndex, double amount, float weightKg,
                          String quality, String message) {
             this(giftId, senderCloudId, senderDisplayName, giftType, cropIndex, amount, weightKg, quality, 0, message);
         }
 
         public InboxGift(String giftId, String senderCloudId, String senderDisplayName,
-                         String giftType, int cropIndex, int amount, float weightKg,
+                         String giftType, int cropIndex, double amount, float weightKg,
                          String quality, int mutationsMask, String message) {
             this.giftId = giftId;
             this.senderCloudId = senderCloudId;
@@ -106,12 +106,12 @@ public final class CloudGiftClient {
         public final String cloudId;
         public final String displayName;
         public final int level;
-        public final int coins;
+        public final double coins;
         public final float totalKg;
         public final int plotCount;
 
         public LeaderboardEntry(int rank, String cloudId, String displayName,
-                                int level, int coins, float totalKg, int plotCount) {
+                                int level, double coins, float totalKg, int plotCount) {
             this.rank = rank;
             this.cloudId = cloudId;
             this.displayName = displayName;
@@ -360,7 +360,7 @@ public final class CloudGiftClient {
                                 o.optString("cloudId", ""),
                                 o.optString("displayName", "Gardener"),
                                 o.optInt("level", 1),
-                                o.optInt("coins", 0),
+                                Math.max(0.0, o.optDouble("coins", 0.0)),
                                 (float) o.optDouble("totalKg", 0.0),
                                 o.optInt("plotCount", 12)
                         ));
@@ -389,7 +389,7 @@ public final class CloudGiftClient {
                                 g.optString("senderDisplayName", "Gardener"),
                                 g.optString("giftType", "COINS"),
                                 g.optInt("cropIndex", 0),
-                                g.optInt("amount", 1),
+                                Math.max(1.0, g.optDouble("amount", 1.0)),
                                 (float) g.optDouble("weightKg", 0.5),
                                 g.optString("quality", "NORMAL"),
                                 g.optInt("mutationsMask", 0),
@@ -405,7 +405,7 @@ public final class CloudGiftClient {
     }
 
     public void sendGift(GardenPersistence.GameData data, String recipientCloudId, String giftType,
-                         int cropIndex, int amount, float weightKg, String quality, String message,
+                         int cropIndex, double amount, float weightKg, String quality, String message,
                          ResultCallback cb) {
         List<GiftDraft> one = new ArrayList<>();
         one.add(new GiftDraft(giftType, cropIndex, amount, weightKg, quality, -1));
@@ -471,7 +471,7 @@ public final class CloudGiftClient {
                         g.optString("senderDisplayName", "Gardener"),
                         g.optString("giftType", "COINS"),
                         g.optInt("cropIndex", 0),
-                        g.optInt("amount", 1),
+                        Math.max(1.0, g.optDouble("amount", 1.0)),
                         (float) g.optDouble("weightKg", 0.5),
                         g.optString("quality", "NORMAL"),
                         g.optInt("mutationsMask", 0),
@@ -671,6 +671,52 @@ public final class CloudGiftClient {
                 List<ChatMessage> list = parseChatArray(res.optJSONArray("messages"));
                 long cdMs = res.optLong("cooldownMs", 5000L);
                 post(() -> cb.onComplete(true, list, cdMs, "Message sent!"));
+            } catch (ServerApiException apiEx) {
+                long retryMs = apiEx.payload != null ? apiEx.payload.optLong("retryAfterMs", 0L) : 0L;
+                post(() -> cb.onComplete(false, null, retryMs, apiEx.getMessage()));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, null, 0L, formatError(e)));
+            }
+        });
+    }
+
+    public void fetchFriendDm(GardenPersistence.GameData data, String friendCloudId, ChatCallback cb) {
+        executor.execute(() -> {
+            try {
+                if ("Not synced yet".equals(data.lastCloudSync)) {
+                    ensureProfileSynced(data);
+                }
+                String target = friendCloudId == null ? "" : friendCloudId.trim().toUpperCase();
+                JSONObject res = requestJson("GET", "/api/friends/dm/" + data.cloudId + "/" + target + "?limit=50", null, data.syncToken);
+                List<ChatMessage> list = parseChatArray(res.optJSONArray("messages"));
+                long cdMs = res.optLong("cooldownMs", 1500L);
+                String msg = list.isEmpty() ? "No private messages yet - say hi!" : ("Private chat (" + list.size() + " msgs)");
+                post(() -> cb.onComplete(true, list, cdMs, msg));
+            } catch (ServerApiException apiEx) {
+                long retryMs = apiEx.payload != null ? apiEx.payload.optLong("retryAfterMs", 0L) : 0L;
+                post(() -> cb.onComplete(false, null, retryMs, apiEx.getMessage()));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, new ArrayList<>(), 0L, formatError(e)));
+            }
+        });
+    }
+
+    public void sendFriendDm(GardenPersistence.GameData data, String friendCloudId, String text, ChatCallback cb) {
+        executor.execute(() -> {
+            try {
+                if ("Not synced yet".equals(data.lastCloudSync)) {
+                    ensureProfileSynced(data);
+                }
+                String target = friendCloudId == null ? "" : friendCloudId.trim().toUpperCase();
+                JSONObject body = new JSONObject();
+                body.put("cloudId", data.cloudId);
+                body.put("friendCloudId", target);
+                body.put("message", text);
+
+                JSONObject res = requestJson("POST", "/api/friends/dm/send", body, data.syncToken);
+                List<ChatMessage> list = parseChatArray(res.optJSONArray("messages"));
+                long cdMs = res.optLong("cooldownMs", 1500L);
+                post(() -> cb.onComplete(true, list, cdMs, "Private message sent!"));
             } catch (ServerApiException apiEx) {
                 long retryMs = apiEx.payload != null ? apiEx.payload.optLong("retryAfterMs", 0L) : 0L;
                 post(() -> cb.onComplete(false, null, retryMs, apiEx.getMessage()));

@@ -36,7 +36,7 @@ public final class GardenPersistence {
         public String displayName = "Gardener";
         public String lastCloudSync = "Not synced yet";
 
-        public int coins = 140;
+        public double coins = 140.0;
         public int xp = 0;
         public int level = 1;
         public int unlockedPlotPermits = 2; // Free starter buildable plots!
@@ -63,7 +63,7 @@ public final class GardenPersistence {
         public float questProgress = 0f;
         public int questsCompleted = 0;
         public float totalKgHarvested = 0f;
-        public int totalSoldCoins = 0;
+        public double totalSoldCoins = 0.0;
         public long lastSavedAt = System.currentTimeMillis();
 
         public final int[] seeds = new int[GardenModels.CropType.values().length];
@@ -304,7 +304,7 @@ public final class GardenPersistence {
         d.displayName = prefs.getString("display_name", "Gardener");
         d.lastCloudSync = prefs.getString("last_cloud_sync", "Not synced yet");
 
-        d.coins = prefs.getInt("coins", 140);
+        d.coins = readDoublePref(prefs, "coins_d", prefs.getInt("coins", 140));
         d.xp = prefs.getInt("xp", 0);
         d.level = Math.max(1, prefs.getInt("level", 1));
         d.unlockedPlotPermits = prefs.getInt("plot_permits", 2);
@@ -346,7 +346,7 @@ public final class GardenPersistence {
         d.questProgress = prefs.getFloat("quest_prog", 0f);
         d.questsCompleted = prefs.getInt("quests_done", 0);
         d.totalKgHarvested = prefs.getFloat("total_kg", 0f);
-        d.totalSoldCoins = prefs.getInt("total_sold", 0);
+        d.totalSoldCoins = readDoublePref(prefs, "total_sold_d", prefs.getInt("total_sold", 0));
         d.lastSavedAt = prefs.getLong("last_saved", System.currentTimeMillis());
 
         for (int i = 0; i < cropLen; i++) {
@@ -509,15 +509,35 @@ public final class GardenPersistence {
         return d;
     }
 
+    private static double readDoublePref(SharedPreferences prefs, String key, double fallback) {
+        String raw = prefs.getString(key, "");
+        if (raw == null || raw.isEmpty()) return fallback;
+        try {
+            double v = Double.parseDouble(raw);
+            return Double.isFinite(v) && v >= 0.0 ? v : fallback;
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static double sanitizeCoinDouble(double v) {
+        if (Double.isNaN(v) || v < 0.0) return 0.0;
+        if (!Double.isFinite(v)) return 1e306;
+        return Math.min(1e306, Math.floor(v));
+    }
+
     public void save(GameData d) {
         long now = System.currentTimeMillis();
         d.lastSavedAt = now;
+        d.coins = sanitizeCoinDouble(d.coins);
+        d.totalSoldCoins = sanitizeCoinDouble(d.totalSoldCoins);
         SharedPreferences.Editor e = prefs.edit()
                 .putString("cloud_id", d.cloudId)
                 .putString("sync_token", d.syncToken)
                 .putString("display_name", d.displayName)
                 .putString("last_cloud_sync", d.lastCloudSync)
-                .putInt("coins", d.coins)
+                .putString("coins_d", Double.toString(d.coins))
+                .putInt("coins", (int) Math.min(Integer.MAX_VALUE, d.coins))
                 .putInt("xp", d.xp)
                 .putInt("level", d.level)
                 .putInt("plot_permits", d.unlockedPlotPermits)
@@ -543,7 +563,8 @@ public final class GardenPersistence {
                 .putFloat("quest_prog", d.questProgress)
                 .putInt("quests_done", d.questsCompleted)
                 .putFloat("total_kg", d.totalKgHarvested)
-                .putInt("total_sold", d.totalSoldCoins)
+                .putString("total_sold_d", Double.toString(d.totalSoldCoins))
+                .putInt("total_sold", (int) Math.min(Integer.MAX_VALUE, d.totalSoldCoins))
                 .putLong("last_saved", now);
 
         for (int i = 0; i < d.seeds.length; i++) {
@@ -736,7 +757,8 @@ public final class GardenPersistence {
 
     public static void applyCloudFarmJson(GameData d, JSONObject state) {
         if (state == null) return;
-        d.coins = Math.max(0, state.optInt("coins", d.coins));
+        double cloudCoins = state.optDouble("coins", d.coins);
+        d.coins = Double.isFinite(cloudCoins) ? sanitizeCoinDouble(cloudCoins) : d.coins;
         d.xp = Math.max(0, state.optInt("xp", d.xp));
         d.level = Math.max(1, state.optInt("level", d.level));
         d.unlockedPlotPermits = Math.max(0, state.optInt("unlockedPlotPermits", d.unlockedPlotPermits));
@@ -750,7 +772,8 @@ public final class GardenPersistence {
         d.questProgress = (float) Math.max(0.0, state.optDouble("questProgress", d.questProgress));
         d.questsCompleted = Math.max(0, state.optInt("questsCompleted", d.questsCompleted));
         d.totalKgHarvested = (float) Math.max(0.0, state.optDouble("totalKgHarvested", d.totalKgHarvested));
-        d.totalSoldCoins = Math.max(0, state.optInt("totalSoldCoins", d.totalSoldCoins));
+        double cloudSold = state.optDouble("totalSoldCoins", d.totalSoldCoins);
+        d.totalSoldCoins = Double.isFinite(cloudSold) ? sanitizeCoinDouble(cloudSold) : d.totalSoldCoins;
         d.lastSavedAt = state.optLong("lastSavedAt", System.currentTimeMillis());
 
         JSONArray seedsArr = state.optJSONArray("seeds");

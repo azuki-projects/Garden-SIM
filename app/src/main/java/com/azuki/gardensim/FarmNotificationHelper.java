@@ -213,16 +213,16 @@ public final class FarmNotificationHelper {
 
     private static String describeGift(CloudGiftClient.InboxGift g) {
         if ("COINS".equals(g.giftType)) {
-            return g.amount + "G Coins";
+            return GardenModels.formatCoins(g.amount) + "G Coins";
         }
         if ("COMPOST".equals(g.giftType)) {
-            return g.amount + "x Compost";
+            return ((int) Math.round(g.amount)) + "x Compost";
         }
         GardenModels.CropType[] crops = GardenModels.CropType.values();
         int idx = Math.max(0, Math.min(crops.length - 1, g.cropIndex));
         String cropName = crops[idx].displayName;
         if ("SEEDS".equals(g.giftType)) {
-            return g.amount + "x " + cropName + " Seeds";
+            return ((int) Math.round(g.amount)) + "x " + cropName + " Seeds";
         }
         String desc = String.format(Locale.US, "%s (%.2f kg %s)", cropName, g.weightKg, g.quality);
         if (g.mutationsMask != 0) {
