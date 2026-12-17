@@ -565,6 +565,89 @@ public final class GardenWorldRenderer {
                             }
                         }
                     }
+                } else if (et == GardenModels.WorldEventType.SUPERNOVA_BURST
+                        || et == GardenModels.WorldEventType.HYPERION_DAWN) {
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(2.6f);
+                    for (int s = 0; s < 3; s++) {
+                        float t = (elapsedSec * 0.7f + s * 0.33f) % 1.0f;
+                        float rad = 30f + t * Math.max(w, h) * 0.55f;
+                        int alpha = (int) ((1f - t) * 140f);
+                        p.setColor((alpha << 24) | (et == GardenModels.WorldEventType.SUPERNOVA_BURST ? 0xff9438 : 0xffdf5e));
+                        c.drawCircle(w * 0.5f, h * 0.36f, rad, p);
+                    }
+                    p.setStyle(Paint.Style.FILL);
+                    for (int f = 0; f < 22; f++) {
+                        float ang = elapsedSec * 1.1f + f * 0.65f;
+                        float dist = 40f + ((f * 47 + elapsedSec * 90f) % (Math.max(w, h) * 0.55f));
+                        float px = w * 0.5f + (float) Math.cos(ang) * dist;
+                        float py = h * 0.36f + (float) Math.sin(ang) * dist;
+                        p.setColor(0xb8ffe89e);
+                        c.drawCircle(px, py, 2.5f, p);
+                    }
+                } else if (et == GardenModels.WorldEventType.QUANTUM_STORM
+                        || et == GardenModels.WorldEventType.OMEGA_TEMPEST) {
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(2.1f);
+                    int boltCol = et == GardenModels.WorldEventType.OMEGA_TEMPEST ? 0xb4ff69e0 : 0xb054f6ff;
+                    for (int r = 0; r < 46; r++) {
+                        float rx = ((r * 89 + eIdx * 23 + elapsedSec * 255f) % (w + 48)) - 24;
+                        float ry = ((r * 61 + eIdx * 17 + elapsedSec * 560f) % (h + 48)) - 24;
+                        p.setColor(r % 3 == 0 ? boltCol : 0x88b4e8ff);
+                        c.drawLine(rx, ry, rx - 10f, ry + 20f, p);
+                    }
+                    if (((int) (elapsedSec * 7f)) % 19 == 0) {
+                        PixelArtDraw.fillRect(c, p, 0, 0, w, h, et == GardenModels.WorldEventType.OMEGA_TEMPEST ? 0x22ff9ef0 : 0x2282f7ff);
+                    }
+                } else if (et == GardenModels.WorldEventType.CHRONO_SURGE
+                        || et == GardenModels.WorldEventType.DIVINE_BLESSING) {
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(2.0f);
+                    for (int r = 0; r < 4; r++) {
+                        float pulse = (elapsedSec * 0.55f + r * 0.25f) % 1.0f;
+                        int alpha = (int) ((1f - pulse) * 120f);
+                        p.setColor((alpha << 24) | (et == GardenModels.WorldEventType.CHRONO_SURGE ? 0xffd24d : 0xfff5a6));
+                        c.drawCircle(w * 0.5f, h * 0.48f, 48f + pulse * w * 0.42f, p);
+                    }
+                    p.setStyle(Paint.Style.FILL);
+                    for (int b = 0; b < 5; b++) {
+                        float bx = w * (0.1f + b * 0.2f) + (float) Math.sin(elapsedSec * 0.7f + b) * 14f;
+                        PixelArtDraw.fillRect(c, p, bx - 16f, 0, bx + 16f, h, 0x16fff6a6);
+                    }
+                } else if (et == GardenModels.WorldEventType.SINGULARITY_WELL
+                        || et == GardenModels.WorldEventType.ASTRAL_CONVERGENCE) {
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(2.2f);
+                    for (int s = 0; s < 5; s++) {
+                        float rr = 28f + s * 36f + (float) Math.sin(elapsedSec * 2f + s) * 8f;
+                        p.setColor(et == GardenModels.WorldEventType.SINGULARITY_WELL ? 0x66c96bff : 0x669ec4ff);
+                        c.drawCircle(w * 0.5f, h * 0.45f, rr, p);
+                    }
+                    p.setStyle(Paint.Style.FILL);
+                    for (int f = 0; f < 22; f++) {
+                        float ang = elapsedSec * (1.2f + (f % 3) * 0.35f) + f * 0.7f;
+                        float dist = 36f + (f % 5) * 44f;
+                        float px = w * 0.5f + (float) Math.cos(ang) * dist;
+                        float py = h * 0.45f + (float) Math.sin(ang) * dist * 0.65f;
+                        p.setColor(0xccffd4ff);
+                        c.drawCircle(px, py, 2.4f, p);
+                    }
+                } else if (et == GardenModels.WorldEventType.INFINITY_AURORA
+                        || et == GardenModels.WorldEventType.GENESIS_OVERDRIVE) {
+                    int[] cols = et == GardenModels.WorldEventType.GENESIS_OVERDRIVE
+                            ? new int[]{0x22ff69c4, 0x22ffd259, 0x2266ff9e, 0x2266e8ff, 0x22c878ff}
+                            : new int[]{0x2454ffad, 0x2466e0ff, 0x24b085ff, 0x24ff94d2};
+                    p.setStyle(Paint.Style.FILL);
+                    for (int b = 0; b < cols.length; b++) {
+                        float wy = 68f + b * 20f + (float) Math.sin(elapsedSec * 1.3f + b) * 12f;
+                        PixelArtDraw.fillRect(c, p, 0, wy, w, wy + 22f, cols[b]);
+                    }
+                    for (int f = 0; f < 24; f++) {
+                        float lx = (float) ((Math.sin(elapsedSec * 0.6f + f * 1.7f) * 0.46f + 0.5f) * w);
+                        float ly = (float) ((Math.cos(elapsedSec * 0.7f + f * 1.5f) * 0.38f + 0.5f) * h);
+                        p.setColor(f % 2 == 0 ? 0xd8fff59e : 0xd8a8fff0);
+                        c.drawCircle(lx, ly, 2.6f, p);
+                    }
                 } else {
                     p.setStyle(Paint.Style.FILL);
                     int moteCol = et.mutation.primaryColor & 0x00FFFFFF;

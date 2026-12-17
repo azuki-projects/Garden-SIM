@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
         rootContainer = new FrameLayout(this);
         gameView = new GardenGameView(this);
         gameView.setCloudInputDelegate(this::showInlineTextInput);
+        gameView.setPasswordInputDelegate(this::showInlinePasswordInput);
         gameView.setMusicPickerDelegate(this::launchMusicPicker);
         gameView.setOpenUrlDelegate(this::openExternalUrl);
         gameView.setNotificationPermissionDelegate(this::requestNotificationPermissionIfNeeded);
@@ -265,11 +266,28 @@ public class MainActivity extends Activity {
         return "Custom Track";
     }
 
+    private void showInlinePasswordInput(String hint, float screenL, float screenT,
+                                         float screenR, float screenB,
+                                         GardenGameView.TextResultCallback callback) {
+        showInlineTextInputInternal(hint, "", false, false, 64, false, true,
+                screenL, screenT, screenR, screenB, true, callback);
+    }
+
     private void showInlineTextInput(String hint, String initialValue,
                                      boolean uppercase, boolean numericOnly,
                                      int maxLength, boolean imeSend, boolean normalFont,
                                      float screenL, float screenT, float screenR, float screenB,
                                      GardenGameView.TextResultCallback callback) {
+        showInlineTextInputInternal(hint, initialValue, uppercase, numericOnly, maxLength,
+                imeSend, normalFont, screenL, screenT, screenR, screenB, false, callback);
+    }
+
+    private void showInlineTextInputInternal(String hint, String initialValue,
+                                             boolean uppercase, boolean numericOnly,
+                                             int maxLength, boolean imeSend, boolean normalFont,
+                                             float screenL, float screenT, float screenR, float screenB,
+                                             boolean isPassword,
+                                             GardenGameView.TextResultCallback callback) {
         if (rootContainer == null || inlineInputField == null) return;
         if (inlineInputActive) {
             finishInlineInput(false);
@@ -300,7 +318,10 @@ public class MainActivity extends Activity {
         inlineInputField.setTypeface(android.graphics.Typeface.SANS_SERIF);
 
         int limit = Math.max(1, maxLength);
-        if (numericOnly) {
+        if (isPassword) {
+            inlineInputField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            inlineInputField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
+        } else if (numericOnly) {
             inlineInputField.setInputType(InputType.TYPE_CLASS_NUMBER);
             inlineInputField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
         } else if (uppercase) {

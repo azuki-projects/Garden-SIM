@@ -17,15 +17,24 @@ app.use(express.static(path.join(__dirname, 'public')));
 const PORT = Number(process.env.PORT || 3000);
 const MONGO_URI = (process.env.URI || process.env.MONGODB_URI || '').trim();
 const DB_NAME = (process.env.MONGODB_DB_NAME || 'garden_sim').trim();
-const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 11)));
-const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.5.0').trim();
+const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 15)));
+const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.7.0').trim();
 const UPDATE_DOWNLOAD_URL = (process.env.UPDATE_DOWNLOAD_URL || '').trim();
+const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || 'AzukiGardenAdmin2026!').trim();
+const ADMIN_SESSION_TTL_MS = 4 * 60 * 60 * 1000;
+const ADMIN_LOGIN_WINDOW_MS = 10 * 60 * 1000;
+const ADMIN_MAX_FAILED_ATTEMPTS = 8;
 
 const CLOUD_ID_RE = /^GDN-[A-Z0-9]{6}$/;
 const ALLOWED_GIFT_TYPES = new Set(['COINS', 'SEEDS', 'COMPOST', 'CROP']);
 const ALLOWED_QUALITIES = new Set(['LIGHT', 'NORMAL', 'PLUMP', 'GIANT']);
+const MAX_CROP_INDEX = 60;
+const MAX_MUTATION_MASK = 1073741823; // 0x3FFFFFFF (30 mutations)
 const CHAT_COOLDOWN_MS = 5000;
 const DM_COOLDOWN_MS = 1500;
+
+const adminSessions = new Map();
+const adminLoginAttempts = new Map();
 
 let db = null;
 let playersCol = null;
@@ -58,6 +67,34 @@ function extractBearer(req) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) return '';
   return header.slice(7).trim();
+}
+
+function verifyAdminPassword(candidate) {
+  if (typeof candidate !== 'string' || !ADMIN_PASSWORD) return false;
+  const a = crypto.createHash('sha256').update(candidate).digest();
+  const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function requireAdmin(req, res, next) {
+  const token = extractBearer(req);
+  if (!token || token.length < 32) {
+    return res.status(401).json({ error: 'Admin authentication required' });
+  }
+  const now = Date.now();
+  for (const [k, v] of adminSessions.entries()) {
+    if (!v || v.expiresAt <= now) {
+      adminSessions.delete(k);
+    }
+  }
+  const hashed = hashToken(token);
+  const session = adminSessions.get(hashed);
+  if (!session || session.expiresAt <= now) {
+    return res.status(401).json({ error: 'Admin session expired or invalid' });
+  }
+  session.expiresAt = now + ADMIN_SESSION_TTL_MS;
+  req.adminSession = session;
+  return next();
 }
 
 function isPlainObject(v) {
@@ -1157,7 +1194,7 @@ app.post('/api/gifts/send', requireDb, async (req, res) => {
         ? Math.min(1e300, Math.floor(rawAmount))
         : Math.max(1, Math.min(9999, Math.floor(rawAmount)));
 
-      const cropIndex = Math.max(0, Math.min(45, Math.floor(Number(raw.cropIndex || 0))));
+      const cropIndex = Math.max(0, Math.min(MAX_CROP_INDEX, Math.floor(Number(raw.cropIndex || 0))));
       const rawWeight = Number(raw.weightKg ?? 0.5);
       const weightKg = Number.isFinite(rawWeight)
         ? Math.max(0.1, Math.min(500, Math.round(rawWeight * 100) / 100))
@@ -1167,7 +1204,7 @@ app.post('/api/gifts/send', requireDb, async (req, res) => {
         : 'NORMAL';
       const rawMask = Number(raw.mutationsMask || 0);
       const mutationsMask = giftType === 'CROP' && Number.isFinite(rawMask)
-        ? Math.max(0, Math.min(1048575, Math.floor(rawMask)))
+        ? Math.max(0, Math.min(MAX_MUTATION_MASK, Math.floor(rawMask) & MAX_MUTATION_MASK))
         : 0;
 
       docs.push({
@@ -1882,6 +1919,191 @@ app.post('/api/chat', requireDb, async (req, res) => {
   } catch (err) {
     console.error('Global chat post error:', err);
     return res.status(500).json({ error: 'Failed to send chat message' });
+  }
+});
+
+/**
+ * Admin authentication endpoint (verifies password against server-side ADMIN_PASSWORD).
+ */
+app.post('/api/admin/login', (req, res) => {
+  try {
+    const body = req.body;
+    if (!isPlainObject(body)) return res.status(400).json({ error: 'Invalid request body' });
+
+    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
+    const now = Date.now();
+    const rec = adminLoginAttempts.get(ip);
+    if (rec && rec.resetAt > now && rec.count >= ADMIN_MAX_FAILED_ATTEMPTS) {
+      const waitSec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+      return res.status(429).json({ error: `Too many failed attempts. Try again in ${waitSec}s.` });
+    }
+
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!verifyAdminPassword(password)) {
+      const nextCount = rec && rec.resetAt > now ? rec.count + 1 : 1;
+      adminLoginAttempts.set(ip, {
+        count: nextCount,
+        resetAt: rec && rec.resetAt > now ? rec.resetAt : now + ADMIN_LOGIN_WINDOW_MS,
+      });
+      return res.status(401).json({ error: 'Incorrect admin password' });
+    }
+
+    adminLoginAttempts.delete(ip);
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = now + ADMIN_SESSION_TTL_MS;
+    adminSessions.set(hashToken(token), { createdAt: now, expiresAt, ip });
+
+    return res.json({
+      ok: true,
+      token,
+      expiresAtMs: expiresAt,
+    });
+  } catch (err) {
+    console.error('Admin login error:', err);
+    return res.status(500).json({ error: 'Admin login failed' });
+  }
+});
+
+app.post('/api/admin/logout', (req, res) => {
+  const token = extractBearer(req);
+  if (token) {
+    adminSessions.delete(hashToken(token));
+  }
+  return res.json({ ok: true });
+});
+
+/**
+ * List registered players for Admin picker (optional ?q= search).
+ */
+app.get('/api/admin/players', requireAdmin, requireDb, async (req, res) => {
+  try {
+    const rawQ = typeof req.query.q === 'string'
+      ? req.query.q.replace(/[^\w\s.\-!]/g, '').trim().slice(0, 20)
+      : '';
+    const filter = {};
+    if (rawQ.length > 0) {
+      const rx = new RegExp(escapeRegex(rawQ), 'i');
+      filter.$or = [{ cloudId: rx }, { displayName: rx }];
+    }
+
+    const docs = await playersCol
+      .find(filter, {
+        projection: {
+          _id: 0,
+          cloudId: 1,
+          displayName: 1,
+          lastSeenAt: 1,
+          'farmState.level': 1,
+          'farmState.coins': 1,
+          'farmState.totalKgHarvested': 1,
+          'farmState.plotCount': 1,
+        },
+      })
+      .sort({ lastSeenAt: -1 })
+      .limit(50)
+      .toArray();
+
+    return res.json({
+      ok: true,
+      players: docs.map((p) => ({
+        cloudId: p.cloudId,
+        displayName: p.displayName || 'Gardener',
+        level: p.farmState && Number(p.farmState.level) ? Number(p.farmState.level) : 1,
+        coins: p.farmState && Number.isFinite(Number(p.farmState.coins)) ? Number(p.farmState.coins) : 0,
+        totalKg: p.farmState && Number.isFinite(Number(p.farmState.totalKgHarvested))
+          ? Number(p.farmState.totalKgHarvested) : 0,
+        plotCount: p.farmState && Number(p.farmState.plotCount) ? Number(p.farmState.plotCount) : 12,
+        lastSeenAtMs: p.lastSeenAt ? new Date(p.lastSeenAt).getTime() : 0,
+      })),
+    });
+  } catch (err) {
+    console.error('Admin players error:', err);
+    return res.status(500).json({ error: 'Failed to load players' });
+  }
+});
+
+/**
+ * Admin Gift Dispatch: send customized-weight/multi-mutated crops, huge coins, or Limited Seeds.
+ */
+app.post('/api/admin/gift', requireAdmin, requireDb, async (req, res) => {
+  try {
+    const body = req.body;
+    if (!isPlainObject(body)) return res.status(400).json({ error: 'Invalid request body' });
+
+    const recipientCloudId = typeof body.recipientCloudId === 'string'
+      ? body.recipientCloudId.trim().toUpperCase()
+      : '';
+    if (!CLOUD_ID_RE.test(recipientCloudId)) {
+      return res.status(400).json({ error: 'Recipient Cloud ID must match GDN-XXXXXX' });
+    }
+
+    const recipient = await playersCol.findOne(
+      { cloudId: recipientCloudId },
+      { projection: { _id: 0, cloudId: 1, displayName: 1 } }
+    );
+    if (!recipient) {
+      return res.status(404).json({ error: 'Recipient Cloud ID not found — ask player to Sync once first' });
+    }
+
+    const giftType = typeof body.giftType === 'string' ? body.giftType.trim().toUpperCase() : '';
+    if (!ALLOWED_GIFT_TYPES.has(giftType)) {
+      return res.status(400).json({ error: 'Unsupported giftType' });
+    }
+
+    const rawAmount = Number(body.amount ?? 1);
+    if (!Number.isFinite(rawAmount) || rawAmount < 1) {
+      return res.status(400).json({ error: 'Amount must be at least 1' });
+    }
+
+    const amount = giftType === 'COINS'
+      ? Math.min(1e300, Math.floor(rawAmount))
+      : (giftType === 'CROP' ? 1 : Math.max(1, Math.min(999999, Math.floor(rawAmount))));
+
+    const cropIndex = Math.max(0, Math.min(MAX_CROP_INDEX, Math.floor(Number(body.cropIndex || 0))));
+    const rawWeight = Number(body.weightKg ?? 10.0);
+    const weightKg = Number.isFinite(rawWeight)
+      ? Math.max(0.1, Math.min(1000000, Math.round(rawWeight * 100) / 100))
+      : 10.0;
+    const quality = typeof body.quality === 'string' && ALLOWED_QUALITIES.has(body.quality.toUpperCase())
+      ? body.quality.toUpperCase()
+      : 'GIANT';
+    const rawMask = Number(body.mutationsMask || 0);
+    const mutationsMask = giftType === 'CROP' && Number.isFinite(rawMask)
+      ? Math.max(0, Math.min(MAX_MUTATION_MASK, Math.floor(rawMask) & MAX_MUTATION_MASK))
+      : 0;
+    const msg = sanitizeMessage(body.message) || 'Admin Gift';
+
+    const doc = {
+      senderCloudId: 'ADMIN',
+      senderDisplayName: 'ADMIN',
+      recipientCloudId,
+      giftType,
+      cropIndex,
+      amount,
+      weightKg,
+      quality,
+      mutationsMask,
+      message: msg,
+      status: 'PENDING',
+      createdAt: new Date(),
+    };
+
+    const result = await giftsCol.insertOne(doc);
+    return res.json({
+      ok: true,
+      giftId: result.insertedId.toString(),
+      recipientCloudId,
+      recipientDisplayName: recipient.displayName || 'Gardener',
+      giftType,
+      cropIndex,
+      amount,
+      weightKg,
+      quality,
+      mutationsMask,
+    });
+  } catch (err) {
+    console.error('Admin gift error:', err);
+    return res.status(500).json({ error: 'Failed to send admin gift' });
   }
 });
 

@@ -76,14 +76,31 @@ public final class GardenModels {
         TITAN_PUMPKIN("Titan Pumpkin", 6_500_000_000L, 2_550_000L, 6.00f, 18.00f, 1_400_000_000L, 35, 30),
         PRISM_PINEAPPLE("Prism Pineapple", 14_000_000_000L, 2_700_000L, 3.00f, 9.00f, 6_000_000_000L, 36, 31),
         VOID_DURIAN("Void Durian", 22_000_000_000L, 2_850_000L, 4.00f, 12.00f, 6_500_000_000L, 37, 32),
-        INFINITY_PEACH("Infinity Peach", 32_000_000_000L, 3_000_000L, 2.50f, 7.50f, 16_000_000_000L, 38, 33);
+        INFINITY_PEACH("Infinity Peach", 32_000_000_000L, 3_000_000L, 2.50f, 7.50f, 16_000_000_000L, 38, 33),
+        // 10 New High-Tier OP Regular Crops (customArtId 34..43)
+        ETERNITY_MELON("Eternity Melon", 65_000_000_000.0, 3_150_000L, 6.00f, 18.00f, 25_000_000_000.0, 39, 34),
+        GALAXY_BERRY("Galaxy Berry", 180_000_000_000.0, 3_300_000L, 1.50f, 4.50f, 140_000_000_000.0, 40, 35),
+        SUPERNOVA_MANGO("Supernova Mango", 520_000_000_000.0, 3_450_000L, 2.50f, 7.50f, 280_000_000_000.0, 41, 36),
+        NEBULA_FIG("Nebula Fig", 1_600_000_000_000.0, 3_600_000L, 2.00f, 6.00f, 1_100_000_000_000.0, 42, 37),
+        HYPERION_PEPPER("Hyperion Pepper", 4_800_000_000_000.0, 3_750_000L, 1.80f, 5.40f, 3_800_000_000_000.0, 43, 38),
+        QUASAR_CITRUS("Quasar Citrus", 14_000_000_000_000.0, 3_900_000L, 3.20f, 9.60f, 6_500_000_000_000.0, 44, 39),
+        CELESTIAL_APPLE("Celestial Apple", 42_000_000_000_000.0, 4_050_000L, 2.80f, 8.40f, 22_000_000_000_000.0, 45, 40),
+        COSMIC_COCONUT("Cosmic Coconut", 130_000_000_000_000.0, 4_200_000L, 4.50f, 13.50f, 45_000_000_000_000.0, 46, 41),
+        SINGULARITY_GRAPE("Singularity Grape", 400_000_000_000_000.0, 4_400_000L, 2.20f, 6.60f, 280_000_000_000_000.0, 47, 42),
+        PARADISE_LOTUS("Paradise Lotus", 1_200_000_000_000_000.0, 4_600_000L, 4.00f, 12.00f, 550_000_000_000_000.0, 48, 43),
+        // 5 Super OP Admin-Exclusive Limited Seeds (customArtId 44..48)
+        DIVINE_WORLDTREE("Worldtree Fruit", 500_000_000_000_000.0, 4_800_000L, 8.00f, 25.00f, 500_000_000_000_000_000.0, 1, 44, true),
+        QUANTUM_BERRY("Quantum Berry", 2_000_000_000_000_000.0, 5_000_000L, 3.00f, 9.50f, 4_000_000_000_000_000_000.0, 1, 45, true),
+        CHRONO_PUMPKIN("Chrono Pumpkin", 10_000_000_000_000_000.0, 5_200_000L, 12.00f, 36.00f, 18_000_000_000_000_000_000.0, 1, 46, true),
+        OMNIVERSE_APPLE("Omniverse Apple", 50_000_000_000_000_000.0, 5_400_000L, 6.00f, 18.00f, 250_000_000_000_000_000_000.0, 1, 47, true),
+        GENESIS_PEACH("Genesis Peach", 250_000_000_000_000_000.0, 5_600_000L, 9.00f, 28.00f, 2_500_000_000_000_000_000_000.0, 1, 48, true);
 
         public final String displayName;
-        public final long seedCost;
+        public final double seedCost;
         public final long growMs;
         public final float minWeightKg;
         public final float maxWeightKg;
-        public final long pricePerKg;
+        public final double pricePerKg;
         public final int unlockLevel;
         public final boolean useExtrasSheet;
         public final int sproutTile;
@@ -92,23 +109,31 @@ public final class GardenModels {
         public final int itemTile;
         public final int pouchTile;
         public final int customArtId;
+        public final boolean isLimited;
 
-        CropType(String displayName, long seedCost, long growMs, float minWeightKg, float maxWeightKg,
-                 long pricePerKg, int unlockLevel, boolean useExtrasSheet,
+        CropType(String displayName, double seedCost, long growMs, float minWeightKg, float maxWeightKg,
+                 double pricePerKg, int unlockLevel, boolean useExtrasSheet,
                  int sproutTile, int midTile, int ripeTile, int itemTile, int pouchTile) {
             this(displayName, seedCost, growMs, minWeightKg, maxWeightKg, pricePerKg, unlockLevel,
-                    useExtrasSheet, sproutTile, midTile, ripeTile, itemTile, pouchTile, -1);
+                    useExtrasSheet, sproutTile, midTile, ripeTile, itemTile, pouchTile, -1, false);
         }
 
-        CropType(String displayName, long seedCost, long growMs, float minWeightKg, float maxWeightKg,
-                 long pricePerKg, int unlockLevel, int customArtId) {
+        CropType(String displayName, double seedCost, long growMs, float minWeightKg, float maxWeightKg,
+                 double pricePerKg, int unlockLevel, int customArtId) {
             this(displayName, seedCost, growMs, minWeightKg, maxWeightKg, pricePerKg, unlockLevel,
-                    false, -1, -1, -1, -1, -1, customArtId);
+                    false, -1, -1, -1, -1, -1, customArtId, false);
         }
 
-        CropType(String displayName, long seedCost, long growMs, float minWeightKg, float maxWeightKg,
-                 long pricePerKg, int unlockLevel, boolean useExtrasSheet,
-                 int sproutTile, int midTile, int ripeTile, int itemTile, int pouchTile, int customArtId) {
+        CropType(String displayName, double seedCost, long growMs, float minWeightKg, float maxWeightKg,
+                 double pricePerKg, int unlockLevel, int customArtId, boolean isLimited) {
+            this(displayName, seedCost, growMs, minWeightKg, maxWeightKg, pricePerKg, unlockLevel,
+                    false, -1, -1, -1, -1, -1, customArtId, isLimited);
+        }
+
+        CropType(String displayName, double seedCost, long growMs, float minWeightKg, float maxWeightKg,
+                 double pricePerKg, int unlockLevel, boolean useExtrasSheet,
+                 int sproutTile, int midTile, int ripeTile, int itemTile, int pouchTile,
+                 int customArtId, boolean isLimited) {
             this.displayName = displayName;
             this.seedCost = seedCost;
             this.growMs = growMs;
@@ -123,7 +148,24 @@ public final class GardenModels {
             this.itemTile = itemTile;
             this.pouchTile = pouchTile;
             this.customArtId = customArtId;
+            this.isLimited = isLimited;
         }
+    }
+
+    public static List<CropType> getShopSeedCrops() {
+        List<CropType> list = new ArrayList<>();
+        for (CropType ct : CropType.values()) {
+            if (!ct.isLimited) list.add(ct);
+        }
+        return list;
+    }
+
+    public static List<CropType> getLimitedSeedCrops() {
+        List<CropType> list = new ArrayList<>();
+        for (CropType ct : CropType.values()) {
+            if (ct.isLimited) list.add(ct);
+        }
+        return list;
     }
 
     public enum PixelEmoji {
@@ -231,7 +273,7 @@ public final class GardenModels {
         }
     }
 
-    public static final int MUTATION_MASK_ALL = 0xFFFFF;
+    public static final int MUTATION_MASK_ALL = 0x3FFFFFFF;
 
     public enum MutationType {
         WET("Wet", "WET", 1.5f, 0xff4cc4ff, 0xffc2f0ff),
@@ -253,7 +295,18 @@ public final class GardenModels {
         MAGMA("Magma", "MAGMA", 5.5f, 0xffff6229, 0xffffd65c),
         METEORIC("Meteoric", "METEOR", 7.0f, 0xffff8e42, 0xfffff2a6),
         SOLARFLARE("Solarflare", "SOLAR", 9.0f, 0xffffc42e, 0xffffffff),
-        VOIDBORN("Voidborn", "VOID", 10.0f, 0xffb45cff, 0xffe8c2ff);
+        VOIDBORN("Voidborn", "VOID", 10.0f, 0xffb45cff, 0xffe8c2ff),
+        // 10 New OP Mutations (ordinals 20..29)
+        SUPERNOVA("Supernova", "NOVA", 15.0f, 0xffff7a2e, 0xfffffae0),
+        QUANTUM("Quantum", "QTM", 22.0f, 0xff36f0ff, 0xffb58eff),
+        ASTRAL_CORE("Astral Core", "ASTRAL", 35.0f, 0xffa890ff, 0xfff5e8ff),
+        CHRONOSHIFT("Chronoshift", "CHRONO", 50.0f, 0xffffd24d, 0xff7ae8ff),
+        HYPERION("Hyperion", "HYPER", 75.0f, 0xffff552e, 0xffffe47a),
+        SINGULARITY("Singularity", "SING", 110.0f, 0xffa64aff, 0xffff9eff),
+        DIVINE_GRACE("Divine Grace", "DIVINE", 160.0f, 0xfffff08a, 0xffffffff),
+        OMEGA_SURGE("Omega Surge", "OMEGA", 250.0f, 0xff3de8ff, 0xffff5cd6),
+        INFINITE("Infinite", "INF", 400.0f, 0xff7affea, 0xfffff280),
+        GENESIS("Genesis", "GEN", 750.0f, 0xffff77cc, 0xffffffb8);
 
         public final String displayName;
         public final String shortTag;
@@ -363,7 +416,28 @@ public final class GardenModels {
         SOLAR_FLARE("SOLAR FLARE", "Radiant 1.55x grow +28% sell | Solarflare (9x)", 1.55f, 1.28f, 48_000L,
                 MutationType.SOLARFLARE, 0.16f, 6400L, false, 2, 0x28ffb82e),
         VOID_RIFT("VOID RIFT", "Cosmic rift +35% sell | Voidborn (10x)", 1.45f, 1.35f, 45_000L,
-                MutationType.VOIDBORN, 0.14f, 6600L, false, 3, 0x361c0a33);
+                MutationType.VOIDBORN, 0.14f, 6600L, false, 3, 0x361c0a33),
+        // 10 New OP World Events (ordinals 20..29)
+        SUPERNOVA_BURST("SUPERNOVA", "Stellar shockwave 1.7x grow +40% sell | Supernova (15x)", 1.70f, 1.40f, 46_000L,
+                MutationType.SUPERNOVA, 0.18f, 5200L, false, 2, 0x2aff6a1f),
+        QUANTUM_STORM("QUANTUM STORM", "Auto-waters + 1.85x grow | Quantum (22x)", 1.85f, 1.45f, 45_000L,
+                MutationType.QUANTUM, 0.16f, 5200L, true, 1, 0x28184566),
+        ASTRAL_CONVERGENCE("ASTRAL ALIGN", "+Giant luck +55% sell | Astral Core (35x)", 1.75f, 1.55f, 45_000L,
+                MutationType.ASTRAL_CORE, 0.15f, 5400L, false, 3, 0x2c2b1e5c),
+        CHRONO_SURGE("CHRONO SURGE", "Time warp 2.1x grow +60% sell | Chronoshift (50x)", 2.10f, 1.60f, 44_000L,
+                MutationType.CHRONOSHIFT, 0.14f, 5400L, false, 2, 0x24ffcf40),
+        HYPERION_DAWN("HYPERION DAWN", "Sunfire 2.0x grow +75% sell | Hyperion (75x)", 2.00f, 1.75f, 44_000L,
+                MutationType.HYPERION, 0.13f, 5600L, false, 2, 0x2eff5018),
+        SINGULARITY_WELL("SINGULARITY", "Gravity pulse +90% sell | Singularity (110x)", 1.90f, 1.90f, 42_000L,
+                MutationType.SINGULARITY, 0.12f, 5600L, false, 3, 0x361e0936),
+        DIVINE_BLESSING("DIVINE GRACE", "Auto-waters + 2.25x grow +110% sell | Divine (160x)", 2.25f, 2.10f, 42_000L,
+                MutationType.DIVINE_GRACE, 0.12f, 5500L, true, 2, 0x24fff282),
+        OMEGA_TEMPEST("OMEGA TEMPEST", "Auto-waters + 2.5x grow +140% sell | Omega (250x)", 2.50f, 2.40f, 40_000L,
+                MutationType.OMEGA_SURGE, 0.11f, 5500L, true, 1, 0x2e1f1c52),
+        INFINITY_AURORA("INFINITY SKY", "Prism vortex 2.75x grow +180% sell | Infinite (400x)", 2.75f, 2.80f, 38_000L,
+                MutationType.INFINITE, 0.10f, 5600L, false, 3, 0x2629695e),
+        GENESIS_OVERDRIVE("GENESIS DAWN", "OP Cosmic bloom 3.2x grow +250% sell | Genesis (750x)", 3.20f, 3.50f, 36_000L,
+                MutationType.GENESIS, 0.10f, 5500L, true, 3, 0x2eff70c4);
 
         public final String label;
         public final String effectText;
@@ -864,7 +938,11 @@ public final class GardenModels {
                 if (ev.type == WorldEventType.STARRY_NIGHT
                         || ev.type == WorldEventType.CELESTIAL_ECLIPSE
                         || ev.type == WorldEventType.METEOR_SHOWER
-                        || ev.type == WorldEventType.SOLAR_FLARE) {
+                        || ev.type == WorldEventType.SOLAR_FLARE
+                        || ev.type == WorldEventType.ASTRAL_CONVERGENCE
+                        || ev.type == WorldEventType.SINGULARITY_WELL
+                        || ev.type == WorldEventType.INFINITY_AURORA
+                        || ev.type == WorldEventType.GENESIS_OVERDRIVE) {
                     hasStarfall = true;
                 }
             }

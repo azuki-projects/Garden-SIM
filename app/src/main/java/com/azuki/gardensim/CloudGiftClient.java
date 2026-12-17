@@ -764,6 +764,115 @@ public final class CloudGiftClient {
         });
     }
 
+    public static final class AdminPlayerSummary {
+        public final String cloudId;
+        public final String displayName;
+        public final int level;
+        public final double coins;
+        public final float totalKg;
+        public final int plotCount;
+
+        public AdminPlayerSummary(String cloudId, String displayName, int level, double coins, float totalKg, int plotCount) {
+            this.cloudId = cloudId;
+            this.displayName = displayName;
+            this.level = level;
+            this.coins = coins;
+            this.totalKg = totalKg;
+            this.plotCount = plotCount;
+        }
+    }
+
+    public interface AdminAuthCallback {
+        void onComplete(boolean ok, String token, String message);
+    }
+
+    public interface AdminPlayersCallback {
+        void onComplete(boolean ok, List<AdminPlayerSummary> players, String message);
+    }
+
+    public interface AdminActionCallback {
+        void onComplete(boolean ok, String message);
+    }
+
+    public void adminLogin(String password, AdminAuthCallback cb) {
+        executor.execute(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("password", password != null ? password : "");
+                JSONObject res = requestJson("POST", "/api/admin/login", body, null);
+                String tok = res.optString("token", "");
+                if (tok.isEmpty()) {
+                    post(() -> cb.onComplete(false, "", "Server returned empty admin token"));
+                    return;
+                }
+                post(() -> cb.onComplete(true, tok, "Admin unlocked!"));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, "", formatError(e)));
+            }
+        });
+    }
+
+    public void adminLogout(String adminToken) {
+        if (adminToken == null || adminToken.isEmpty()) return;
+        executor.execute(() -> {
+            try {
+                requestJson("POST", "/api/admin/logout", new JSONObject(), adminToken);
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    public void fetchAdminPlayers(String adminToken, String query, AdminPlayersCallback cb) {
+        executor.execute(() -> {
+            try {
+                String q = query != null ? java.net.URLEncoder.encode(query.trim(), "UTF-8") : "";
+                JSONObject res = requestJson("GET", "/api/admin/players?q=" + q, null, adminToken);
+                JSONArray arr = res.optJSONArray("players");
+                List<AdminPlayerSummary> list = new ArrayList<>();
+                if (arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject o = arr.optJSONObject(i);
+                        if (o == null) continue;
+                        list.add(new AdminPlayerSummary(
+                                o.optString("cloudId", ""),
+                                o.optString("displayName", "Gardener"),
+                                o.optInt("level", 1),
+                                o.optDouble("coins", 0.0),
+                                (float) o.optDouble("totalKg", 0.0),
+                                o.optInt("plotCount", 12)
+                        ));
+                    }
+                }
+                post(() -> cb.onComplete(true, list, "Loaded " + list.size() + " synced players"));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, new ArrayList<>(), formatError(e)));
+            }
+        });
+    }
+
+    public void sendAdminGift(String adminToken, String recipientCloudId, String giftType,
+                              int cropIndex, double amount, float weightKg, String quality,
+                              int mutationsMask, String message, AdminActionCallback cb) {
+        executor.execute(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("recipientCloudId", recipientCloudId != null ? recipientCloudId.trim().toUpperCase() : "");
+                body.put("giftType", giftType);
+                body.put("cropIndex", cropIndex);
+                body.put("amount", amount);
+                body.put("weightKg", weightKg);
+                body.put("quality", quality);
+                body.put("mutationsMask", mutationsMask & GardenModels.MUTATION_MASK_ALL);
+                body.put("message", message != null ? message : "Admin Gift");
+                JSONObject res = requestJson("POST", "/api/admin/gift", body, adminToken);
+                String recName = res.optString("recipientDisplayName", recipientCloudId);
+                post(() -> cb.onComplete(true, "Sent " + giftType + " to " + recName + "!"));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, formatError(e)));
+            }
+        });
+    }
+
     private static final class ServerApiException extends IllegalStateException {
         final int statusCode;
         final JSONObject payload;

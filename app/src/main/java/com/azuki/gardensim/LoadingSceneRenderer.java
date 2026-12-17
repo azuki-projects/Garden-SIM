@@ -250,8 +250,8 @@ public final class LoadingSceneRenderer {
         PixelArtDraw.fillRect(c, p, newBannerL, newBannerT, newBannerR, newBannerB, 0xd8213a23);
         PixelArtDraw.strokeRect(c, p, newBannerL, newBannerT, newBannerR, newBannerB, 0xff7cc949, 2f);
         PixelArtDraw.drawPixelText(c, p,
-                "NEW IN v" + BuildConfig.VERSION_NAME + ": Clean K-NO Coin Suffixes • Smooth Scroll • 3 Leaderboards  (Tap)",
-                w * 0.5f, newBannerT + 18f, 11.4f, 0xfffff0a8, true, true);
+                "NEW IN v" + BuildConfig.VERSION_NAME + ": 10+ OP Crops • 5 Limited Seeds • 10 OP Events • Admin Panel  (Tap)",
+                w * 0.5f, newBannerT + 18f, 11.2f, 0xfffff0a8, true, true);
 
         PixelArtDraw.fillRect(c, p, fx, fy, fx + footW, fy + footH, 0xcc18281a);
         PixelArtDraw.strokeRect(c, p, fx, fy, fx + footW, fy + footH, 0xff496e46, 2f);
@@ -288,17 +288,17 @@ public final class LoadingSceneRenderer {
                 closeWhatsNewT + 24f, 15f, 0xffffffff, true, true);
 
         float cy = my + 82f;
-        PixelArtDraw.drawPixelText(c, p, "1. Clean K-NO-CE Coin Suffixes & Smooth Scrollbars", mx + 24, cy, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Fixed G/BG suffix display across shop & storage; drag lists with scrollbar lines.",
-                mx + 24, cy + 20f, 12.2f, 0xfff2f6ea, false, false);
+        PixelArtDraw.drawPixelText(c, p, "1. 10 New OP Crops & 5 Super OP Limited Seeds", mx + 24, cy, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Grow Eternity Melon to Paradise Lotus + 5 Admin-only Limited Seeds up to Genesis Peach!",
+                mx + 24, cy + 20f, 12.0f, 0xfff2f6ea, false, false);
 
-        PixelArtDraw.drawPixelText(c, p, "2. Auto-Wide Chat + 10 Pixel Emojis & 3 Leaderboards", mx + 24, cy + 56f, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Crisp #000 typing, 10 pixel emojis, and Top 20 Level/Coin/KG rankings with medals.",
-                mx + 24, cy + 76f, 12.2f, 0xfff2f6ea, false, false);
+        PixelArtDraw.drawPixelText(c, p, "2. 10 New OP Mutations & 10 Cosmic World Events", mx + 24, cy + 56f, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Supernova (15x) up to Genesis (750x) with animated PNG overlays & sky effects!",
+                mx + 24, cy + 76f, 12.0f, 0xfff2f6ea, false, false);
 
-        PixelArtDraw.drawPixelText(c, p, "3. 10 New Pixel Crops (Up to 100B) & Multi-Mutation", mx + 24, cy + 112f, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Unlock cosmic heirloom crops up to 100B coins and stack multiple mutations!",
-                mx + 24, cy + 132f, 12.2f, 0xfff2f6ea, false, false);
+        PixelArtDraw.drawPixelText(c, p, "3. Server-Password Admin Panel & Gift Console", mx + 24, cy + 112f, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Gift customized weight + mutated crops, coins, limited seeds, & spawn OP events!",
+                mx + 24, cy + 132f, 12.0f, 0xfff2f6ea, false, false);
 
         PixelArtDraw.drawPixelText(c, p, "Tap anywhere to close", w * 0.5f, my + mh - 24f,
                 13f, 0xffd7f3b4, false, true);

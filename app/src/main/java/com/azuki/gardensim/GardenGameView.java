@@ -28,6 +28,11 @@ public class GardenGameView extends View {
                               TextResultCallback callback);
     }
 
+    public interface PasswordInputDelegate {
+        void promptPassword(String hint, float screenL, float screenT, float screenR, float screenB,
+                            TextResultCallback callback);
+    }
+
     public interface TextResultCallback {
         void onResult(String value);
     }
@@ -65,8 +70,10 @@ public class GardenGameView extends View {
     private final CloudSocialPanelRenderer socialRenderer = new CloudSocialPanelRenderer();
     private final FriendsPanelRenderer friendsRenderer = new FriendsPanelRenderer();
     private final ChatPanelRenderer chatRenderer = new ChatPanelRenderer();
+    private final AdminPanelRenderer adminRenderer = new AdminPanelRenderer();
 
     private CloudInputDelegate inputDelegate;
+    private PasswordInputDelegate passwordInputDelegate;
     private MusicPickerDelegate musicPickerDelegate;
     private OpenUrlDelegate openUrlDelegate;
     private NotificationPermissionDelegate notificationPermissionDelegate;
@@ -161,6 +168,23 @@ public class GardenGameView extends View {
     private long dmCooldownUntilMs = 0L;
     private float dmPollAccumSec = 0f;
     private boolean dmPolling = false;
+
+    // Server-authenticated Admin Panel state (token kept strictly in memory)
+    private String adminToken = "";
+    private int adminSubTab = AdminPanelRenderer.SUB_CUSTOM_CROP;
+    private float adminScroll = 0f;
+    private String adminRecipientId = "";
+    private int adminCropIndex = GardenModels.CropType.GENESIS_PEACH.ordinal();
+    private float adminCropWeight = 250.0f;
+    private int adminCropQualityIdx = GardenModels.QualityTier.GIANT.ordinal();
+    private int adminMutationsMask = 0x3FF00000;
+    private double adminCoinAmount = 100_000_000_000_000.0;
+    private int adminSeedQty = 5;
+    private boolean adminShowAllSeeds = false;
+    private boolean adminEventsSubMode = false;
+    private final List<CloudGiftClient.AdminPlayerSummary> adminPlayers = new ArrayList<>();
+    private String adminStatus = "";
+    private boolean adminBusy = false;
 
     private float camX = 0f, camY = 0f;
     private float downX = 0f, downY = 0f, startX = 0f, startY = 0f;
@@ -364,6 +388,10 @@ public class GardenGameView extends View {
 
     public void setCloudInputDelegate(CloudInputDelegate delegate) {
         this.inputDelegate = delegate;
+    }
+
+    public void setPasswordInputDelegate(PasswordInputDelegate delegate) {
+        this.passwordInputDelegate = delegate;
     }
 
     public void setMusicPickerDelegate(MusicPickerDelegate delegate) {
@@ -717,6 +745,12 @@ public class GardenGameView extends View {
                     recipientCloudId, recipientPreview, selectedGiftOpt,
                     giftSeedIndex, giftCropBasketIndex, giftCoinAmount, giftItemQty,
                     giftBundle, giftNote, cloudStatus, cloudBusy);
+        } else if (activePanel == GardenPanelRenderer.PANEL_ADMIN) {
+            adminRenderer.draw(c, paint, kenneyAtlas, extrasAtlas, data, w, h,
+                    !adminToken.isEmpty(), adminSubTab, adminScroll,
+                    adminRecipientId, adminCropIndex, adminCropWeight, adminCropQualityIdx,
+                    adminMutationsMask, adminCoinAmount, adminSeedQty,
+                    adminShowAllSeeds, adminEventsSubMode, adminPlayers, adminStatus, adminBusy);
         } else {
             panelRenderer.drawActivePanel(c, paint, kenneyAtlas, extrasAtlas, data, sound, w, h,
                     activePanel, shopSubTab, panelScroll, draggingInvIdx, dragX, dragY,
@@ -1088,6 +1122,10 @@ public class GardenGameView extends View {
             }
             return false;
         }
+        if (activePanel == GardenPanelRenderer.PANEL_ADMIN) {
+            return adminRenderer.getScrollBounds(w, h, adminSubTab, !adminToken.isEmpty(),
+                    adminShowAllSeeds, adminEventsSubMode, adminPlayers.size(), out);
+        }
         float maxS = panelRenderer.getMaxPanelScroll(data, w, h, activePanel, shopSubTab);
         if (maxS <= 0f) return false;
         float px = panelRenderer.panelX(w);
@@ -1116,6 +1154,7 @@ public class GardenGameView extends View {
             return activeDmFriend != null ? dmScroll : friendsScroll;
         }
         if (activePanel == GardenPanelRenderer.PANEL_SOCIAL) return socialScroll;
+        if (activePanel == GardenPanelRenderer.PANEL_ADMIN) return adminScroll;
         return panelScroll;
     }
 
@@ -1128,6 +1167,8 @@ public class GardenGameView extends View {
             else friendsScroll = val;
         } else if (activePanel == GardenPanelRenderer.PANEL_SOCIAL) {
             socialScroll = val;
+        } else if (activePanel == GardenPanelRenderer.PANEL_ADMIN) {
+            adminScroll = val;
         } else {
             panelScroll = val;
         }
@@ -1488,6 +1529,10 @@ public class GardenGameView extends View {
         }
         if (activePanel == GardenPanelRenderer.PANEL_SOCIAL) {
             handleSocialTap(toPopupX(x, w), toPopupY(y, h), w, h);
+            return;
+        }
+        if (activePanel == GardenPanelRenderer.PANEL_ADMIN) {
+            handleAdminTap(toPopupX(x, w), toPopupY(y, h), w, h);
             return;
         }
         if (activePanel != GardenPanelRenderer.TAB_GARDEN) {
@@ -1952,9 +1997,11 @@ public class GardenGameView extends View {
                 return;
             }
 
+            List<GardenModels.CropType> shopCrops = null;
             int totalRows;
             if (shopSubTab == GardenPanelRenderer.SHOP_SUB_SEEDS) {
-                totalRows = GardenModels.CropType.values().length;
+                shopCrops = GardenModels.getShopSeedCrops();
+                totalRows = shopCrops.size();
             } else if (shopSubTab == GardenPanelRenderer.SHOP_SUB_SPRINKLERS) {
                 totalRows = GardenModels.SprinklerType.values().length;
             } else {
@@ -1973,8 +2020,9 @@ public class GardenGameView extends View {
             float inRowY = relY - r * step;
             if (r < 0 || r >= totalRows || inRowY > rowH) return;
 
-            if (shopSubTab == GardenPanelRenderer.SHOP_SUB_SEEDS) {
-                GardenModels.CropType ct = GardenModels.CropType.values()[r];
+            if (shopSubTab == GardenPanelRenderer.SHOP_SUB_SEEDS && shopCrops != null) {
+                GardenModels.CropType ct = shopCrops.get(r);
+                int ord = ct.ordinal();
                 if (data.level < ct.unlockLevel) {
                     spawnPopup(w * 0.5f, py + 54f, "REQUIRES FARM LV." + ct.unlockLevel, 0xffffa688);
                     sound.playError();
@@ -1983,10 +2031,10 @@ public class GardenGameView extends View {
                 if (x >= cardR - 172f && x <= cardR - 80f) {
                     if (data.coins >= ct.seedCost) {
                         data.coins -= ct.seedCost;
-                        data.seeds[r]++;
-                        data.selectedSeed = r;
+                        data.seeds[ord]++;
+                        data.selectedSeed = ord;
                         GardenPersistence.rebuildDynamicInv(data);
-                        activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SEED, r);
+                        activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SEED, ord);
                         sound.playClick();
                     } else {
                         sound.playError();
@@ -1995,10 +2043,10 @@ public class GardenGameView extends View {
                     double cost5 = ct.seedCost * 5.0;
                     if (data.coins >= cost5) {
                         data.coins -= cost5;
-                        data.seeds[r] += 5;
-                        data.selectedSeed = r;
+                        data.seeds[ord] += 5;
+                        data.selectedSeed = ord;
                         GardenPersistence.rebuildDynamicInv(data);
-                        activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SEED, r);
+                        activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SEED, ord);
                         sound.playPlant();
                     } else {
                         sound.playError();
@@ -2044,14 +2092,16 @@ public class GardenGameView extends View {
             float halfW = (pw - 36f) * 0.5f;
             float cardB = py + ph - 62f;
             if (y >= py + ph - 54f && y <= py + ph - 8f) {
-                float thirdW = (pw - 40f) / 3f;
-                if (x < px + 17 + thirdW) {
+                float quarterW = (pw - 46f) / 4f;
+                if (x < px + 17 + quarterW) {
                     activePanel = GardenPanelRenderer.PANEL_ALMANAC;
                     panelScroll = 0f;
-                } else if (x < px + 23 + thirdW * 2f) {
+                } else if (x < px + 23 + quarterW * 2f) {
                     activePanel = GardenPanelRenderer.PANEL_SOCIAL;
                     socialSubTab = CloudSocialPanelRenderer.SUB_LEADERBOARD;
                     refreshLeaderboard(true);
+                } else if (x < px + 29 + quarterW * 3f) {
+                    openAdminPanel();
                 } else {
                     loadingRenderer.setShowCreditsModal(true);
                     activePanel = GardenPanelRenderer.PANEL_CREDITS;
@@ -2261,11 +2311,12 @@ public class GardenGameView extends View {
             return;
         }
 
-        // 4. Bottom Row: Reset Defaults | View Credits
+        // 4. Bottom Row: Reset Defaults | Admin Panel | View Credits
         float bT = py + 316f;
         float bB = py + ph - 12f;
         if (y >= bT && y <= bB) {
-            if (x < px + pw * 0.5f) {
+            float thirdW = (pw - 40f) / 3f;
+            if (x < px + 17f + thirdW) {
                 data.soundEnabled = true;
                 data.vibrationEnabled = true;
                 data.musicEnabled = true;
@@ -2281,9 +2332,421 @@ public class GardenGameView extends View {
                 sound.startMusic();
                 sound.playLevelUp();
                 spawnPopup(getWidth() * 0.5f, 100f, "SETTINGS RESET TO DEFAULT", 0xffffe582);
+            } else if (x < px + 23f + thirdW * 2f) {
+                openAdminPanel();
+                sound.playClick();
             } else {
                 loadingRenderer.setShowCreditsModal(true);
                 activePanel = GardenPanelRenderer.PANEL_CREDITS;
+                sound.playClick();
+            }
+        }
+    }
+
+    private void openAdminPanel() {
+        if (adminRecipientId == null || adminRecipientId.trim().isEmpty()) {
+            adminRecipientId = data.cloudId;
+        }
+        adminScroll = 0f;
+        activePanel = GardenPanelRenderer.PANEL_ADMIN;
+        if (!adminToken.isEmpty() && adminPlayers.isEmpty()) {
+            loadAdminPlayers();
+        }
+    }
+
+    private void loadAdminPlayers() {
+        if (adminToken.isEmpty() || !cloudClient.isConfigured()) return;
+        adminBusy = true;
+        cloudClient.fetchAdminPlayers(adminToken, "", (ok, players, msg) -> {
+            adminBusy = false;
+            if (ok) {
+                adminPlayers.clear();
+                adminPlayers.addAll(players);
+            }
+            adminStatus = msg;
+            invalidate();
+        });
+    }
+
+    private void spawnAdminEvent(GardenModels.WorldEventType et) {
+        long nowMs = System.currentTimeMillis();
+        data.activeEvents.removeIf(ev -> ev.type == et);
+        data.activeEvents.add(new GardenModels.ActiveEvent(et, nowMs, nowMs + et.durationMs));
+        adminStatus = "Spawned event: " + et.label + " (" + et.mutation.displayName + ")!";
+        spawnPopup(getWidth() * 0.5f, 106f, et.label + " STARTED!", et.mutation.primaryColor);
+        sound.playLevelUp();
+        persistence.save(data);
+    }
+
+    private void handleAdminTap(float x, float y, int w, int h) {
+        float px = adminRenderer.panelX(w), py = adminRenderer.panelY(h);
+        float pw = adminRenderer.panelW(w), ph = adminRenderer.panelH(h);
+
+        if (handlePopupHeaderButtons(x, y, px + pw, py)) {
+            return;
+        }
+
+        if (adminToken.isEmpty()) {
+            float btnL = px + 60f, btnR = px + pw - 60f, btnT = py + 182f, btnB = py + 234f;
+            if (!adminBusy && x >= btnL && x <= btnR && y >= btnT && y <= btnB) {
+                sound.playClick();
+                if (passwordInputDelegate != null) {
+                    passwordInputDelegate.promptPassword("Admin Password",
+                            toScreenX(btnL, w), toScreenY(btnT, h),
+                            toScreenX(btnR, w), toScreenY(btnB, h), pwVal -> {
+                                String clean = pwVal != null ? pwVal.trim() : "";
+                                if (clean.isEmpty()) return;
+                                adminBusy = true;
+                                adminStatus = "Authenticating with server...";
+                                invalidate();
+                                cloudClient.adminLogin(clean, (ok, tok, msg) -> {
+                                    adminBusy = false;
+                                    if (ok && !tok.isEmpty()) {
+                                        adminToken = tok;
+                                        adminStatus = msg;
+                                        sound.playLevelUp();
+                                        loadAdminPlayers();
+                                    } else {
+                                        adminStatus = msg;
+                                        sound.playError();
+                                    }
+                                    invalidate();
+                                });
+                            });
+                }
+            }
+            return;
+        }
+
+        // Sub-tabs
+        float tabY = py + 56f, tabH = 34f, tabW = (pw - 40f) / 4f;
+        if (y >= tabY && y <= tabY + tabH) {
+            int idx = Math.max(0, Math.min(3, (int) ((x - (px + 14f)) / (tabW + 4f))));
+            adminSubTab = idx;
+            adminScroll = 0f;
+            sound.playClick();
+            if (idx == AdminPanelRenderer.SUB_PLAYERS_EVENTS && !adminEventsSubMode && adminPlayers.isEmpty()) {
+                loadAdminPlayers();
+            }
+            return;
+        }
+
+        // Recipient & Lock Bar
+        float recY = py + 94f, recB = recY + 34f;
+        if (y >= recY && y <= recB) {
+            if (x >= px + 14f && x <= px + pw - 196f) {
+                if (inputDelegate != null) {
+                    inputDelegate.promptInlineText("GDN-XXXXXX", adminRecipientId, true, false,
+                            10, false, true,
+                            toScreenX(px + 14f, w), toScreenY(recY, h),
+                            toScreenX(px + pw - 196f, w), toScreenY(recB, h), val -> {
+                                if (val != null && !val.trim().isEmpty()) {
+                                    adminRecipientId = val.trim().toUpperCase(Locale.US);
+                                    sound.playClick();
+                                }
+                                invalidate();
+                            });
+                }
+                return;
+            }
+            if (x >= px + pw - 190f && x <= px + pw - 134f) {
+                adminRecipientId = data.cloudId;
+                adminStatus = "Target set to self (" + data.cloudId + ")";
+                sound.playClick();
+                return;
+            }
+            if (x >= px + pw - 128f && x <= px + pw - 64f) {
+                adminSubTab = AdminPanelRenderer.SUB_PLAYERS_EVENTS;
+                adminEventsSubMode = false;
+                adminScroll = 0f;
+                loadAdminPlayers();
+                sound.playClick();
+                return;
+            }
+            if (x >= px + pw - 58f && x <= px + pw - 14f) {
+                cloudClient.adminLogout(adminToken);
+                adminToken = "";
+                adminStatus = "Admin locked";
+                sound.playClick();
+                return;
+            }
+        }
+
+        if (adminSubTab == AdminPanelRenderer.SUB_CUSTOM_CROP) {
+            float r1T = py + 132f, r1B = r1T + 42f;
+            int totalCrops = GardenModels.CropType.values().length;
+            if (y >= r1T && y <= r1B) {
+                if (x >= px + 14f && x <= px + 50f) {
+                    adminCropIndex = (adminCropIndex - 1 + totalCrops) % totalCrops;
+                    sound.playClick();
+                } else if (x >= px + pw - 50f && x <= px + pw - 14f) {
+                    adminCropIndex = (adminCropIndex + 1) % totalCrops;
+                    sound.playClick();
+                }
+                return;
+            }
+
+            float r2T = py + 178f, r2B = r2T + 34f;
+            float splitX = px + pw * 0.44f;
+            if (y >= r2T && y <= r2B) {
+                if (x >= px + 14f && x <= splitX - 6f) {
+                    if (inputDelegate != null) {
+                        inputDelegate.promptInlineText("Weight KG (0.1 - 1000000)",
+                                String.format(Locale.US, "%.2f", adminCropWeight), false, false,
+                                12, false, true,
+                                toScreenX(px + 14f, w), toScreenY(r2T, h),
+                                toScreenX(splitX - 6f, w), toScreenY(r2B, h), val -> {
+                                    if (val != null) {
+                                        try {
+                                            float parsed = Float.parseFloat(val.trim().replace(",", ""));
+                                            if (Float.isFinite(parsed) && parsed >= 0.1f) {
+                                                adminCropWeight = Math.min(1_000_000f, Math.round(parsed * 100f) / 100f);
+                                                sound.playClick();
+                                            }
+                                        } catch (Exception ignored) {
+                                            sound.playError();
+                                        }
+                                    }
+                                    invalidate();
+                                });
+                    }
+                    return;
+                }
+                int qCount = GardenModels.QualityTier.values().length;
+                if (x >= splitX && x <= splitX + 34f) {
+                    adminCropQualityIdx = (adminCropQualityIdx - 1 + qCount) % qCount;
+                    sound.playClick();
+                } else if (x >= px + pw - 48f && x <= px + pw - 14f) {
+                    adminCropQualityIdx = (adminCropQualityIdx + 1) % qCount;
+                    sound.playClick();
+                }
+                return;
+            }
+
+            float r3T = py + 216f, r3B = r3T + 28f;
+            if (y >= r3T && y <= r3B) {
+                if (x >= px + pw - 196f && x <= px + pw - 134f) {
+                    adminMutationsMask = 0x3FF00000; // All 10 OP mutations
+                    sound.playClick();
+                } else if (x >= px + pw - 128f && x <= px + pw - 74f) {
+                    adminMutationsMask = GardenModels.MUTATION_MASK_ALL;
+                    sound.playClick();
+                } else if (x >= px + pw - 68f && x <= px + pw - 14f) {
+                    adminMutationsMask = 0;
+                    sound.playClick();
+                }
+                return;
+            }
+
+            float gridT = py + 248f, gridB = py + ph - 62f;
+            float gridR = px + pw - 30f;
+            if (y >= gridT && y <= gridB && x >= px + 14f && x <= gridR) {
+                float maxScroll = adminRenderer.computeMaxScroll(w, h, adminSubTab, adminShowAllSeeds, adminEventsSubMode, adminPlayers.size());
+                float scroll = Math.max(0f, Math.min(maxScroll, adminScroll));
+                int cols = 3;
+                float cellW = (gridR - (px + 14f) - (cols - 1) * 6f) / cols;
+                float step = 34f;
+                int row = (int) ((y - gridT + scroll) / step);
+                int col = (int) ((x - (px + 14f)) / (cellW + 6f));
+                int mutIdx = row * cols + col;
+                if (col >= 0 && col < cols && mutIdx >= 0 && mutIdx < GardenModels.MutationType.values().length) {
+                    adminMutationsMask ^= GardenModels.MutationType.values()[mutIdx].bit();
+                    sound.playClick();
+                }
+                return;
+            }
+
+            float sendT = py + ph - 58f, sendB = sendT + 34f;
+            if (!adminBusy && y >= sendT && y <= sendB && x >= px + pw - 210f && x <= px + pw - 14f) {
+                String rec = adminRecipientId == null ? "" : adminRecipientId.trim().toUpperCase(Locale.US);
+                if (rec.isEmpty()) {
+                    adminStatus = "Enter a valid Cloud ID first";
+                    sound.playError();
+                    return;
+                }
+                String qualName = GardenModels.QualityTier.values()[adminCropQualityIdx].name();
+                adminBusy = true;
+                adminStatus = "Sending custom crop...";
+                cloudClient.sendAdminGift(adminToken, rec, "CROP", adminCropIndex, 1.0,
+                        adminCropWeight, qualName, adminMutationsMask, "Admin Custom Crop", (ok, msg) -> {
+                            adminBusy = false;
+                            adminStatus = msg;
+                            if (ok) {
+                                sound.playLevelUp();
+                                if (rec.equals(data.cloudId)) refreshInbox(false);
+                            } else {
+                                sound.playError();
+                            }
+                            invalidate();
+                        });
+            }
+            return;
+        }
+
+        if (adminSubTab == AdminPanelRenderer.SUB_SEND_COINS) {
+            if (y >= py + 138f && y <= py + 190f && x >= px + 24f && x <= px + pw - 24f) {
+                if (inputDelegate != null) {
+                    inputDelegate.promptInlineText("Coins (e.g. 100B, 50QA, 10SX)",
+                            GardenModels.formatCoins(adminCoinAmount), false, false,
+                            20, false, true,
+                            toScreenX(px + 24f, w), toScreenY(py + 138f, h),
+                            toScreenX(px + pw - 24f, w), toScreenY(py + 190f, h), val -> {
+                                double parsed = GardenModels.parseCoinInput(val);
+                                if (parsed > 0.0) {
+                                    adminCoinAmount = parsed;
+                                    sound.playClick();
+                                } else {
+                                    sound.playError();
+                                }
+                                invalidate();
+                            });
+                }
+                return;
+            }
+            float btnY = py + 202f, btnB = btnY + 42f;
+            if (y >= btnY && y <= btnB && x >= px + 18f && x <= px + pw - 18f) {
+                float qW = (pw - 54f) / 4f;
+                int idx = Math.max(0, Math.min(3, (int) ((x - (px + 18f)) / (qW + 6f))));
+                double[] presets = {100e9, 50e12, 10e15, 1e21};
+                adminCoinAmount = presets[idx];
+                sound.playClick();
+                return;
+            }
+            if (!adminBusy && y >= py + 260f && y <= py + 312f && x >= px + 60f && x <= px + pw - 60f) {
+                String rec = adminRecipientId == null ? "" : adminRecipientId.trim().toUpperCase(Locale.US);
+                if (rec.isEmpty()) {
+                    adminStatus = "Enter a valid Cloud ID first";
+                    sound.playError();
+                    return;
+                }
+                adminBusy = true;
+                adminStatus = "Sending coins...";
+                cloudClient.sendAdminGift(adminToken, rec, "COINS", 0, adminCoinAmount,
+                        1.0f, "NORMAL", 0, "Admin Coin Gift", (ok, msg) -> {
+                            adminBusy = false;
+                            adminStatus = msg;
+                            if (ok) {
+                                sound.playLevelUp();
+                                if (rec.equals(data.cloudId)) refreshInbox(false);
+                            } else {
+                                sound.playError();
+                            }
+                            invalidate();
+                        });
+            }
+            return;
+        }
+
+        if (adminSubTab == AdminPanelRenderer.SUB_LIMITED_SEEDS) {
+            float topY = py + 134f, topB = topY + 34f;
+            if (y >= topY && y <= topB) {
+                if (x >= px + 14f && x <= px + 50f) {
+                    adminSeedQty = Math.max(1, adminSeedQty - (adminSeedQty > 10 ? 5 : 1));
+                    sound.playClick();
+                } else if (x >= px + 54f && x <= px + 162f && inputDelegate != null) {
+                    inputDelegate.promptInlineText("Seed Qty", String.valueOf(adminSeedQty),
+                            false, true, 6, false, true,
+                            toScreenX(px + 54f, w), toScreenY(topY, h),
+                            toScreenX(px + 162f, w), toScreenY(topB, h), val -> {
+                                try {
+                                    int q = Integer.parseInt(val.trim());
+                                    if (q >= 1) adminSeedQty = Math.min(999999, q);
+                                    sound.playClick();
+                                } catch (Exception ignored) {}
+                                invalidate();
+                            });
+                } else if (x >= px + 166f && x <= px + 202f) {
+                    adminSeedQty = Math.min(999999, adminSeedQty + (adminSeedQty >= 10 ? 5 : 1));
+                    sound.playClick();
+                } else if (x >= px + pw - 210f && x <= px + pw - 14f) {
+                    adminShowAllSeeds = !adminShowAllSeeds;
+                    adminScroll = 0f;
+                    sound.playClick();
+                }
+                return;
+            }
+            float listT = py + 174f, listB = py + ph - 26f;
+            float cardR = px + pw - 32f;
+            if (!adminBusy && y >= listT && y <= listB && x >= cardR - 110f && x <= cardR - 6f) {
+                List<GardenModels.CropType> items = adminShowAllSeeds
+                        ? java.util.Arrays.asList(GardenModels.CropType.values())
+                        : GardenModels.getLimitedSeedCrops();
+                float maxScroll = adminRenderer.computeMaxScroll(w, h, adminSubTab, adminShowAllSeeds, adminEventsSubMode, adminPlayers.size());
+                float scroll = Math.max(0f, Math.min(maxScroll, adminScroll));
+                float relY = (y - listT) + scroll;
+                int row = (int) (relY / 58f);
+                if (row >= 0 && row < items.size() && (relY - row * 58f) <= 52f) {
+                    String rec = adminRecipientId == null ? "" : adminRecipientId.trim().toUpperCase(Locale.US);
+                    if (rec.isEmpty()) {
+                        adminStatus = "Enter a valid Cloud ID first";
+                        sound.playError();
+                        return;
+                    }
+                    GardenModels.CropType ct = items.get(row);
+                    adminBusy = true;
+                    adminStatus = "Sending " + adminSeedQty + "x " + ct.displayName + "...";
+                    cloudClient.sendAdminGift(adminToken, rec, "SEEDS", ct.ordinal(), adminSeedQty,
+                            1.0f, "NORMAL", 0, "Admin Limited Seed", (ok, msg) -> {
+                                adminBusy = false;
+                                adminStatus = msg;
+                                if (ok) {
+                                    sound.playLevelUp();
+                                    if (rec.equals(data.cloudId)) refreshInbox(false);
+                                } else {
+                                    sound.playError();
+                                }
+                                invalidate();
+                            });
+                }
+            }
+            return;
+        }
+
+        // SUB_PLAYERS_EVENTS
+        float topY = py + 134f, topB = topY + 34f;
+        if (y >= topY && y <= topB) {
+            float thirdW = (pw - 40f) / 3f;
+            if (x < px + 17f + thirdW) {
+                adminEventsSubMode = false;
+                adminScroll = 0f;
+                sound.playClick();
+            } else if (x < px + 23f + thirdW * 2f) {
+                adminEventsSubMode = true;
+                adminScroll = 0f;
+                sound.playClick();
+            } else {
+                if (adminEventsSubMode) {
+                    GardenModels.WorldEventType[] evs = GardenModels.WorldEventType.values();
+                    int pick = 20 + rng.nextInt(Math.max(1, evs.length - 20));
+                    spawnAdminEvent(evs[pick]);
+                } else {
+                    loadAdminPlayers();
+                    sound.playClick();
+                }
+            }
+            return;
+        }
+
+        float listT = py + 174f, listB = py + ph - 26f;
+        float cardR = px + pw - 32f;
+        if (y >= listT && y <= listB && x >= px + 14f && x <= cardR) {
+            float maxScroll = adminRenderer.computeMaxScroll(w, h, adminSubTab, adminShowAllSeeds, adminEventsSubMode, adminPlayers.size());
+            float scroll = Math.max(0f, Math.min(maxScroll, adminScroll));
+            float relY = (y - listT) + scroll;
+            int row = (int) (relY / 54f);
+            if ((relY - row * 54f) > 48f) return;
+
+            if (adminEventsSubMode) {
+                GardenModels.WorldEventType[] evs = GardenModels.WorldEventType.values();
+                if (row >= 0 && row < evs.length && x >= cardR - 92f) {
+                    spawnAdminEvent(evs[evs.length - 1 - row]);
+                }
+            } else if (row >= 0 && row < adminPlayers.size()) {
+                CloudGiftClient.AdminPlayerSummary pl = adminPlayers.get(row);
+                adminRecipientId = pl.cloudId;
+                adminStatus = "Selected: " + pl.displayName + " (" + pl.cloudId + ")";
+                adminSubTab = AdminPanelRenderer.SUB_CUSTOM_CROP;
+                adminScroll = 0f;
                 sound.playClick();
             }
         }

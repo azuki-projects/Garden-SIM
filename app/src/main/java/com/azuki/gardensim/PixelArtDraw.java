@@ -95,7 +95,7 @@ public final class PixelArtDraw {
                                      int stage, float x, float y, float w, float h, Paint paint) {
         // stage: 0=sprout, 1=mid, 2=ripe, 3=item, 4=pouch
         if (type.customArtId >= 0) {
-            if (exoticCropsAtlas != null && type.customArtId < 34) {
+            if (exoticCropsAtlas != null && type.customArtId < 49) {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(0xFFFFFFFF);
                 paint.setAlpha(255);
@@ -1162,7 +1162,7 @@ public final class PixelArtDraw {
         if (mutationsAtlas != null) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xFFFFFFFF);
-            int maxLayers = 6;
+            int maxLayers = 8;
             int layer = 0;
             for (int i = allMuts.length - 1; i >= 0 && layer < maxLayers; i--) {
                 GardenModels.MutationType m = allMuts[i];

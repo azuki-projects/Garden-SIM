@@ -363,6 +363,59 @@
       border: 1px solid #3a5b3b;
       font-family: monospace;
     }
+
+    .admin-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .admin-input, .admin-select {
+      background: #111c13;
+      border: 2px solid #486e48;
+      color: var(--cream);
+      font-family: 'Pixelify Sans', sans-serif;
+      font-size: 15px;
+      padding: 8px 12px;
+    }
+
+    .admin-label {
+      font-family: 'Silkscreen', monospace;
+      font-size: 12px;
+      color: var(--mint);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .mut-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+      background: #132116;
+      border: 2px solid #2b472d;
+      padding: 10px;
+      margin-bottom: 12px;
+    }
+
+    .mut-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--cream);
+      cursor: pointer;
+    }
+
+    .admin-status {
+      font-size: 14px;
+      color: var(--gold);
+      margin-top: 8px;
+      min-height: 20px;
+    }
   </style>
 </head>
 <body>
@@ -375,8 +428,8 @@
       </div>
       <h1>GARDEN SIMULATOR</h1>
       <p>
-        Plant 46 heirloom pixel crops across 50 fixed farm plots, use the 1M Coins Harvest All stand, stack unlimited crop mutations from
-        simultaneous weather events, place 5 tiered sprinklers anywhere on your plots, and sync via Cloud ID!
+        Plant 61 pixel crops (including 5 Admin-Exclusive Limited Seeds!) across 50 fixed plots, stack 30 OP mutations from
+        simultaneous world events, use the 1M Harvest All stand, and climb the live leaderboards!
       </p>
 
       <div class="download-zone">
@@ -421,6 +474,7 @@
         <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin-top:4px;">
           <a class="btn-pixel btn-wood" href="#features">GAME FEATURES</a>
           <a class="btn-pixel btn-wood" href="#leaderboard">LEADERBOARD</a>
+          <a class="btn-pixel btn-wood" href="#admin">ADMIN PANEL</a>
           <a class="btn-pixel btn-wood" href="#credits">CREDITS</a>
         </div>
       </div>
@@ -433,20 +487,20 @@
       </div>
       <div class="grid-2">
         <div class="feature-card">
-          <h3>46 CROPS &amp; HARVEST ALL STAND</h3>
-          <p>Unlock 46 pixel crops up to Infinity Peach, plus tap the Harvest All market stand (1M coins) on your map to sweep ripe plots in one go.</p>
+          <h3>61 CROPS &amp; 5 LIMITED SEEDS</h3>
+          <p>Grow 56 shop crops up to Paradise Lotus plus 5 Admin-Exclusive OP Limited Seeds (Worldtree Fruit up to Genesis Peach!).</p>
         </div>
         <div class="feature-card">
-          <h3>5 PLACEABLE SPRINKLERS</h3>
-          <p>Buy 5 sprinkler tiers in the Shop and tap anywhere on the plot grid to place them with transparent radius rings &amp; timers for fast-growing giant crops.</p>
+          <h3>30 MUTATIONS &amp; OP EVENTS</h3>
+          <p>Stack 30 weather &amp; cosmic mutations up to Genesis (x750) across simultaneous world events with animated 32x32 overlays.</p>
         </div>
         <div class="feature-card">
-          <h3>10 MUTATIONS &amp; 100 STORAGE</h3>
-          <p>Stack simultaneous weather events to grant up to all 10 multipliers, inspect every crop's weight &amp; value in Storage, or lock favorites safe.</p>
+          <h3>SERVER-AUTH ADMIN PANEL</h3>
+          <p>Authenticate with the server password in-game or via this portal to gift custom weight/mutated crops, coins, or Limited Seeds.</p>
         </div>
         <div class="feature-card">
-          <h3>READABLE CHAT, FRIENDS &amp; GIFTS</h3>
-          <p>Chat clearly with clean readable fonts in Global Chat and Friend DMs, send gift bundles, and climb the live MongoDB weight leaderboard.</p>
+          <h3>PIXEL EMOJIS, DMs &amp; RANKINGS</h3>
+          <p>Chat with 10 built-in pixel emojis, climb Level/Coins/Weight Top-20 medal boards, and claim offline Cloud gifts anytime.</p>
         </div>
       </div>
     </section>
@@ -501,6 +555,96 @@
           <div class="credit-name">Node.js + MongoDB</div>
           <div class="credit-desc">Auto-generated Cloud ID saves, offline gift inbox delivery, global leaderboard, and APK web portal.</div>
         </div>
+      </div>
+    </section>
+
+    <section class="pixel-box" id="admin">
+      <div class="wood-header">
+        <h2 style="font-size:18px; color:var(--gold);">ADMIN GIFT CONSOLE</h2>
+        <button class="btn-pixel btn-wood" id="admin-logout-btn" type="button" style="display:none; padding:8px 14px; font-size:12px;">LOCK</button>
+      </div>
+      <div id="admin-lock-box">
+        <p style="margin-bottom:12px; color:#d6e8c9;">Enter the Admin Password configured on the server to unlock Admin gifting (Custom Weight + Mutation Crops, Coins, Limited Seeds).</p>
+        <div class="admin-row">
+          <input class="admin-input" id="admin-password-input" type="password" placeholder="Admin Password" autocomplete="off" />
+          <button class="btn-pixel" id="admin-login-btn" type="button" style="padding:10px 18px; font-size:14px;">UNLOCK</button>
+        </div>
+        <div class="admin-status" id="admin-login-status"></div>
+      </div>
+      <div id="admin-console-box" style="display:none;">
+        <div class="admin-row">
+          <div>
+            <label class="admin-label" for="admin-recipient-input">RECIPIENT CLOUD ID</label>
+            <input class="admin-input" id="admin-recipient-input" type="text" placeholder="GDN-XXXXXX" maxlength="10" />
+          </div>
+          <div>
+            <label class="admin-label" for="admin-player-select">SYNCED PLAYERS</label>
+            <select class="admin-select" id="admin-player-select"></select>
+          </div>
+          <button class="btn-pixel btn-wood" id="admin-refresh-players-btn" type="button" style="margin-top:18px; padding:9px 14px; font-size:12px;">LOAD PLAYERS</button>
+        </div>
+
+        <div class="grid-2" style="margin-top:10px;">
+          <div class="feature-card">
+            <h3>SEND CUSTOMIZED CROP</h3>
+            <div class="admin-row">
+              <div style="flex:1;">
+                <label class="admin-label" for="admin-crop-select">CROP (ALL 61)</label>
+                <select class="admin-select" id="admin-crop-select" style="width:100%;"></select>
+              </div>
+              <div>
+                <label class="admin-label" for="admin-crop-weight">WEIGHT (KG)</label>
+                <input class="admin-input" id="admin-crop-weight" type="number" step="0.1" min="0.1" max="1000000" value="250" style="width:120px;" />
+              </div>
+              <div>
+                <label class="admin-label" for="admin-crop-quality">QUALITY</label>
+                <select class="admin-select" id="admin-crop-quality">
+                  <option value="GIANT">GIANT!</option>
+                  <option value="PLUMP">PLUMP</option>
+                  <option value="NORMAL">FRESH</option>
+                  <option value="LIGHT">SMALL</option>
+                </select>
+              </div>
+            </div>
+            <div class="admin-row" style="margin-bottom:6px;">
+              <span class="admin-label" style="margin:0;">MUTATIONS (30)</span>
+              <button class="btn-pixel btn-wood" id="admin-mut-op-btn" type="button" style="padding:5px 10px; font-size:11px;">ALL 10 OP</button>
+              <button class="btn-pixel btn-wood" id="admin-mut-all-btn" type="button" style="padding:5px 10px; font-size:11px;">ALL 30</button>
+              <button class="btn-pixel btn-wood" id="admin-mut-clear-btn" type="button" style="padding:5px 10px; font-size:11px;">CLEAR</button>
+            </div>
+            <div class="mut-grid" id="admin-mut-grid"></div>
+            <button class="btn-pixel" id="admin-send-crop-btn" type="button" style="padding:10px 18px; font-size:14px;">SEND CUSTOM CROP</button>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:16px;">
+            <div class="feature-card">
+              <h3>SEND COINS</h3>
+              <div class="admin-row">
+                <div style="flex:1;">
+                  <label class="admin-label" for="admin-coins-input">COINS (SUPPORTS K, M, B, T, QA, QI, SX)</label>
+                  <input class="admin-input" id="admin-coins-input" type="text" value="100T" style="width:100%;" />
+                </div>
+                <button class="btn-pixel" id="admin-send-coins-btn" type="button" style="margin-top:18px; padding:10px 16px; font-size:13px;">SEND COINS</button>
+              </div>
+            </div>
+
+            <div class="feature-card">
+              <h3>SEND OP LIMITED SEEDS</h3>
+              <div class="admin-row">
+                <div style="flex:1;">
+                  <label class="admin-label" for="admin-limited-select">SUPER OP LIMITED SEED</label>
+                  <select class="admin-select" id="admin-limited-select" style="width:100%;"></select>
+                </div>
+                <div>
+                  <label class="admin-label" for="admin-seed-qty">QTY</label>
+                  <input class="admin-input" id="admin-seed-qty" type="number" min="1" max="999999" value="5" style="width:95px;" />
+                </div>
+              </div>
+              <button class="btn-pixel" id="admin-send-seed-btn" type="button" style="padding:10px 18px; font-size:14px;">SEND LIMITED SEED</button>
+            </div>
+          </div>
+        </div>
+        <div class="admin-status" id="admin-action-status"></div>
       </div>
     </section>
 
@@ -657,6 +801,209 @@
       }
     }
 
+    const ADMIN_CROPS = [
+      'Carrot','Radish','Strawberry','Wheat','Potato','Tomato','Corn','Eggplant','Cabbage','Blueberry',
+      'Pumpkin','Watermelon','Pineapple','Dragon Fruit','Starfruit','Golden Melon','Durian','Mangosteen',
+      'Royal Truffle','Crystal Berry','Moon Peach','Saffron Bloom','Sunburst Citrus','Emerald Fig',
+      'Phoenix Pepper','Celestial Lotus','Yuzu','Lychee','Kiwi','Pomegranate','Passionfruit','Persimmon',
+      'Cloudberry','Blackberry','Blood Orange','Ambrosia Melon','Nebula Pear','Chrono Berry','Solar Melon',
+      'Abyssal Grape','Starlight Fig','Astral Plum','Titan Pumpkin','Prism Pineapple','Void Durian','Infinity Peach',
+      'Eternity Melon','Galaxy Berry','Supernova Mango','Nebula Fig','Hyperion Pepper','Quasar Citrus',
+      'Celestial Apple','Cosmic Coconut','Singularity Grape','Paradise Lotus',
+      '[LIMITED] Worldtree Fruit','[LIMITED] Quantum Berry','[LIMITED] Chrono Pumpkin',
+      '[LIMITED] Omniverse Apple','[LIMITED] Genesis Peach'
+    ];
+    const ADMIN_MUTATIONS = [
+      ['Wet',1.5],['Chilled',2],['Sunlit',2],['Honeyglazed',2.5],['Starstruck',3],['Bloodlit',3.5],['Shocked',4],
+      ['Aurora',5],['Prismatic',6],['Celestial',8],['Dewkissed',1.8],['Mossy',2.2],['Windswept',2.5],
+      ['Blossomed',3],['Sandwashed',3.2],['Glacial',4.5],['Magma',5.5],['Meteoric',7],['Solarflare',9],['Voidborn',10],
+      ['Supernova',15],['Quantum',22],['Astral Core',35],['Chronoshift',50],['Hyperion',75],['Singularity',110],
+      ['Divine Grace',160],['Omega Surge',250],['Infinite',400],['Genesis',750]
+    ];
+    let adminToken = '';
+
+    function parseCoinText(raw) {
+      const s = String(raw || '').trim().replace(/,/g, '');
+      if (!s) return NaN;
+      const m = s.match(/^([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]*)$/);
+      if (!m) return NaN;
+      const num = Number(m[1]);
+      const suf = m[2].toUpperCase();
+      const map = { '':0, K:1, M:2, B:3, T:4, QA:5, QI:6, SX:7, SP:8, OC:9, NO:10, DC:11 };
+      if (!Number.isFinite(num) || num <= 0 || !(suf in map)) return NaN;
+      return Math.floor(num * Math.pow(1000, map[suf]));
+    }
+
+    function initAdminForm() {
+      const cropSel = document.getElementById('admin-crop-select');
+      const limSel = document.getElementById('admin-limited-select');
+      const mutGrid = document.getElementById('admin-mut-grid');
+      if (!cropSel || !limSel || !mutGrid) return;
+
+      ADMIN_CROPS.forEach((name, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = (idx + 1) + '. ' + name;
+        cropSel.appendChild(opt);
+        if (idx >= 56) {
+          const lopt = document.createElement('option');
+          lopt.value = String(idx);
+          lopt.textContent = name.replace('[LIMITED] ', '');
+          limSel.appendChild(lopt);
+        }
+      });
+      cropSel.value = '60';
+
+      ADMIN_MUTATIONS.forEach((pair, idx) => {
+        const lbl = document.createElement('label');
+        lbl.className = 'mut-chip';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.dataset.mutIdx = String(idx);
+        const sp = document.createElement('span');
+        sp.textContent = pair[0] + ' (x' + pair[1] + ')';
+        lbl.appendChild(cb);
+        lbl.appendChild(sp);
+        mutGrid.appendChild(lbl);
+      });
+    }
+
+    function setAdminUnlocked(unlocked) {
+      document.getElementById('admin-lock-box').style.display = unlocked ? 'none' : 'block';
+      document.getElementById('admin-console-box').style.display = unlocked ? 'block' : 'none';
+      document.getElementById('admin-logout-btn').style.display = unlocked ? 'inline-flex' : 'none';
+    }
+
+    async function loadAdminPlayers() {
+      const sel = document.getElementById('admin-player-select');
+      const status = document.getElementById('admin-action-status');
+      try {
+        const res = await fetch('/api/admin/players', {
+          headers: { Authorization: 'Bearer ' + adminToken }
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to load players');
+        sel.replaceChildren();
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = '-- Select player (' + data.players.length + ') --';
+        sel.appendChild(placeholder);
+        data.players.forEach((p) => {
+          const opt = document.createElement('option');
+          opt.value = p.cloudId;
+          opt.textContent = p.displayName + ' (' + p.cloudId + ' • Lv.' + p.level + ')';
+          sel.appendChild(opt);
+        });
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    }
+
+    async function sendAdminGift(payload) {
+      const status = document.getElementById('admin-action-status');
+      const rec = document.getElementById('admin-recipient-input').value.trim().toUpperCase();
+      if (!/^GDN-[A-Z0-9]{6}$/.test(rec)) {
+        status.textContent = 'Enter a valid Recipient Cloud ID (GDN-XXXXXX)';
+        return;
+      }
+      status.textContent = 'Sending admin gift...';
+      try {
+        const res = await fetch('/api/admin/gift', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + adminToken
+          },
+          body: JSON.stringify(Object.assign({ recipientCloudId: rec }, payload))
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to send');
+        status.textContent = 'Sent ' + data.giftType + ' to ' + data.recipientDisplayName + ' (' + data.recipientCloudId + ')!';
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    }
+
+    document.getElementById('admin-login-btn').addEventListener('click', async () => {
+      const pwInput = document.getElementById('admin-password-input');
+      const st = document.getElementById('admin-login-status');
+      st.textContent = 'Verifying password...';
+      try {
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pwInput.value })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.token) throw new Error(data.error || 'Login failed');
+        adminToken = data.token;
+        pwInput.value = '';
+        st.textContent = '';
+        setAdminUnlocked(true);
+        loadAdminPlayers();
+      } catch (err) {
+        st.textContent = err.message;
+      }
+    });
+
+    document.getElementById('admin-logout-btn').addEventListener('click', async () => {
+      if (adminToken) {
+        fetch('/api/admin/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + adminToken } }).catch(() => {});
+      }
+      adminToken = '';
+      setAdminUnlocked(false);
+    });
+
+    document.getElementById('admin-player-select').addEventListener('change', (e) => {
+      if (e.target.value) document.getElementById('admin-recipient-input').value = e.target.value;
+    });
+    document.getElementById('admin-refresh-players-btn').addEventListener('click', loadAdminPlayers);
+    document.getElementById('admin-mut-op-btn').addEventListener('click', () => {
+      document.querySelectorAll('#admin-mut-grid input[type="checkbox"]').forEach((cb) => {
+        cb.checked = Number(cb.dataset.mutIdx) >= 20;
+      });
+    });
+    document.getElementById('admin-mut-all-btn').addEventListener('click', () => {
+      document.querySelectorAll('#admin-mut-grid input[type="checkbox"]').forEach((cb) => { cb.checked = true; });
+    });
+    document.getElementById('admin-mut-clear-btn').addEventListener('click', () => {
+      document.querySelectorAll('#admin-mut-grid input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
+    });
+
+    document.getElementById('admin-send-crop-btn').addEventListener('click', () => {
+      let mask = 0;
+      document.querySelectorAll('#admin-mut-grid input[type="checkbox"]').forEach((cb) => {
+        if (cb.checked) mask |= (1 << Number(cb.dataset.mutIdx));
+      });
+      sendAdminGift({
+        giftType: 'CROP',
+        cropIndex: Number(document.getElementById('admin-crop-select').value),
+        weightKg: Number(document.getElementById('admin-crop-weight').value),
+        quality: document.getElementById('admin-crop-quality').value,
+        mutationsMask: mask,
+        message: 'Admin Custom Crop'
+      });
+    });
+
+    document.getElementById('admin-send-coins-btn').addEventListener('click', () => {
+      const val = parseCoinText(document.getElementById('admin-coins-input').value);
+      if (!Number.isFinite(val) || val < 1) {
+        document.getElementById('admin-action-status').textContent = 'Invalid coin amount (e.g. 100B, 50QA, 10SX)';
+        return;
+      }
+      sendAdminGift({ giftType: 'COINS', amount: val, message: 'Admin Coins' });
+    });
+
+    document.getElementById('admin-send-seed-btn').addEventListener('click', () => {
+      sendAdminGift({
+        giftType: 'SEEDS',
+        cropIndex: Number(document.getElementById('admin-limited-select').value),
+        amount: Math.max(1, Math.floor(Number(document.getElementById('admin-seed-qty').value) || 1)),
+        message: 'Admin Limited Seed'
+      });
+    });
+
+    initAdminForm();
     document.getElementById('refresh-lb-btn').addEventListener('click', loadLeaderboard);
     loadDownloadInfo();
     loadHealth();
