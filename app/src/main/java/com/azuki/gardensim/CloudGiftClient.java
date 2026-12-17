@@ -378,13 +378,19 @@ public final class CloudGiftClient {
     }
 
     public void fetchLeaderboard(LeaderboardCallback cb) {
+        fetchLeaderboard("level", cb);
+    }
+
+    public void fetchLeaderboard(String sortMode, LeaderboardCallback cb) {
+        String safeSort = ("coins".equalsIgnoreCase(sortMode) || "kg".equalsIgnoreCase(sortMode))
+                ? sortMode.toLowerCase(java.util.Locale.US) : "level";
         executor.execute(() -> {
             try {
-                JSONObject res = requestJson("GET", "/api/leaderboard", null, null);
+                JSONObject res = requestJson("GET", "/api/leaderboard?sort=" + safeSort + "&limit=20", null, null);
                 JSONArray arr = res.optJSONArray("entries");
                 List<LeaderboardEntry> list = new ArrayList<>();
                 if (arr != null) {
-                    for (int i = 0; i < arr.length(); i++) {
+                    for (int i = 0; i < arr.length() && i < 20; i++) {
                         JSONObject o = arr.optJSONObject(i);
                         if (o == null) continue;
                         list.add(new LeaderboardEntry(
@@ -398,7 +404,7 @@ public final class CloudGiftClient {
                         ));
                     }
                 }
-                post(() -> cb.onComplete(true, list, list.isEmpty() ? "No cloud gardeners yet" : "Updated leaderboard"));
+                post(() -> cb.onComplete(true, list, list.isEmpty() ? "No cloud gardeners yet" : "Top 20 updated"));
             } catch (Exception e) {
                 post(() -> cb.onComplete(false, new ArrayList<>(), formatError(e)));
             }

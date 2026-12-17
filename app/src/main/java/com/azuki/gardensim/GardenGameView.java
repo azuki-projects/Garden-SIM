@@ -104,7 +104,7 @@ public class GardenGameView extends View {
 
     private int activePanel = GardenPanelRenderer.TAB_GARDEN;
     private int shopSubTab = GardenPanelRenderer.SHOP_SUB_SEEDS;
-    private int panelScroll = 0;
+    private float panelScroll = 0f;
     private int selectedPlot = -1;
     private GardenModels.Tool activeTool = GardenModels.Tool.PLANT_HARVEST;
     private GardenModels.InvSlot activeSlot = null;
@@ -119,10 +119,17 @@ public class GardenGameView extends View {
     private int draggingSlider = -1; // 0=musicVol, 1=sfxVol, 2=mainScale, 3=popupScale
     private float dragX = 0f, dragY = 0f;
 
+    // Smooth touch-drag scrolling & draggable scrollbar line state for all popups
+    private boolean scrollingPopup = false;
+    private boolean draggingScrollbar = false;
+    private float popupDragStartY = 0f;
+    private float popupScrollStart = 0f;
+
     private int socialSubTab = CloudSocialPanelRenderer.SUB_INBOX;
-    private int socialScroll = 0;
+    private int lbSortMode = CloudSocialPanelRenderer.LB_MODE_LEVEL;
+    private float socialScroll = 0f;
     private int friendsSubTab = FriendsPanelRenderer.SUB_FRIENDS;
-    private int friendsScroll = 0;
+    private float friendsScroll = 0f;
     private String friendSearchQuery = "";
     private String recipientCloudId = "";
     private String recipientPreview = "";
@@ -136,7 +143,7 @@ public class GardenGameView extends View {
     private boolean cloudBusy = false;
 
     private static final long CHAT_COOLDOWN_MS = 5000L;
-    private int chatScroll = 0;
+    private float chatScroll = 0f;
     private String chatDraft = "";
     private long chatCooldownUntilMs = 0L;
     private float chatPollAccumSec = 0f;
@@ -149,7 +156,7 @@ public class GardenGameView extends View {
     private static final long DM_COOLDOWN_MS = 1500L;
     private final List<CloudGiftClient.ChatMessage> dmMessages = new ArrayList<>();
     private CloudGiftClient.FriendEntry activeDmFriend = null;
-    private int dmScroll = 0;
+    private float dmScroll = 0f;
     private String dmDraft = "";
     private long dmCooldownUntilMs = 0L;
     private float dmPollAccumSec = 0f;
@@ -269,6 +276,10 @@ public class GardenGameView extends View {
             PixelArtDraw.setMutationsAtlas(mutationsBmp);
         } catch (Exception ignored) {}
         try {
+            Bitmap emojisBmp = BitmapFactory.decodeStream(context.getAssets().open("sprites/garden_emojis.png"), null, opts);
+            PixelArtDraw.setEmojisAtlas(emojisBmp);
+        } catch (Exception ignored) {}
+        try {
             loadingBackdrop = BitmapFactory.decodeResource(context.getResources(), R.drawable.img_loading_backdrop, opts);
         } catch (Exception ignored) {}
     }
@@ -332,17 +343,19 @@ public class GardenGameView extends View {
         if (activePanel == GardenPanelRenderer.PANEL_FRIENDS && activeDmFriend != null) {
             activeDmFriend = null;
             dmMessages.clear();
-            dmScroll = 0;
+            dmScroll = 0f;
             invalidate();
             return true;
         }
         if (activePanel != GardenPanelRenderer.TAB_GARDEN) {
             activePanel = GardenPanelRenderer.TAB_GARDEN;
-            panelScroll = 0;
-            socialScroll = 0;
+            panelScroll = 0f;
+            socialScroll = 0f;
             activeDmFriend = null;
             draggingInvIdx = -1;
             draggingSlider = -1;
+            scrollingPopup = false;
+            draggingScrollbar = false;
             invalidate();
             return true;
         }
@@ -379,7 +392,7 @@ public class GardenGameView extends View {
         if (FarmNotificationHelper.ROUTE_INBOX.equals(route)) {
             activePanel = GardenPanelRenderer.PANEL_SOCIAL;
             socialSubTab = CloudSocialPanelRenderer.SUB_INBOX;
-            socialScroll = 0;
+            socialScroll = 0f;
             refreshInbox(false);
         } else if (FarmNotificationHelper.ROUTE_FRIENDS.equals(route)) {
             friendsSubTab = FriendsPanelRenderer.SUB_REQUESTS;
@@ -473,7 +486,7 @@ public class GardenGameView extends View {
         if (data.nextEventSpawnAt <= 0L) {
             data.nextEventSpawnAt = now + 7_000L;
         }
-        if (now >= data.nextEventSpawnAt && data.activeEvents.size() < 4) {
+        if (now >= data.nextEventSpawnAt && data.activeEvents.size() < 5) {
             GardenModels.WorldEventType[] allEvs = GardenModels.WorldEventType.values();
             List<GardenModels.WorldEventType> avail = new ArrayList<>();
             for (GardenModels.WorldEventType wet : allEvs) {
@@ -490,7 +503,7 @@ public class GardenGameView extends View {
                 GardenModels.WorldEventType chosen = avail.get(rng.nextInt(avail.size()));
                 GardenModels.ActiveEvent newEv = new GardenModels.ActiveEvent(chosen, now, now + chosen.durationMs);
                 data.activeEvents.add(newEv);
-                data.nextEventSpawnAt = now + 22_000L + rng.nextInt(14_000);
+                data.nextEventSpawnAt = now + 20_000L + rng.nextInt(14_000);
                 data.weatherChangedAt = now;
                 if (chosen.autoWaters) {
                     data.weatherIndex = GardenModels.WeatherType.RAINY.ordinal();
@@ -517,7 +530,7 @@ public class GardenGameView extends View {
             data.nextEventSpawnAt = now + 15_000L;
         }
 
-        // Periodic luck rolls per active event to mutate a random crop still on a plot (no max cap!)
+        // Periodic luck rolls per active event to stack multiple mutations on crops still on plots
         for (GardenModels.ActiveEvent ev : data.activeEvents) {
             if (now >= ev.lastMutateAtMs + ev.type.mutateIntervalMs) {
                 ev.lastMutateAtMs = now;
@@ -529,20 +542,29 @@ public class GardenGameView extends View {
                         candidates.add(i);
                     }
                 }
-                if (!candidates.isEmpty()) {
-                    int targetIdx = candidates.get(rng.nextInt(candidates.size()));
+                int rolls = candidates.size() >= 4 ? 2 : (candidates.isEmpty() ? 0 : 1);
+                for (int r = 0; r < rolls && !candidates.isEmpty(); r++) {
+                    int listPos = rng.nextInt(candidates.size());
+                    int targetIdx = candidates.remove(listPos);
                     GardenModels.PlotState target = data.plots.get(targetIdx);
+                    GardenModels.SprinklerEffect spFx = GardenModels.computePlotSprinklerEffect(
+                            data.placedSprinklers, target.col, target.row, now);
+                    int existingCount = GardenModels.MutationType.count(target.mutationsMask);
+                    float multiSynergy = Math.min(0.16f, existingCount * 0.04f);
                     float luckChance = ev.type.mutationChance
                             + (target.watered ? 0.06f : 0f)
-                            + (target.fertilized ? 0.10f : 0f);
+                            + (target.fertilized ? 0.10f : 0f)
+                            + spFx.luckBonus * 0.45f
+                            + multiSynergy;
                     if (rng.nextFloat() < luckChance) {
                         target.mutationsMask |= mutBit;
                         float px = worldRenderer.originX + target.col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
                         float py = worldRenderer.originY + target.row * worldRenderer.plotH + worldRenderer.plotH * 0.35f;
+                        int totalMut = GardenModels.MutationType.count(target.mutationsMask);
+                        String mutTag = ev.type.mutation.displayName.toUpperCase(Locale.US)
+                                + (totalMut > 1 ? (" x" + totalMut + " MUTATED!") : " MUTATION!");
                         spawnBurst(px, py, ev.type.mutation.primaryColor, 12);
-                        spawnPopup(px, py - 10f,
-                                ev.type.mutation.displayName.toUpperCase(Locale.US) + " MUTATION!",
-                                ev.type.mutation.primaryColor);
+                        spawnPopup(px, py - 10f - r * 14f, mutTag, ev.type.mutation.primaryColor);
                     }
                 }
             }
@@ -691,7 +713,7 @@ public class GardenGameView extends View {
                     cloudStatus, cloudBusy);
         } else if (activePanel == GardenPanelRenderer.PANEL_SOCIAL) {
             socialRenderer.draw(c, paint, kenneyAtlas, extrasAtlas, data, w, h,
-                    socialSubTab, socialScroll, inboxGifts, leaderboardEntries,
+                    socialSubTab, lbSortMode, socialScroll, inboxGifts, leaderboardEntries,
                     recipientCloudId, recipientPreview, selectedGiftOpt,
                     giftSeedIndex, giftCropBasketIndex, giftCoinAmount, giftItemQty,
                     giftBundle, giftNote, cloudStatus, cloudBusy);
@@ -773,6 +795,8 @@ public class GardenGameView extends View {
             draggingPropIdx = -1;
             propDragged = false;
             draggingSlider = -1;
+            scrollingPopup = false;
+            draggingScrollbar = false;
 
             if (activePanel == GardenPanelRenderer.TAB_BAG) {
                 float pxT = toPopupX(x, w);
@@ -797,6 +821,29 @@ public class GardenGameView extends View {
                     invalidate();
                 }
                 return true;
+            }
+
+            if (activePanel != GardenPanelRenderer.TAB_GARDEN && activePanel != GardenPanelRenderer.PANEL_CREDITS) {
+                float pxT = toPopupX(x, w);
+                float pyT = toPopupY(y, h);
+                float[] sb = new float[7]; // [px, py, pw, ph, listT, listB, maxScroll]
+                if (getActivePopupScrollBounds(w, h, sb) && sb[6] > 0.5f) {
+                    float pxBox = sb[0], pwBox = sb[2], listT = sb[4], listB = sb[5], maxScroll = sb[6];
+                    if (pyT >= listT && pyT <= listB && pxT >= pxBox + 8f && pxT <= pxBox + pwBox - 6f) {
+                        if (pxT >= pxBox + pwBox - 34f) {
+                            draggingScrollbar = true;
+                            moved = true;
+                            float frac = Math.max(0f, Math.min(1f, (pyT - listT) / Math.max(1f, listB - listT)));
+                            setCurrentPopupScroll(frac * maxScroll);
+                            invalidate();
+                        } else {
+                            scrollingPopup = true;
+                            popupDragStartY = pyT;
+                            popupScrollStart = getCurrentPopupScroll();
+                        }
+                        return true;
+                    }
+                }
             }
 
             if (activePanel == GardenPanelRenderer.TAB_GARDEN) {
@@ -832,6 +879,30 @@ public class GardenGameView extends View {
             if (activePanel == GardenPanelRenderer.PANEL_SETTINGS && draggingSlider >= 0) {
                 applySettingsSlider(draggingSlider, toPopupX(x, w), w);
                 invalidate();
+                return true;
+            }
+
+            if (draggingScrollbar || scrollingPopup) {
+                float[] sb = new float[7];
+                if (getActivePopupScrollBounds(w, h, sb) && sb[6] > 0.5f) {
+                    float pyT = toPopupY(y, h);
+                    float listT = sb[4], listB = sb[5], maxScroll = sb[6];
+                    if (draggingScrollbar) {
+                        moved = true;
+                        float frac = Math.max(0f, Math.min(1f, (pyT - listT) / Math.max(1f, listB - listT)));
+                        setCurrentPopupScroll(frac * maxScroll);
+                        invalidate();
+                    } else {
+                        if (Math.abs(x - startX) > 8f || Math.abs(y - startY) > 8f) {
+                            moved = true;
+                        }
+                        if (moved) {
+                            float delta = popupDragStartY - pyT;
+                            setCurrentPopupScroll(Math.max(0f, Math.min(maxScroll, popupScrollStart + delta)));
+                            invalidate();
+                        }
+                    }
+                }
                 return true;
             }
 
@@ -888,6 +959,9 @@ public class GardenGameView extends View {
         }
 
         if (action == MotionEvent.ACTION_UP) {
+            scrollingPopup = false;
+            draggingScrollbar = false;
+
             if (activePanel == GardenPanelRenderer.TAB_BAG && draggingInvIdx >= 0) {
                 float pxT = toPopupX(x, w);
                 float pyT = toPopupY(y, h);
@@ -954,6 +1028,109 @@ public class GardenGameView extends View {
             return true;
         }
         return true;
+    }
+
+    private boolean getActivePopupScrollBounds(int w, int h, float[] out) {
+        if (activePanel == GardenPanelRenderer.PANEL_CHAT) {
+            float pw = chatRenderer.computePopupWidth(paint, w, chatMessages, chatDraft);
+            float ph = Math.min(380f, h - 134f);
+            float px = (w - pw) * 0.5f;
+            float py = (h - ph) * 0.5f - 8f;
+            float listT = py + 100f;
+            float listB = py + ph - 119f;
+            float maxS = chatRenderer.computeMaxScroll(paint, w, h, chatMessages, chatDraft);
+            out[0] = px; out[1] = py; out[2] = pw; out[3] = ph; out[4] = listT; out[5] = listB; out[6] = maxS;
+            return true;
+        }
+        if (activePanel == GardenPanelRenderer.PANEL_FRIENDS) {
+            if (activeDmFriend != null) {
+                float pw = friendsRenderer.computeDmPopupWidth(paint, w, dmMessages, dmDraft);
+                float ph = Math.min(380f, h - 134f);
+                float px = (w - pw) * 0.5f;
+                float py = (h - ph) * 0.5f - 8f;
+                float listT = py + 100f;
+                float listB = py + ph - 119f;
+                float maxS = friendsRenderer.computeMaxDmScroll(paint, w, h, dmMessages, dmDraft);
+                out[0] = px; out[1] = py; out[2] = pw; out[3] = ph; out[4] = listT; out[5] = listB; out[6] = maxS;
+                return true;
+            }
+            float pw = Math.min(600f, w - 28f);
+            float ph = Math.min(380f, h - 134f);
+            float px = (w - pw) * 0.5f;
+            float py = (h - ph) * 0.5f - 8f;
+            float bodyT = py + 106f;
+            float bodyB = py + ph - 36f;
+            float listT = (friendsSubTab == FriendsPanelRenderer.SUB_ADD_FRIEND) ? (bodyT + 44f) : (bodyT + 42f);
+            int itemCount = friendsSubTab == FriendsPanelRenderer.SUB_FRIENDS
+                    ? friendsList.size()
+                    : (friendsSubTab == FriendsPanelRenderer.SUB_REQUESTS
+                    ? (incomingRequests.size() + outgoingRequests.size())
+                    : discoverPlayers.size());
+            float maxS = friendsRenderer.computeMaxScroll(w, h, friendsSubTab, itemCount);
+            out[0] = px; out[1] = py; out[2] = pw; out[3] = ph; out[4] = listT; out[5] = bodyB; out[6] = maxS;
+            return true;
+        }
+        if (activePanel == GardenPanelRenderer.PANEL_SOCIAL) {
+            float pw = Math.min(600f, w - 28f);
+            float ph = Math.min(380f, h - 134f);
+            float px = (w - pw) * 0.5f;
+            float py = (h - ph) * 0.5f - 8f;
+            float bodyT = py + 106f;
+            float bodyB = py + ph - 36f;
+            if (socialSubTab == CloudSocialPanelRenderer.SUB_INBOX) {
+                float maxS = socialRenderer.getMaxSocialScroll(w, h, socialSubTab, inboxGifts.size());
+                out[0] = px; out[1] = py; out[2] = pw; out[3] = ph; out[4] = bodyT + 42f; out[5] = bodyB; out[6] = maxS;
+                return true;
+            } else if (socialSubTab == CloudSocialPanelRenderer.SUB_LEADERBOARD) {
+                float maxS = socialRenderer.getMaxSocialScroll(w, h, socialSubTab, leaderboardEntries.size());
+                out[0] = px; out[1] = py; out[2] = pw; out[3] = ph; out[4] = bodyT + 74f; out[5] = bodyB; out[6] = maxS;
+                return true;
+            }
+            return false;
+        }
+        float maxS = panelRenderer.getMaxPanelScroll(data, w, h, activePanel, shopSubTab);
+        if (maxS <= 0f) return false;
+        float px = panelRenderer.panelX(w);
+        float py = panelRenderer.panelY(h);
+        float pw = panelRenderer.panelW(w);
+        float ph = panelRenderer.panelH(h);
+        float listT = py + 104f;
+        float listB = py + ph - 14f;
+        if (activePanel == GardenPanelRenderer.TAB_MARKET) {
+            listT = py + 104f;
+            listB = py + ph - 66f;
+        } else if (activePanel == GardenPanelRenderer.PANEL_ALMANAC) {
+            listT = py + 84f;
+            listB = py + ph - 60f;
+        } else if (activePanel == GardenPanelRenderer.PANEL_EVENTS) {
+            listT = py + 104f;
+            listB = py + ph - 16f;
+        }
+        out[0] = px; out[1] = py; out[2] = pw; out[3] = ph; out[4] = listT; out[5] = listB; out[6] = maxS;
+        return true;
+    }
+
+    private float getCurrentPopupScroll() {
+        if (activePanel == GardenPanelRenderer.PANEL_CHAT) return chatScroll;
+        if (activePanel == GardenPanelRenderer.PANEL_FRIENDS) {
+            return activeDmFriend != null ? dmScroll : friendsScroll;
+        }
+        if (activePanel == GardenPanelRenderer.PANEL_SOCIAL) return socialScroll;
+        return panelScroll;
+    }
+
+    private void setCurrentPopupScroll(float v) {
+        float val = Math.max(0f, v);
+        if (activePanel == GardenPanelRenderer.PANEL_CHAT) {
+            chatScroll = val;
+        } else if (activePanel == GardenPanelRenderer.PANEL_FRIENDS) {
+            if (activeDmFriend != null) dmScroll = val;
+            else friendsScroll = val;
+        } else if (activePanel == GardenPanelRenderer.PANEL_SOCIAL) {
+            socialScroll = val;
+        } else {
+            panelScroll = val;
+        }
     }
 
     private int hitTestSettingsSlider(float pxT, float pyT, int w, int h) {
@@ -1171,8 +1348,8 @@ public class GardenGameView extends View {
                 loadingRenderer.setShowCreditsModal(false);
             }
             activePanel = GardenPanelRenderer.TAB_GARDEN;
-            panelScroll = 0;
-            socialScroll = 0;
+            panelScroll = 0f;
+            socialScroll = 0f;
             activeDmFriend = null;
             sound.playClick();
             return true;
@@ -1236,7 +1413,7 @@ public class GardenGameView extends View {
             if (vx >= panelRenderer.almanacBtnL && vx <= panelRenderer.almanacBtnR) {
                 activePanel = (activePanel == GardenPanelRenderer.PANEL_ALMANAC)
                         ? GardenPanelRenderer.TAB_GARDEN : GardenPanelRenderer.PANEL_ALMANAC;
-                panelScroll = 0;
+                panelScroll = 0f;
                 sound.playClick();
                 return;
             }
@@ -1282,7 +1459,7 @@ public class GardenGameView extends View {
                 activePanel = (activePanel == GardenPanelRenderer.PANEL_EVENTS)
                         ? GardenPanelRenderer.TAB_GARDEN
                         : GardenPanelRenderer.PANEL_EVENTS;
-                panelScroll = 0;
+                panelScroll = 0f;
                 sound.playClick();
                 return;
             }
@@ -1295,7 +1472,7 @@ public class GardenGameView extends View {
             float bw = (vw - 28f) / 5f;
             int tab = Math.max(0, Math.min(4, (int) ((vx - 14f) / bw)));
             activePanel = tab;
-            panelScroll = 0;
+            panelScroll = 0f;
             sound.playClick();
             return;
         }
@@ -1360,7 +1537,7 @@ public class GardenGameView extends View {
             farmer.targetX = ((worldRenderer.barnL + worldRenderer.barnR) * 0.5f - worldRenderer.originX) / worldRenderer.plotW;
             farmer.targetY = (worldRenderer.barnB - worldRenderer.originY) / worldRenderer.plotH + 0.35f;
             activePanel = GardenPanelRenderer.PANEL_ALMANAC;
-            panelScroll = 0;
+            panelScroll = 0f;
             sound.playClick();
             return;
         }
@@ -1728,19 +1905,6 @@ public class GardenGameView extends View {
         }
 
         if (activePanel == GardenPanelRenderer.PANEL_EVENTS) {
-            float listT = py + 104f;
-            float listB = py + ph - 16f;
-            int totalRows = data.activeEvents.size();
-            int maxVis = 4;
-            if (x >= px + pw - 56 && y >= listT && y <= listT + 60) {
-                panelScroll = Math.max(0, panelScroll - 1);
-                sound.playClick();
-                return;
-            }
-            if (x >= px + pw - 56 && y >= listB - 60 && y <= listB) {
-                panelScroll = Math.min(Math.max(0, totalRows - maxVis), panelScroll + 1);
-                sound.playClick();
-            }
             return;
         }
 
@@ -1751,7 +1915,7 @@ public class GardenGameView extends View {
                 float tabW = (pw - 40f) / 4f;
                 int sub = Math.max(0, Math.min(3, (int) ((x - (px + 14f)) / (tabW + 4f))));
                 shopSubTab = sub;
-                panelScroll = 0;
+                panelScroll = 0f;
                 sound.playClick();
                 return;
             }
@@ -1759,7 +1923,7 @@ public class GardenGameView extends View {
             float listT = tabY + tabH + 8f;
             if (shopSubTab == GardenPanelRenderer.SHOP_SUB_SUPPLIES) {
                 float rowH = 68f;
-                if (y >= listT && y <= listT + rowH && x >= px + pw - 156 && x <= px + pw - 20) {
+                if (y >= listT && y <= listT + rowH && x >= px + pw - 154 && x <= px + pw - 20) {
                     if (data.coins >= 18) {
                         data.coins -= 18;
                         data.fertilizerCount++;
@@ -1772,7 +1936,7 @@ public class GardenGameView extends View {
                     return;
                 }
                 float r2 = listT + rowH + 10f;
-                if (y >= r2 && y <= r2 + rowH && x >= px + pw - 156 && x <= px + pw - 20) {
+                if (y >= r2 && y <= r2 + rowH && x >= px + pw - 154 && x <= px + pw - 20) {
                     int cost = GardenModels.nextPlotBuildCost(data.plots.size());
                     if (data.plots.size() + data.unlockedPlotPermits >= GardenModels.MAX_PLOTS) {
                         spawnPopup(w * 0.5f, py + 54f, "MAX PLOTS REACHED!", 0xffffa688);
@@ -1796,24 +1960,18 @@ public class GardenGameView extends View {
             } else {
                 totalRows = GardenModels.DecorType.values().length;
             }
-            int maxVis = 4;
+            float listB = py + ph - 14f;
+            float cardR = px + pw - 32f;
+            if (y < listT || y > listB || x < px + 14f || x > cardR) return;
 
-            if (x >= px + pw - 56 && y >= listT && y <= listT + 60) {
-                panelScroll = Math.max(0, panelScroll - 1);
-                sound.playClick();
-                return;
-            }
-            if (x >= px + pw - 56 && y >= py + ph - 74 && y <= py + ph - 12) {
-                panelScroll = Math.min(Math.max(0, totalRows - maxVis), panelScroll + 1);
-                sound.playClick();
-                return;
-            }
-
-            float rowH = (py + ph - 14f - listT) / maxVis - 5f;
-            int idx = (int) ((y - listT) / (rowH + 5f));
-            if (idx < 0 || idx >= maxVis) return;
-            int r = panelScroll + idx;
-            if (r >= totalRows) return;
+            float rowH = 56f;
+            float step = rowH + 5f;
+            float maxScroll = panelRenderer.getMaxPanelScroll(data, w, h, activePanel, shopSubTab);
+            float scroll = Math.max(0f, Math.min(maxScroll, panelScroll));
+            float relY = (y - listT) + scroll;
+            int r = (int) (relY / step);
+            float inRowY = relY - r * step;
+            if (r < 0 || r >= totalRows || inRowY > rowH) return;
 
             if (shopSubTab == GardenPanelRenderer.SHOP_SUB_SEEDS) {
                 GardenModels.CropType ct = GardenModels.CropType.values()[r];
@@ -1822,7 +1980,7 @@ public class GardenGameView extends View {
                     sound.playError();
                     return;
                 }
-                if (x >= px + pw - 218 && x <= px + pw - 138) {
+                if (x >= cardR - 172f && x <= cardR - 80f) {
                     if (data.coins >= ct.seedCost) {
                         data.coins -= ct.seedCost;
                         data.seeds[r]++;
@@ -1833,8 +1991,8 @@ public class GardenGameView extends View {
                     } else {
                         sound.playError();
                     }
-                } else if (x >= px + pw - 136 && x <= px + pw - 62) {
-                    int cost5 = ct.seedCost * 5;
+                } else if (x >= cardR - 74f && x <= cardR - 6f) {
+                    double cost5 = ct.seedCost * 5.0;
                     if (data.coins >= cost5) {
                         data.coins -= cost5;
                         data.seeds[r] += 5;
@@ -1848,7 +2006,7 @@ public class GardenGameView extends View {
                 }
             } else if (shopSubTab == GardenPanelRenderer.SHOP_SUB_SPRINKLERS) {
                 GardenModels.SprinklerType st = GardenModels.SprinklerType.values()[r];
-                if (x >= px + pw - 164 && x <= px + pw - 60) {
+                if (x >= cardR - 112f && x <= cardR - 6f) {
                     if (data.coins >= st.cost) {
                         data.coins -= st.cost;
                         data.sprinklerBag[r]++;
@@ -1862,7 +2020,7 @@ public class GardenGameView extends View {
                 }
             } else {
                 GardenModels.DecorType dt = GardenModels.DecorType.values()[r];
-                if (x >= px + pw - 164 && x <= px + pw - 60) {
+                if (x >= cardR - 112f && x <= cardR - 6f) {
                     if (data.coins >= dt.cost) {
                         data.coins -= dt.cost;
                         data.decorBag[r]++;
@@ -1889,7 +2047,7 @@ public class GardenGameView extends View {
                 float thirdW = (pw - 40f) / 3f;
                 if (x < px + 17 + thirdW) {
                     activePanel = GardenPanelRenderer.PANEL_ALMANAC;
-                    panelScroll = 0;
+                    panelScroll = 0f;
                 } else if (x < px + 23 + thirdW * 2f) {
                     activePanel = GardenPanelRenderer.PANEL_SOCIAL;
                     socialSubTab = CloudSocialPanelRenderer.SUB_LEADERBOARD;
@@ -1918,7 +2076,7 @@ public class GardenGameView extends View {
             }
             if (x >= px + 22 + halfW && x <= px + pw - 14 && y >= cardB - 60f && y <= cardB - 6f) {
                 activePanel = GardenPanelRenderer.TAB_MARKET;
-                panelScroll = 0;
+                panelScroll = 0f;
                 sound.playClick();
             }
             return;
@@ -1939,21 +2097,6 @@ public class GardenGameView extends View {
         }
 
         if (activePanel == GardenPanelRenderer.PANEL_ALMANAC) {
-            int cols = 4;
-            int maxVisRows = 4;
-            int totalRows = (GardenModels.CropType.values().length + cols - 1) / cols;
-            float gridTop = py + 84f;
-            float gridBottom = gridTop + maxVisRows * (48f + 6f) - 6f;
-            if (x >= px + pw - 56 && y >= gridTop && y <= gridTop + 58) {
-                panelScroll = Math.max(0, panelScroll - 1);
-                sound.playClick();
-                return;
-            }
-            if (x >= px + pw - 56 && y >= gridBottom - 58 && y <= gridBottom) {
-                panelScroll = Math.min(Math.max(0, totalRows - maxVisRows), panelScroll + 1);
-                sound.playClick();
-                return;
-            }
             if (y >= py + ph - 54f && y <= py + ph - 8f) {
                 if (x < px + pw * 0.5f) {
                     activePanel = GardenPanelRenderer.PANEL_SOCIAL;
@@ -2149,37 +2292,27 @@ public class GardenGameView extends View {
     private void handleStorageTap(float x, float y, float px, float py, float pw, float ph) {
         if (data.basket.isEmpty()) return;
 
-        int totalRows = data.basket.size();
-        int maxVis = 4;
         float listT = py + 104f;
         float listB = py + ph - 66f;
-
-        if (x >= px + pw - 56 && y >= listT && y <= listT + 60) {
-            panelScroll = Math.max(0, panelScroll - 1);
-            sound.playClick();
-            return;
-        }
-        if (x >= px + pw - 56 && y >= listB - 60 && y <= listB) {
-            panelScroll = Math.min(Math.max(0, totalRows - maxVis), panelScroll + 1);
-            sound.playClick();
-            return;
-        }
+        float cardR = px + pw - 32f;
 
         if (y >= py + ph - 62f && y <= py + ph - 8f) {
             sellAllBasket(getWidth() * 0.5f, getHeight() * 0.5f);
             return;
         }
 
-        if (y >= listT && y <= listB) {
-            float rowH = (listB - listT) / maxVis - 4f;
-            int idx = (int) ((y - listT) / (rowH + 4f));
-            if (idx < 0 || idx >= maxVis) return;
-            int start = Math.max(0, Math.min(Math.max(0, totalRows - maxVis), panelScroll));
-            int r = start + idx;
-            if (r < 0 || r >= data.basket.size()) return;
+        if (y >= listT && y <= listB && x >= px + 14f && x <= cardR) {
+            float rowH = 56f;
+            float step = rowH + 4f;
+            float maxScroll = panelRenderer.getMaxPanelScroll(data, getWidth(), getHeight(), GardenPanelRenderer.TAB_MARKET, 0);
+            float scroll = Math.max(0f, Math.min(maxScroll, panelScroll));
+            float relY = (y - listT) + scroll;
+            int r = (int) (relY / step);
+            float inRowY = relY - r * step;
+            if (r < 0 || r >= data.basket.size() || inRowY > rowH) return;
 
             GardenModels.HarvestItem item = data.basket.get(r);
-            if (x >= px + pw - 228 && x <= px + pw - 158) {
+            if (x >= cardR - 166f && x <= cardR - 102f) {
                 item.favorite = !item.favorite;
                 persistence.save(data);
                 sound.playClick();
@@ -2189,7 +2322,7 @@ public class GardenGameView extends View {
                         item.favorite ? 0xffffe566 : 0xffcbe2be);
                 return;
             }
-            if (x >= px + pw - 156 && x <= px + pw - 60) {
+            if (x >= cardR - 96f && x <= cardR - 6f) {
                 if (item.favorite) {
                     sound.playError();
                     spawnPopup(getWidth() * 0.5f, py + 72f, "FAVORITED! TAP FAV TO UNLOCK", 0xffffb38a);
@@ -2211,7 +2344,8 @@ public class GardenGameView extends View {
         data.totalSoldCoins += earned;
         addXp(Math.max(3, (int) Math.min(50_000.0, earned / 8.0)));
         advanceQuest(1, -1, kg);
-        panelScroll = Math.max(0, Math.min(panelScroll, Math.max(0, data.basket.size() - 4)));
+        float maxS = panelRenderer.getMaxPanelScroll(data, getWidth(), getHeight(), GardenPanelRenderer.TAB_MARKET, 0);
+        panelScroll = Math.max(0f, Math.min(panelScroll, maxS));
         persistence.save(data);
         spawnBurst(popX, popY, 0xffffdc54, 12);
         spawnPopup(popX, popY - 20f,
@@ -2243,7 +2377,7 @@ public class GardenGameView extends View {
         data.totalSoldCoins += totalEarned;
         data.basket.clear();
         data.basket.addAll(kept);
-        panelScroll = 0;
+        panelScroll = 0f;
         addXp(Math.max(8, (int) Math.min(50_000.0, totalEarned / 8.0)));
         advanceQuest(1, -1, totalKg);
         persistence.save(data);
@@ -2394,7 +2528,7 @@ public class GardenGameView extends View {
             float tabW = (pw - 40f) / 4f;
             int idx = Math.max(0, Math.min(3, (int) ((x - (px + 14f)) / (tabW + 4f))));
             socialSubTab = idx;
-            socialScroll = 0;
+            socialScroll = 0f;
             sound.playClick();
             if (idx == CloudSocialPanelRenderer.SUB_INBOX) {
                 refreshInbox(false);
@@ -2421,46 +2555,40 @@ public class GardenGameView extends View {
                 return;
             }
             float listT = bodyT + 42f;
-            if (!inboxGifts.isEmpty()) {
-                int maxVis = 3;
-                if (x >= px + pw - 52 && y >= listT && y <= listT + 52) {
-                    socialScroll = Math.max(0, socialScroll - 1);
-                    sound.playClick();
-                    return;
-                }
-                if (x >= px + pw - 52 && y >= bodyB - 54 && y <= bodyB) {
-                    socialScroll = Math.min(Math.max(0, inboxGifts.size() - maxVis), socialScroll + 1);
-                    sound.playClick();
-                    return;
-                }
-                float rowH = (bodyB - listT - 8f) / maxVis - 4f;
-                int idx = (int) ((y - listT) / (rowH + 4f));
-                if (idx >= 0 && idx < maxVis) {
-                    int r = socialScroll + idx;
-                    if (r < inboxGifts.size() && x >= px + pw - 154 && x <= px + pw - 60 && !cloudBusy) {
-                        claimInboxGift(inboxGifts.get(r), w * 0.5f, h * 0.5f);
-                    }
+            float cardR = px + pw - 32f;
+            if (!inboxGifts.isEmpty() && y >= listT && y <= bodyB && x >= px + 14f && x <= cardR) {
+                float rowH = 62f;
+                float step = rowH + 4f;
+                float maxScroll = socialRenderer.getMaxSocialScroll(w, h, CloudSocialPanelRenderer.SUB_INBOX, inboxGifts.size());
+                float scroll = Math.max(0f, Math.min(maxScroll, socialScroll));
+                float relY = (y - listT) + scroll;
+                int r = (int) (relY / step);
+                float inRowY = relY - r * step;
+                if (r >= 0 && r < inboxGifts.size() && inRowY <= rowH && x >= cardR - 94f && x <= cardR - 6f && !cloudBusy) {
+                    claimInboxGift(inboxGifts.get(r), w * 0.5f, h * 0.5f);
                 }
             }
             return;
         }
 
         if (socialSubTab == CloudSocialPanelRenderer.SUB_LEADERBOARD) {
-            if (x >= px + pw - 136 && x <= px + pw - 12 && y >= bodyT && y <= bodyT + 36f) {
+            if (x >= px + pw - 136 && x <= px + pw - 12 && y >= bodyT && y <= bodyT + 34f) {
                 if (!cloudBusy) refreshLeaderboard(true);
                 sound.playClick();
                 return;
             }
-            float listT = bodyT + 40f;
-            if (!leaderboardEntries.isEmpty()) {
-                int maxVis = 4;
-                if (x >= px + pw - 52 && y >= listT && y <= listT + 50) {
-                    socialScroll = Math.max(0, socialScroll - 1);
+            float modeY = bodyT + 36f;
+            float modeH = 32f;
+            if (y >= modeY && y <= modeY + modeH) {
+                float modeW = (pw - 36f) / 3f;
+                int m = Math.max(0, Math.min(2, (int) ((x - (px + 14f)) / (modeW + 4f))));
+                if (m != lbSortMode) {
+                    lbSortMode = m;
+                    socialScroll = 0f;
+                    sortAndCapLeaderboard();
                     sound.playClick();
-                    return;
-                }
-                if (x >= px + pw - 52 && y >= bodyB - 52 && y <= bodyB) {
-                    socialScroll = Math.min(Math.max(0, leaderboardEntries.size() - maxVis), socialScroll + 1);
+                    refreshLeaderboard(false);
+                } else {
                     sound.playClick();
                 }
             }
@@ -2836,10 +2964,10 @@ public class GardenGameView extends View {
 
     private void openFriendsPopup() {
         activePanel = GardenPanelRenderer.PANEL_FRIENDS;
-        friendsScroll = 0;
+        friendsScroll = 0f;
         activeDmFriend = null;
         dmMessages.clear();
-        dmScroll = 0;
+        dmScroll = 0f;
         refreshFriends(false);
         if (friendsSubTab == FriendsPanelRenderer.SUB_ADD_FRIEND) {
             discoverCloudPlayers(friendSearchQuery, false);
@@ -2850,7 +2978,7 @@ public class GardenGameView extends View {
         if (friend == null) return;
         activeDmFriend = friend;
         dmMessages.clear();
-        dmScroll = 0;
+        dmScroll = 0f;
         dmPollAccumSec = 0f;
         cloudStatus = "Opening chat with " + friend.displayName + "...";
         sound.playClick();
@@ -2859,15 +2987,15 @@ public class GardenGameView extends View {
 
     private void applyDmMessages(List<CloudGiftClient.ChatMessage> list, boolean forceScrollBottom) {
         if (list == null) return;
-        int prevMaxScroll = Math.max(0, dmMessages.size() - 3);
-        boolean wasAtBottom = dmScroll >= prevMaxScroll;
+        float prevMaxScroll = friendsRenderer.computeMaxDmScroll(paint, getWidth(), getHeight(), dmMessages, dmDraft);
+        boolean wasAtBottom = dmScroll >= prevMaxScroll - 12f;
         dmMessages.clear();
         dmMessages.addAll(list);
-        int newMaxScroll = Math.max(0, dmMessages.size() - 3);
+        float newMaxScroll = friendsRenderer.computeMaxDmScroll(paint, getWidth(), getHeight(), dmMessages, dmDraft);
         if (forceScrollBottom || wasAtBottom) {
             dmScroll = newMaxScroll;
         } else {
-            dmScroll = Math.max(0, Math.min(newMaxScroll, dmScroll));
+            dmScroll = Math.max(0f, Math.min(newMaxScroll, dmScroll));
         }
     }
 
@@ -2908,12 +3036,12 @@ public class GardenGameView extends View {
 
     private void promptAndSendDm(float px, float pw, float inputY, int w, int h) {
         if (inputDelegate == null || activeDmFriend == null) return;
-        inputDelegate.promptInlineText("Message " + activeDmFriend.displayName + "...", dmDraft, false, false, 180, true, true,
+        inputDelegate.promptInlineText("Message " + activeDmFriend.displayName + "...", dmDraft, false, false, 400, true, true,
                 toScreenX(px + 14f, w), toScreenY(inputY, h),
                 toScreenX(px + pw - 138f, w), toScreenY(inputY + 42f, h), val -> {
             if (val == null) return;
             String clean = val.replaceAll("\\s+", " ").trim();
-            if (clean.length() > 180) clean = clean.substring(0, 180);
+            if (clean.length() > 400) clean = clean.substring(0, 400);
             dmDraft = clean;
             if (clean.isEmpty()) {
                 invalidate();
@@ -2945,6 +3073,7 @@ public class GardenGameView extends View {
             sound.playError();
             return;
         }
+        if (clean.length() > 400) clean = clean.substring(0, 400);
         long now = System.currentTimeMillis();
         if (now < dmCooldownUntilMs) {
             long remSec = (long) Math.ceil((dmCooldownUntilMs - now) / 1000.0);
@@ -2973,6 +3102,15 @@ public class GardenGameView extends View {
         });
     }
 
+    private String appendEmojiCode(String draft, GardenModels.PixelEmoji emoji, int maxLen) {
+        String cur = draft == null ? "" : draft.trim();
+        String addition = (cur.isEmpty() ? "" : " ") + emoji.code;
+        if (cur.length() + addition.length() <= maxLen) {
+            return cur + addition;
+        }
+        return cur;
+    }
+
     private void handleFriendDmTap(float x, float y, float px, float py, float pw, float ph, int w, int h) {
         float topY = py + 56f;
         float topH = 38f;
@@ -2980,7 +3118,7 @@ public class GardenGameView extends View {
             if (x >= px + 14 && x <= px + 94) {
                 activeDmFriend = null;
                 dmMessages.clear();
-                dmScroll = 0;
+                dmScroll = 0f;
                 cloudStatus = "";
                 sound.playClick();
                 refreshFriends(false);
@@ -2990,7 +3128,7 @@ public class GardenGameView extends View {
                 CloudGiftClient.FriendEntry target = activeDmFriend;
                 activeDmFriend = null;
                 dmMessages.clear();
-                dmScroll = 0;
+                dmScroll = 0f;
                 startDirectGiftToFriend(target);
                 return;
             }
@@ -3000,22 +3138,26 @@ public class GardenGameView extends View {
             }
         }
 
-        float listT = topY + topH + 6f;
         float inputY = py + ph - 78f;
-        float listB = inputY - 6f;
-        if (!dmMessages.isEmpty() && x >= px + pw - 50 && x <= px + pw - 14) {
-            int maxVis = 3;
-            int maxScroll = Math.max(0, dmMessages.size() - maxVis);
-            if (y >= listT && y <= listT + 58) {
-                dmScroll = Math.max(0, dmScroll - 1);
-                sound.playClick();
-                return;
+        float emojiTop = inputY - 36f;
+
+        if (y >= emojiTop && y <= emojiTop + 32f && x >= px + 14f && x <= px + pw - 14f && !cloudBusy) {
+            GardenModels.PixelEmoji[] emojis = GardenModels.PixelEmoji.values();
+            float eGap = 4f;
+            float eSlotW = (pw - 28f - eGap * (emojis.length - 1)) / emojis.length;
+            int eIdx = (int) ((x - (px + 14f)) / (eSlotW + eGap));
+            float inSlotX = (x - (px + 14f)) - eIdx * (eSlotW + eGap);
+            if (eIdx >= 0 && eIdx < emojis.length && inSlotX <= eSlotW) {
+                String updated = appendEmojiCode(dmDraft, emojis[eIdx], 400);
+                if (!updated.equals(dmDraft)) {
+                    dmDraft = updated;
+                    sound.playClick();
+                } else {
+                    cloudStatus = "400 character limit reached";
+                    sound.playError();
+                }
             }
-            if (y >= listB - 58 && y <= listB) {
-                dmScroll = Math.min(maxScroll, dmScroll + 1);
-                sound.playClick();
-                return;
-            }
+            return;
         }
 
         if (y >= inputY && y <= inputY + 42f && !cloudBusy) {
@@ -3025,8 +3167,16 @@ public class GardenGameView extends View {
                 return;
             }
             if (x >= px + pw - 132 && x <= px + pw - 14) {
-                sendFriendDmAction(dmDraft);
-                return;
+                long rem = dmCooldownUntilMs - System.currentTimeMillis();
+                if (rem > 0) {
+                    cloudStatus = "Wait " + (long) Math.ceil(rem / 1000.0) + "s before messaging again";
+                    sound.playError();
+                } else if (dmDraft == null || dmDraft.trim().isEmpty()) {
+                    sound.playClick();
+                    promptAndSendDm(px, pw, inputY, w, h);
+                } else {
+                    sendFriendDmAction(dmDraft);
+                }
             }
         }
     }
@@ -3077,7 +3227,7 @@ public class GardenGameView extends View {
             if (ok && players != null) {
                 discoverPlayers.clear();
                 discoverPlayers.addAll(players);
-                friendsScroll = 0;
+                friendsScroll = 0f;
                 if (playTone) sound.playClick();
             } else if (playTone) {
                 sound.playError();
@@ -3092,14 +3242,16 @@ public class GardenGameView extends View {
         recipientPreview = "Direct Gift -> " + friend.displayName + " (Lv." + friend.level + ")";
         activePanel = GardenPanelRenderer.PANEL_SOCIAL;
         socialSubTab = CloudSocialPanelRenderer.SUB_SEND;
-        socialScroll = 0;
+        socialScroll = 0f;
         cloudStatus = "Ready to send direct gift to " + friend.displayName + "!";
         sound.playClick();
         invalidate();
     }
 
     private void handleFriendsTap(float x, float y, int w, int h) {
-        float pw = Math.min(600f, w - 28f);
+        float pw = (activeDmFriend != null)
+                ? friendsRenderer.computeDmPopupWidth(paint, w, dmMessages, dmDraft)
+                : Math.min(600f, w - 28f);
         float ph = Math.min(380f, h - 134f);
         float px = (w - pw) * 0.5f;
         float py = (h - ph) * 0.5f - 8f;
@@ -3119,7 +3271,7 @@ public class GardenGameView extends View {
             float tabW = (pw - 36f) / 3f;
             int idx = Math.max(0, Math.min(2, (int) ((x - (px + 14f)) / (tabW + 4f))));
             friendsSubTab = idx;
-            friendsScroll = 0;
+            friendsScroll = 0f;
             sound.playClick();
             if (idx == FriendsPanelRenderer.SUB_ADD_FRIEND) {
                 discoverCloudPlayers(friendSearchQuery, false);
@@ -3131,6 +3283,7 @@ public class GardenGameView extends View {
 
         float bodyT = tabY + tabH + 8f;
         float bodyB = py + ph - 36f;
+        float cardR = px + pw - 32f;
 
         if (friendsSubTab == FriendsPanelRenderer.SUB_FRIENDS) {
             if (x >= px + pw - 136 && x <= px + pw - 12 && y >= bodyT && y <= bodyT + 38f) {
@@ -3138,46 +3291,37 @@ public class GardenGameView extends View {
                 return;
             }
             float listT = bodyT + 42f;
-            if (!friendsList.isEmpty()) {
-                int maxVis = 3;
-                if (x >= px + pw - 52 && y >= listT && y <= listT + 52) {
-                    friendsScroll = Math.max(0, friendsScroll - 1);
-                    sound.playClick();
-                    return;
-                }
-                if (x >= px + pw - 52 && y >= bodyB - 54 && y <= bodyB) {
-                    friendsScroll = Math.min(Math.max(0, friendsList.size() - maxVis), friendsScroll + 1);
-                    sound.playClick();
-                    return;
-                }
-                float rowH = (bodyB - listT - 8f) / maxVis - 4f;
-                int idx = (int) ((y - listT) / (rowH + 4f));
-                if (idx >= 0 && idx < maxVis) {
-                    int r = friendsScroll + idx;
-                    if (r < friendsList.size() && !cloudBusy) {
-                        CloudGiftClient.FriendEntry f = friendsList.get(r);
-                        if (x >= px + pw - 246 && x <= px + pw - 178) {
-                            openFriendDm(f);
-                        } else if (x >= px + pw - 174 && x <= px + pw - 106) {
-                            startDirectGiftToFriend(f);
-                        } else if (x >= px + pw - 102 && x <= px + pw - 60) {
-                            cloudBusy = true;
-                            cloudClient.removeFriend(data, f.cloudId, (ok, msg) -> {
-                                cloudBusy = false;
-                                cloudStatus = msg;
-                                if (ok) {
-                                    if (activeDmFriend != null && activeDmFriend.cloudId.equalsIgnoreCase(f.cloudId)) {
-                                        activeDmFriend = null;
-                                        dmMessages.clear();
-                                    }
-                                    sound.playClick();
-                                    refreshFriends(false);
-                                } else {
-                                    sound.playError();
-                                    invalidate();
+            if (!friendsList.isEmpty() && y >= listT && y <= bodyB && x >= px + 14f && x <= cardR) {
+                float rowH = 62f;
+                float step = rowH + 4f;
+                float maxScroll = friendsRenderer.computeMaxScroll(w, h, FriendsPanelRenderer.SUB_FRIENDS, friendsList.size());
+                float scroll = Math.max(0f, Math.min(maxScroll, friendsScroll));
+                float relY = (y - listT) + scroll;
+                int r = (int) (relY / step);
+                float inRowY = relY - r * step;
+                if (r >= 0 && r < friendsList.size() && inRowY <= rowH && !cloudBusy) {
+                    CloudGiftClient.FriendEntry f = friendsList.get(r);
+                    if (x >= cardR - 190f && x <= cardR - 122f) {
+                        openFriendDm(f);
+                    } else if (x >= cardR - 118f && x <= cardR - 50f) {
+                        startDirectGiftToFriend(f);
+                    } else if (x >= cardR - 46f && x <= cardR - 6f) {
+                        cloudBusy = true;
+                        cloudClient.removeFriend(data, f.cloudId, (ok, msg) -> {
+                            cloudBusy = false;
+                            cloudStatus = msg;
+                            if (ok) {
+                                if (activeDmFriend != null && activeDmFriend.cloudId.equalsIgnoreCase(f.cloudId)) {
+                                    activeDmFriend = null;
+                                    dmMessages.clear();
                                 }
-                            });
-                        }
+                                sound.playClick();
+                                refreshFriends(false);
+                            } else {
+                                sound.playError();
+                                invalidate();
+                            }
+                        });
                     }
                 }
             }
@@ -3191,50 +3335,41 @@ public class GardenGameView extends View {
             }
             float listT = bodyT + 42f;
             int totalRows = incomingRequests.size() + outgoingRequests.size();
-            if (totalRows > 0) {
-                int maxVis = 3;
-                if (x >= px + pw - 52 && y >= listT && y <= listT + 52) {
-                    friendsScroll = Math.max(0, friendsScroll - 1);
-                    sound.playClick();
-                    return;
-                }
-                if (x >= px + pw - 52 && y >= bodyB - 54 && y <= bodyB) {
-                    friendsScroll = Math.min(Math.max(0, totalRows - maxVis), friendsScroll + 1);
-                    sound.playClick();
-                    return;
-                }
-                float rowH = (bodyB - listT - 8f) / maxVis - 4f;
-                int idx = (int) ((y - listT) / (rowH + 4f));
-                if (idx >= 0 && idx < maxVis) {
-                    int r = friendsScroll + idx;
-                    if (r < totalRows && !cloudBusy) {
-                        boolean isIncoming = r < incomingRequests.size();
-                        CloudGiftClient.FriendRequestEntry req = isIncoming
-                                ? incomingRequests.get(r)
-                                : outgoingRequests.get(r - incomingRequests.size());
-                        String reqAction = null;
-                        if (isIncoming) {
-                            if (x >= px + pw - 218 && x <= px + pw - 122) reqAction = "ACCEPT";
-                            else if (x >= px + pw - 120 && x <= px + pw - 60) reqAction = "DECLINE";
-                        } else {
-                            if (x >= px + pw - 156 && x <= px + pw - 60) reqAction = "CANCEL";
-                        }
-                        if (reqAction != null) {
-                            final String chosenAction = reqAction;
-                            cloudBusy = true;
-                            cloudClient.respondFriendRequest(data, req.cloudId, chosenAction, (ok, msg) -> {
-                                cloudBusy = false;
-                                cloudStatus = msg;
-                                if (ok) {
-                                    if ("ACCEPT".equals(chosenAction)) sound.playLevelUp();
-                                    else sound.playClick();
-                                    refreshFriends(false);
-                                } else {
-                                    sound.playError();
-                                    invalidate();
-                                }
-                            });
-                        }
+            if (totalRows > 0 && y >= listT && y <= bodyB && x >= px + 14f && x <= cardR) {
+                float rowH = 62f;
+                float step = rowH + 4f;
+                float maxScroll = friendsRenderer.computeMaxScroll(w, h, FriendsPanelRenderer.SUB_REQUESTS, totalRows);
+                float scroll = Math.max(0f, Math.min(maxScroll, friendsScroll));
+                float relY = (y - listT) + scroll;
+                int r = (int) (relY / step);
+                float inRowY = relY - r * step;
+                if (r >= 0 && r < totalRows && inRowY <= rowH && !cloudBusy) {
+                    boolean isIncoming = r < incomingRequests.size();
+                    CloudGiftClient.FriendRequestEntry req = isIncoming
+                            ? incomingRequests.get(r)
+                            : outgoingRequests.get(r - incomingRequests.size());
+                    String reqAction = null;
+                    if (isIncoming) {
+                        if (x >= cardR - 160f && x <= cardR - 66f) reqAction = "ACCEPT";
+                        else if (x >= cardR - 62f && x <= cardR - 6f) reqAction = "DECLINE";
+                    } else {
+                        if (x >= cardR - 98f && x <= cardR - 6f) reqAction = "CANCEL";
+                    }
+                    if (reqAction != null) {
+                        final String chosenAction = reqAction;
+                        cloudBusy = true;
+                        cloudClient.respondFriendRequest(data, req.cloudId, chosenAction, (ok, msg) -> {
+                            cloudBusy = false;
+                            cloudStatus = msg;
+                            if (ok) {
+                                if ("ACCEPT".equals(chosenAction)) sound.playLevelUp();
+                                else sound.playClick();
+                                refreshFriends(false);
+                            } else {
+                                sound.playError();
+                                invalidate();
+                            }
+                        });
                     }
                 }
             }
@@ -3289,53 +3424,44 @@ public class GardenGameView extends View {
         }
 
         float listT = bodyT + 44f;
-        if (!discoverPlayers.isEmpty()) {
-            int maxVis = 3;
-            if (x >= px + pw - 52 && y >= listT && y <= listT + 52) {
-                friendsScroll = Math.max(0, friendsScroll - 1);
-                sound.playClick();
-                return;
-            }
-            if (x >= px + pw - 52 && y >= bodyB - 54 && y <= bodyB) {
-                friendsScroll = Math.min(Math.max(0, discoverPlayers.size() - maxVis), friendsScroll + 1);
-                sound.playClick();
-                return;
-            }
-            float rowH = (bodyB - listT - 8f) / maxVis - 4f;
-            int idx = (int) ((y - listT) / (rowH + 4f));
-            if (idx >= 0 && idx < maxVis) {
-                int r = friendsScroll + idx;
-                if (r < discoverPlayers.size() && x >= px + pw - 166 && x <= px + pw - 60 && !cloudBusy) {
-                    CloudGiftClient.DiscoverPlayerEntry u = discoverPlayers.get(r);
-                    if ("INCOMING".equals(u.relation)) {
-                        cloudBusy = true;
-                        cloudClient.respondFriendRequest(data, u.cloudId, "ACCEPT", (ok, msg) -> {
-                            cloudBusy = false;
-                            cloudStatus = msg;
-                            if (ok) {
-                                sound.playLevelUp();
-                                refreshFriends(false);
-                                discoverCloudPlayers(friendSearchQuery, false);
-                            } else {
-                                sound.playError();
-                                invalidate();
-                            }
-                        });
-                    } else if ("NONE".equals(u.relation)) {
-                        cloudBusy = true;
-                        cloudClient.sendFriendRequest(data, u.cloudId, (ok, msg) -> {
-                            cloudBusy = false;
-                            cloudStatus = msg;
-                            if (ok) {
-                                sound.playPlant();
-                                refreshFriends(false);
-                                discoverCloudPlayers(friendSearchQuery, false);
-                            } else {
-                                sound.playError();
-                                invalidate();
-                            }
-                        });
-                    }
+        if (!discoverPlayers.isEmpty() && y >= listT && y <= bodyB && x >= px + 14f && x <= cardR) {
+            float rowH = 62f;
+            float step = rowH + 4f;
+            float maxScroll = friendsRenderer.computeMaxScroll(w, h, FriendsPanelRenderer.SUB_ADD_FRIEND, discoverPlayers.size());
+            float scroll = Math.max(0f, Math.min(maxScroll, friendsScroll));
+            float relY = (y - listT) + scroll;
+            int r = (int) (relY / step);
+            float inRowY = relY - r * step;
+            if (r >= 0 && r < discoverPlayers.size() && inRowY <= rowH && x >= cardR - 106f && x <= cardR - 6f && !cloudBusy) {
+                CloudGiftClient.DiscoverPlayerEntry u = discoverPlayers.get(r);
+                if ("INCOMING".equals(u.relation)) {
+                    cloudBusy = true;
+                    cloudClient.respondFriendRequest(data, u.cloudId, "ACCEPT", (ok, msg) -> {
+                        cloudBusy = false;
+                        cloudStatus = msg;
+                        if (ok) {
+                            sound.playLevelUp();
+                            refreshFriends(false);
+                            discoverCloudPlayers(friendSearchQuery, false);
+                        } else {
+                            sound.playError();
+                            invalidate();
+                        }
+                    });
+                } else if ("NONE".equals(u.relation)) {
+                    cloudBusy = true;
+                    cloudClient.sendFriendRequest(data, u.cloudId, (ok, msg) -> {
+                        cloudBusy = false;
+                        cloudStatus = msg;
+                        if (ok) {
+                            sound.playPlant();
+                            refreshFriends(false);
+                            discoverCloudPlayers(friendSearchQuery, false);
+                        } else {
+                            sound.playError();
+                            invalidate();
+                        }
+                    });
                 }
             }
         }
@@ -3345,14 +3471,14 @@ public class GardenGameView extends View {
         activePanel = GardenPanelRenderer.PANEL_CHAT;
         hasUnreadChat = false;
         chatPollAccumSec = 0f;
-        chatScroll = Math.max(0, chatMessages.size() - 3);
+        chatScroll = chatRenderer.computeMaxScroll(paint, getWidth(), getHeight(), chatMessages, chatDraft);
         refreshGlobalChat(false);
     }
 
     private void applyChatMessages(List<CloudGiftClient.ChatMessage> list, boolean forceScrollBottom) {
         if (list == null) return;
-        int prevMaxScroll = Math.max(0, chatMessages.size() - 3);
-        boolean wasAtBottom = chatScroll >= prevMaxScroll;
+        float prevMaxScroll = chatRenderer.computeMaxScroll(paint, getWidth(), getHeight(), chatMessages, chatDraft);
+        boolean wasAtBottom = chatScroll >= prevMaxScroll - 12f;
         chatMessages.clear();
         chatMessages.addAll(list);
 
@@ -3402,11 +3528,11 @@ public class GardenGameView extends View {
             chatInitialSyncDone = true;
         }
 
-        int newMaxScroll = Math.max(0, chatMessages.size() - 3);
+        float newMaxScroll = chatRenderer.computeMaxScroll(paint, getWidth(), getHeight(), chatMessages, chatDraft);
         if (forceScrollBottom || wasAtBottom) {
             chatScroll = newMaxScroll;
         } else {
-            chatScroll = Math.max(0, Math.min(newMaxScroll, chatScroll));
+            chatScroll = Math.max(0f, Math.min(newMaxScroll, chatScroll));
         }
     }
 
@@ -3443,12 +3569,12 @@ public class GardenGameView extends View {
 
     private void promptAndSendChat(float px, float pw, float inputY, int w, int h) {
         if (inputDelegate == null) return;
-        inputDelegate.promptInlineText("Type message (5s cooldown)...", chatDraft, false, false, 140, true, true,
+        inputDelegate.promptInlineText("Type message (5s cooldown)...", chatDraft, false, false, 400, true, true,
                 toScreenX(px + 14f, w), toScreenY(inputY, h),
                 toScreenX(px + pw - 138f, w), toScreenY(inputY + 42f, h), val -> {
             if (val == null) return;
             String clean = val.replaceAll("\\s+", " ").trim();
-            if (clean.length() > 140) clean = clean.substring(0, 140);
+            if (clean.length() > 400) clean = clean.substring(0, 400);
             chatDraft = clean;
             if (clean.isEmpty()) {
                 invalidate();
@@ -3478,6 +3604,7 @@ public class GardenGameView extends View {
             sound.playError();
             return;
         }
+        if (clean.length() > 400) clean = clean.substring(0, 400);
         long now = System.currentTimeMillis();
         if (now < chatCooldownUntilMs) {
             long remSec = (long) Math.ceil((chatCooldownUntilMs - now) / 1000.0);
@@ -3507,7 +3634,7 @@ public class GardenGameView extends View {
     }
 
     private void handleChatTap(float x, float y, int w, int h) {
-        float pw = Math.min(600f, w - 28f);
+        float pw = chatRenderer.computePopupWidth(paint, w, chatMessages, chatDraft);
         float ph = Math.min(380f, h - 134f);
         float px = (w - pw) * 0.5f;
         float py = (h - ph) * 0.5f - 8f;
@@ -3541,23 +3668,26 @@ public class GardenGameView extends View {
             }
         }
 
-        float listT = topY + topH + 6f;
         float inputY = py + ph - 78f;
-        float listB = inputY - 6f;
+        float emojiTop = inputY - 36f;
 
-        if (!chatMessages.isEmpty()) {
-            int maxVis = 3;
-            int maxScroll = Math.max(0, chatMessages.size() - maxVis);
-            if (x >= px + pw - 52 && y >= listT && y <= listT + 60) {
-                chatScroll = Math.max(0, chatScroll - 1);
-                sound.playClick();
-                return;
+        if (y >= emojiTop && y <= emojiTop + 32f && x >= px + 14f && x <= px + pw - 14f && !cloudBusy) {
+            GardenModels.PixelEmoji[] emojis = GardenModels.PixelEmoji.values();
+            float eGap = 4f;
+            float eSlotW = (pw - 28f - eGap * (emojis.length - 1)) / emojis.length;
+            int eIdx = (int) ((x - (px + 14f)) / (eSlotW + eGap));
+            float inSlotX = (x - (px + 14f)) - eIdx * (eSlotW + eGap);
+            if (eIdx >= 0 && eIdx < emojis.length && inSlotX <= eSlotW) {
+                String updated = appendEmojiCode(chatDraft, emojis[eIdx], 400);
+                if (!updated.equals(chatDraft)) {
+                    chatDraft = updated;
+                    sound.playClick();
+                } else {
+                    cloudStatus = "400 character limit reached";
+                    sound.playError();
+                }
             }
-            if (x >= px + pw - 52 && y >= listB - 60 && y <= listB) {
-                chatScroll = Math.min(maxScroll, chatScroll + 1);
-                sound.playClick();
-                return;
-            }
+            return;
         }
 
         if (y >= inputY && y <= inputY + 44f && !cloudBusy) {
@@ -3581,12 +3711,43 @@ public class GardenGameView extends View {
         }
     }
 
+    private String leaderboardSortKey() {
+        if (lbSortMode == CloudSocialPanelRenderer.LB_MODE_COIN) return "coins";
+        if (lbSortMode == CloudSocialPanelRenderer.LB_MODE_KG) return "kg";
+        return "level";
+    }
+
+    private void sortAndCapLeaderboard() {
+        java.util.Collections.sort(leaderboardEntries, (a, b) -> {
+            if (lbSortMode == CloudSocialPanelRenderer.LB_MODE_COIN) {
+                int c = Double.compare(b.coins, a.coins);
+                if (c != 0) return c;
+                int lv = Integer.compare(b.level, a.level);
+                return lv != 0 ? lv : Float.compare(b.totalKg, a.totalKg);
+            } else if (lbSortMode == CloudSocialPanelRenderer.LB_MODE_KG) {
+                int kg = Float.compare(b.totalKg, a.totalKg);
+                if (kg != 0) return kg;
+                int lv = Integer.compare(b.level, a.level);
+                return lv != 0 ? lv : Double.compare(b.coins, a.coins);
+            } else {
+                int lv = Integer.compare(b.level, a.level);
+                if (lv != 0) return lv;
+                int c = Double.compare(b.coins, a.coins);
+                return c != 0 ? c : Float.compare(b.totalKg, a.totalKg);
+            }
+        });
+        while (leaderboardEntries.size() > 20) {
+            leaderboardEntries.remove(leaderboardEntries.size() - 1);
+        }
+    }
+
     private void refreshLeaderboardSilently() {
         if (!cloudClient.isConfigured()) return;
-        cloudClient.fetchLeaderboard((ok, entries, msg) -> {
+        cloudClient.fetchLeaderboard(leaderboardSortKey(), (ok, entries, msg) -> {
             if (ok) {
                 leaderboardEntries.clear();
                 leaderboardEntries.addAll(entries);
+                sortAndCapLeaderboard();
                 invalidate();
             }
         });
@@ -3598,12 +3759,13 @@ public class GardenGameView extends View {
             return;
         }
         cloudBusy = true;
-        cloudClient.fetchLeaderboard((ok, entries, msg) -> {
+        cloudClient.fetchLeaderboard(leaderboardSortKey(), (ok, entries, msg) -> {
             cloudBusy = false;
             if (ok) {
                 leaderboardEntries.clear();
                 leaderboardEntries.addAll(entries);
-                socialScroll = 0;
+                sortAndCapLeaderboard();
+                socialScroll = 0f;
                 if (playTone) sound.playClick();
             } else if (playTone) {
                 sound.playError();
@@ -3625,7 +3787,7 @@ public class GardenGameView extends View {
                 inboxGifts.clear();
                 inboxGifts.addAll(gifts);
                 processIncomingGiftNotifications(gifts, false);
-                socialScroll = 0;
+                socialScroll = 0f;
                 if (playTone) sound.playClick();
             } else if (playTone) {
                 sound.playError();

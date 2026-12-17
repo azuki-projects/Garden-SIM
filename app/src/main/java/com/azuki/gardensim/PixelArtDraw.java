@@ -24,6 +24,7 @@ public final class PixelArtDraw {
     private static Bitmap storageBuildingBitmap;
     private static Bitmap harvestStandBitmap;
     private static Bitmap mutationsAtlas;
+    private static Bitmap emojisAtlas;
 
     private PixelArtDraw() {}
 
@@ -45,6 +46,10 @@ public final class PixelArtDraw {
 
     public static void setMutationsAtlas(Bitmap atlas) {
         mutationsAtlas = atlas;
+    }
+
+    public static void setEmojisAtlas(Bitmap atlas) {
+        emojisAtlas = atlas;
     }
 
     public static void drawKenneyTile(Canvas c, Bitmap atlas, int tileId, float x, float y, float w, float h, Paint paint) {
@@ -90,7 +95,7 @@ public final class PixelArtDraw {
                                      int stage, float x, float y, float w, float h, Paint paint) {
         // stage: 0=sprout, 1=mid, 2=ripe, 3=item, 4=pouch
         if (type.customArtId >= 0) {
-            if (exoticCropsAtlas != null && type.customArtId < 24) {
+            if (exoticCropsAtlas != null && type.customArtId < 34) {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(0xFFFFFFFF);
                 paint.setAlpha(255);
@@ -1157,7 +1162,7 @@ public final class PixelArtDraw {
         if (mutationsAtlas != null) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xFFFFFFFF);
-            int maxLayers = 4;
+            int maxLayers = 6;
             int layer = 0;
             for (int i = allMuts.length - 1; i >= 0 && layer < maxLayers; i--) {
                 GardenModels.MutationType m = allMuts[i];
@@ -1249,5 +1254,241 @@ public final class PixelArtDraw {
             fillRect(c, p, x + u * 8f + s1 - u * 1.4f, y + v * (1.4f + ((sprayPhase + 1) % 2) * 0.8f),
                     x + u * 8f + s1, y + v * (2.6f + ((sprayPhase + 1) % 2) * 0.8f), 0xd0c7f7ff);
         }
+    }
+
+    public static void drawScrollBarLine(Canvas c, Paint p,
+                                         float trackL, float trackT, float trackR, float trackB,
+                                         float scrollPx, float maxScrollPx, float viewportH, float contentH) {
+        float trackH = Math.max(20f, trackB - trackT);
+        fillRect(c, p, trackL, trackT, trackR, trackB, 0xbb142116);
+        strokeRect(c, p, trackL, trackT, trackR, trackB, 0xff3b593c, 1f);
+        if (maxScrollPx <= 1f || contentH <= viewportH) {
+            fillRect(c, p, trackL + 1.5f, trackT + 2f, trackR - 1.5f, trackB - 2f, 0x77629457);
+            return;
+        }
+        float ratio = Math.max(0.12f, Math.min(1.0f, viewportH / Math.max(1f, contentH)));
+        float thumbH = Math.max(24f, Math.min(trackH - 4f, trackH * ratio));
+        float prog = Math.max(0f, Math.min(1f, scrollPx / maxScrollPx));
+        float thumbT = trackT + 2f + (trackH - 4f - thumbH) * prog;
+        float thumbB = thumbT + thumbH;
+        fillRect(c, p, trackL + 1f, thumbT, trackR - 1f, thumbB, 0xff7cc949);
+        fillRect(c, p, trackL + 1.5f, thumbT + 1.5f, trackL + (trackR - trackL) * 0.45f, thumbB - 1.5f, 0xffb3ef7c);
+    }
+
+    public static void drawMedalBadge(Canvas c, Paint p, int rank, float cx, float cy, float size) {
+        float r = size * 0.44f;
+        int mainCol;
+        int hiCol;
+        int shCol;
+        int ribbonCol;
+        if (rank == 1) {
+            mainCol = 0xffffc933; hiCol = 0xfffff4a8; shCol = 0xffb8790b; ribbonCol = 0xffd94141;
+        } else if (rank == 2) {
+            mainCol = 0xffcfdce6; hiCol = 0xffffffff; shCol = 0xff7e8f9e; ribbonCol = 0xff4988d6;
+        } else {
+            mainCol = 0xffd48244; hiCol = 0xffffbe85; shCol = 0xff7d3d16; ribbonCol = 0xff4d9e4b;
+        }
+        // Top ribbon tails
+        fillRect(c, p, cx - r * 0.55f, cy - r * 1.05f, cx - r * 0.12f, cy - r * 0.25f, ribbonCol);
+        fillRect(c, p, cx + r * 0.12f, cy - r * 1.05f, cx + r * 0.55f, cy - r * 0.25f, ribbonCol);
+        // Dark outer rim
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xff1b1712);
+        c.drawCircle(cx, cy + r * 0.08f, r + 1.8f, p);
+        // Base medal disc
+        p.setColor(shCol);
+        c.drawCircle(cx, cy + r * 0.08f, r, p);
+        p.setColor(mainCol);
+        c.drawCircle(cx - r * 0.06f, cy + r * 0.02f, r * 0.86f, p);
+        p.setColor(hiCol);
+        c.drawCircle(cx - r * 0.28f, cy - r * 0.22f, r * 0.34f, p);
+        // Rank label
+        drawPixelText(c, p, String.valueOf(rank), cx, cy + r * 0.38f, Math.max(10f, size * 0.44f),
+                0xff22160a, true, true);
+    }
+
+    public static void drawEmoji(Canvas c, Paint p, GardenModels.PixelEmoji emoji, float x, float y, float sz) {
+        if (emoji == null) return;
+        if (emojisAtlas != null) {
+            boolean prevAA = p.isAntiAlias();
+            boolean prevFilter = p.isFilterBitmap();
+            p.setAntiAlias(false);
+            p.setFilterBitmap(false);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFFFFF);
+            p.setAlpha(255);
+            int sx = emoji.spriteCol * 32;
+            SRC.set(sx, 0, sx + 32, 32);
+            DST.set((int) x, (int) y, (int) (x + sz), (int) (y + sz));
+            c.drawBitmap(emojisAtlas, SRC, DST, p);
+            p.setAntiAlias(prevAA);
+            p.setFilterBitmap(prevFilter);
+            return;
+        }
+        fillRect(c, p, x, y, x + sz, y + sz, 0xffffd859);
+    }
+
+    private static java.util.List<String> tokenizeRich(String text) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (text == null || text.isEmpty()) return out;
+        int n = text.length();
+        int i = 0;
+        StringBuilder cur = new StringBuilder();
+        while (i < n) {
+            char ch = text.charAt(i);
+            if (ch == ':') {
+                GardenModels.PixelEmoji matched = null;
+                for (GardenModels.PixelEmoji e : GardenModels.PixelEmoji.values()) {
+                    if (text.startsWith(e.code, i)) {
+                        matched = e;
+                        break;
+                    }
+                }
+                if (matched != null) {
+                    if (cur.length() > 0) {
+                        out.add(cur.toString());
+                        cur.setLength(0);
+                    }
+                    out.add(matched.code);
+                    i += matched.code.length();
+                    continue;
+                }
+            }
+            cur.append(ch);
+            i++;
+        }
+        if (cur.length() > 0) {
+            out.add(cur.toString());
+        }
+        return out;
+    }
+
+    public static float measureRichLineWidth(Paint p, String line, float textSize, boolean bold) {
+        if (line == null || line.isEmpty()) return 0f;
+        p.setAntiAlias(true);
+        p.setTypeface(bold ? NORMAL_BOLD : NORMAL_REGULAR);
+        p.setTextSize(textSize);
+        p.setFakeBoldText(false);
+        float emojiSz = textSize * 1.18f;
+        float w = 0f;
+        for (String tok : tokenizeRich(line)) {
+            if (GardenModels.PixelEmoji.findByCode(tok) != null) {
+                w += emojiSz + 2f;
+            } else {
+                w += p.measureText(tok);
+            }
+        }
+        return w;
+    }
+
+    public static java.util.List<String> wrapRichLines(Paint p, String text, float maxWidth, float textSize, boolean bold) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        if (text == null || text.isEmpty()) {
+            lines.add("");
+            return lines;
+        }
+        p.setAntiAlias(true);
+        p.setTypeface(bold ? NORMAL_BOLD : NORMAL_REGULAR);
+        p.setTextSize(textSize);
+        p.setFakeBoldText(false);
+        float emojiSz = textSize * 1.18f;
+        float spaceW = p.measureText(" ");
+
+        // Break into atomic pieces: spaces, emoji tokens, or non-space words
+        java.util.List<String> atoms = new java.util.ArrayList<>();
+        for (String tok : tokenizeRich(text)) {
+            if (GardenModels.PixelEmoji.findByCode(tok) != null) {
+                atoms.add(tok);
+            } else {
+                int len = tok.length();
+                int pos = 0;
+                while (pos < len) {
+                    if (tok.charAt(pos) == ' ') {
+                        atoms.add(" ");
+                        pos++;
+                    } else {
+                        int end = pos;
+                        while (end < len && tok.charAt(end) != ' ') end++;
+                        atoms.add(tok.substring(pos, end));
+                        pos = end;
+                    }
+                }
+            }
+        }
+
+        StringBuilder cur = new StringBuilder();
+        float curW = 0f;
+        for (String atom : atoms) {
+            boolean isEmoji = GardenModels.PixelEmoji.findByCode(atom) != null;
+            if (" ".equals(atom)) {
+                if (cur.length() > 0 && curW + spaceW <= maxWidth) {
+                    cur.append(' ');
+                    curW += spaceW;
+                } else if (cur.length() > 0) {
+                    lines.add(cur.toString());
+                    cur.setLength(0);
+                    curW = 0f;
+                }
+                continue;
+            }
+            float aw = isEmoji ? (emojiSz + 2f) : p.measureText(atom);
+            if (cur.length() > 0 && curW + aw > maxWidth) {
+                lines.add(cur.toString());
+                cur.setLength(0);
+                curW = 0f;
+            }
+            if (!isEmoji && aw > maxWidth) {
+                // Split very long continuous word cleanly across lines
+                for (int i = 0; i < atom.length(); i++) {
+                    String ch = atom.substring(i, i + 1);
+                    float cw = p.measureText(ch);
+                    if (cur.length() > 0 && curW + cw > maxWidth) {
+                        lines.add(cur.toString());
+                        cur.setLength(0);
+                        curW = 0f;
+                    }
+                    cur.append(ch);
+                    curW += cw;
+                }
+            } else {
+                cur.append(atom);
+                curW += aw;
+            }
+        }
+        if (cur.length() > 0 || lines.isEmpty()) {
+            lines.add(cur.toString());
+        }
+        return lines;
+    }
+
+    public static void drawRichLine(Canvas c, Paint p, String line, float x, float y,
+                                    float textSize, int color, boolean bold) {
+        if (line == null || line.isEmpty()) return;
+        boolean prevAA = p.isAntiAlias();
+        p.setAntiAlias(true);
+        p.setTypeface(bold ? NORMAL_BOLD : NORMAL_REGULAR);
+        p.setTextSize(textSize);
+        p.setFakeBoldText(false);
+        p.setTextAlign(Paint.Align.LEFT);
+        float shadowOff = Math.max(1.2f, textSize * 0.07f);
+        float emojiSz = textSize * 1.18f;
+        float curX = x;
+        for (String tok : tokenizeRich(line)) {
+            GardenModels.PixelEmoji emoji = GardenModels.PixelEmoji.findByCode(tok);
+            if (emoji != null) {
+                drawEmoji(c, p, emoji, curX + 1f, y - emojiSz * 0.84f, emojiSz);
+                p.setAntiAlias(true);
+                p.setTypeface(bold ? NORMAL_BOLD : NORMAL_REGULAR);
+                p.setTextSize(textSize);
+                curX += emojiSz + 2f;
+            } else {
+                p.setColor(0xbb141913);
+                c.drawText(tok, curX + shadowOff, y + shadowOff, p);
+                p.setColor(color);
+                c.drawText(tok, curX, y, p);
+                curX += p.measureText(tok);
+            }
+        }
+        p.setAntiAlias(prevAA);
     }
 }

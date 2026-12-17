@@ -12,8 +12,49 @@ import java.util.Locale;
 public final class ChatPanelRenderer {
     private static final SimpleDateFormat TIME_FMT = new SimpleDateFormat("HH:mm", Locale.US);
 
+    public float computePopupWidth(Paint p, int w, List<CloudGiftClient.ChatMessage> messages, String chatDraft) {
+        float minW = Math.min(540f, w - 28f);
+        float maxW = Math.min(w - 18f, 780f);
+        if (maxW <= minW) return minW;
+        float neededTextW = 0f;
+        if (chatDraft != null && !chatDraft.trim().isEmpty()) {
+            neededTextW = Math.max(neededTextW, PixelArtDraw.measureRichLineWidth(p, chatDraft.trim(), 14.5f, false) + 180f);
+        }
+        if (messages != null) {
+            for (CloudGiftClient.ChatMessage m : messages) {
+                if (m == null || m.message == null) continue;
+                float lw = PixelArtDraw.measureRichLineWidth(p, m.message, 15.2f, false) + 86f;
+                if (lw > neededTextW) neededTextW = lw;
+            }
+        }
+        return Math.max(minW, Math.min(maxW, neededTextW));
+    }
+
+    public float computeMaxScroll(Paint p, int w, int h, List<CloudGiftClient.ChatMessage> messages, String chatDraft) {
+        if (messages == null || messages.isEmpty()) return 0f;
+        float pw = computePopupWidth(p, w, messages, chatDraft);
+        float ph = Math.min(380f, h - 134f);
+        float y = (h - ph) * 0.5f - 8f;
+        float listT = y + 56f + 38f + 6f;
+        float inputY = y + ph - 78f;
+        float emojiTop = inputY - 36f;
+        float listB = emojiTop - 5f;
+        float contentH = measureTotalMessagesHeight(p, messages, pw - 68f);
+        return Math.max(0f, contentH - (listB - listT));
+    }
+
+    private float measureTotalMessagesHeight(Paint p, List<CloudGiftClient.ChatMessage> messages, float textMaxW) {
+        float total = 0f;
+        for (CloudGiftClient.ChatMessage m : messages) {
+            List<String> lines = PixelArtDraw.wrapRichLines(p, m.message == null ? "" : m.message, textMaxW, 15.2f, false);
+            float cardH = 30f + Math.max(1, lines.size()) * 19f + 8f;
+            total += cardH + 5f;
+        }
+        return total;
+    }
+
     public void draw(Canvas c, Paint p, GardenPersistence.GameData data, int w, int h,
-                     int scrollOffset, List<CloudGiftClient.ChatMessage> messages,
+                     float scrollPx, List<CloudGiftClient.ChatMessage> messages,
                      String chatDraft, long cooldownRemainingMs,
                      String statusMessage, boolean busy) {
 
@@ -22,7 +63,7 @@ public final class ChatPanelRenderer {
         c.save();
         c.scale(ps, ps, w * 0.5f, h * 0.5f);
 
-        float pw = Math.min(600f, w - 28f);
+        float pw = computePopupWidth(p, w, messages, chatDraft);
         float ph = Math.min(380f, h - 134f);
         float x = (w - pw) * 0.5f;
         float y = (h - ph) * 0.5f - 8f;
@@ -49,59 +90,72 @@ public final class ChatPanelRenderer {
         // Chat message feed
         float listT = topY + topH + 6f;
         float inputY = y + ph - 78f;
-        float listB = inputY - 6f;
+        float emojiTop = inputY - 36f;
+        float listB = emojiTop - 5f;
 
         if (messages.isEmpty()) {
             PixelArtDraw.drawPixelFrame(c, p, x + 14, listT, x + pw - 14, listB,
                     0xff1e3220, 0xff111d13, 0xff446a45, 0xff162618, 2f);
-            PixelArtDraw.drawChatIcon(c, p, x + pw * 0.5f - 22f, listT + 30f, 44f);
+            PixelArtDraw.drawChatIcon(c, p, x + pw * 0.5f - 22f, listT + 16f, 44f);
             PixelArtDraw.drawNormalText(c, p, "NO GLOBAL MESSAGES YET",
-                    x + pw * 0.5f, listT + 100f, 17f, 0xffffe8a4, true, true);
-            PixelArtDraw.drawNormalText(c, p, "Tap below to chat! (5s cooldown)",
-                    x + pw * 0.5f, listT + 128f, 14.5f, 0xffc6e0b8, false, true);
+                    x + pw * 0.5f, listT + 84f, 16.5f, 0xffffe8a4, true, true);
+            PixelArtDraw.drawNormalText(c, p, "Tap below to chat! Tap any pixel emoji to insert.",
+                    x + pw * 0.5f, listT + 110f, 13.5f, 0xffc6e0b8, false, true);
         } else {
-            int maxVis = 3;
-            int total = messages.size();
-            int maxScroll = Math.max(0, total - maxVis);
-            int start = Math.max(0, Math.min(maxScroll, scrollOffset));
-            float rowH = (listB - listT) / maxVis - 4f;
+            float cardR = x + pw - 32f;
+            float textMaxW = (cardR - (x + 22f)) - 14f;
+            float contentH = measureTotalMessagesHeight(p, messages, textMaxW);
+            float viewH = listB - listT;
+            float maxScroll = Math.max(0f, contentH - viewH);
+            float scroll = Math.max(0f, Math.min(maxScroll, scrollPx));
 
-            for (int idx = 0; idx < maxVis; idx++) {
-                int r = start + idx;
-                if (r >= total) break;
+            c.save();
+            c.clipRect(x + 12f, listT, x + pw - 28f, listB);
+            float curY = listT - scroll;
+            for (int r = 0; r < messages.size(); r++) {
                 CloudGiftClient.ChatMessage m = messages.get(r);
-                boolean isMe = data.cloudId != null && data.cloudId.equalsIgnoreCase(m.senderCloudId);
-                float iy = listT + idx * (rowH + 4f);
-
-                PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 56, iy + rowH,
-                        isMe ? 0xff2b472d : 0xff1f3422,
-                        0xff121e14,
-                        isMe ? 0xff7fb85c : 0xff436844,
-                        0xff162618, 2f);
-
-                String timeStr = TIME_FMT.format(new Date(m.createdAtMs));
-                String header = (isMe ? "[YOU] " : "") + m.senderDisplayName + " (Lv." + m.senderLevel + ")";
-                PixelArtDraw.drawNormalText(c, p, header, x + 22, iy + 20f,
-                        14f, isMe ? 0xffffe57a : 0xff9ef07a, true, false);
-                PixelArtDraw.drawNormalText(c, p, timeStr, x + pw - 82, iy + 20f,
-                        12.5f, 0xffa8c89e, false, true);
-
                 String body = m.message == null ? "" : m.message;
-                String[] lines = wrapTwoLines(p, body, pw - 92f, 15.5f);
-                PixelArtDraw.drawNormalText(c, p, lines[0], x + 22, iy + 40f,
-                        15.5f, 0xffffffff, false, false);
-                if (lines[1] != null && !lines[1].isEmpty()) {
-                    PixelArtDraw.drawNormalText(c, p, lines[1], x + 22, iy + 58f,
-                            15.5f, 0xffffffff, false, false);
+                List<String> lines = PixelArtDraw.wrapRichLines(p, body, textMaxW, 15.2f, false);
+                float cardH = 30f + Math.max(1, lines.size()) * 19f + 8f;
+                if (curY + cardH >= listT - 4f && curY <= listB + 4f) {
+                    boolean isMe = data.cloudId != null && data.cloudId.equalsIgnoreCase(m.senderCloudId);
+                    PixelArtDraw.drawPixelFrame(c, p, x + 14, curY, cardR, curY + cardH,
+                            isMe ? 0xff2b472d : 0xff1f3422,
+                            0xff121e14,
+                            isMe ? 0xff7fb85c : 0xff436844,
+                            0xff162618, 2f);
+
+                    String timeStr = TIME_FMT.format(new Date(m.createdAtMs));
+                    String header = (isMe ? "[YOU] " : "") + m.senderDisplayName + " (Lv." + m.senderLevel + ")";
+                    PixelArtDraw.drawNormalText(c, p, header, x + 22, curY + 20f,
+                            13.8f, isMe ? 0xffffe57a : 0xff9ef07a, true, false);
+                    PixelArtDraw.drawNormalText(c, p, timeStr, cardR - 34f, curY + 20f,
+                            12.2f, 0xffa8c89e, false, true);
+
+                    float ly = curY + 41f;
+                    for (String ln : lines) {
+                        PixelArtDraw.drawRichLine(c, p, ln, x + 22, ly, 15.2f, 0xffffffff, false);
+                        ly += 19f;
+                    }
                 }
+                curY += cardH + 5f;
             }
+            c.restore();
 
-            PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listT, x + pw - 14, listT + 58, start > 0, start == 0);
-            PixelArtDraw.drawNormalText(c, p, "UP", x + pw - 32, listT + 35, 12.5f, 0xffffffff, true, true);
+            PixelArtDraw.drawScrollBarLine(c, p, x + pw - 23f, listT, x + pw - 15f, listB,
+                    scroll, maxScroll, viewH, contentH);
+        }
 
-            boolean canDown = start < maxScroll;
-            PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listB - 58, x + pw - 14, listB, canDown, !canDown);
-            PixelArtDraw.drawNormalText(c, p, "DN", x + pw - 32, listB - 23, 12.5f, 0xffffffff, true, true);
+        // 10 Built-in Pixel Emoji Picker Strip
+        GardenModels.PixelEmoji[] emojis = GardenModels.PixelEmoji.values();
+        float eGap = 4f;
+        float eSlotW = (pw - 28f - eGap * (emojis.length - 1)) / emojis.length;
+        for (int i = 0; i < emojis.length; i++) {
+            float ex = x + 14f + i * (eSlotW + eGap);
+            PixelArtDraw.drawPixelFrame(c, p, ex, emojiTop, ex + eSlotW, emojiTop + 32f,
+                    0xff223824, 0xff111d13, 0xff4c754d, 0xff172719, 1.5f);
+            float iconSz = Math.min(24f, Math.min(eSlotW - 4f, 24f));
+            PixelArtDraw.drawEmoji(c, p, emojis[i], ex + (eSlotW - iconSz) * 0.5f, emojiTop + (32f - iconSz) * 0.5f, iconSz);
         }
 
         // Compose Bar: [TAP TO TYPE MESSAGE...] [SEND / WAIT Xs]
@@ -110,21 +164,16 @@ public final class ChatPanelRenderer {
                 0xff162417, 0xff0d150e, 0xff5a8a5b, 0xff172719, 2f);
         boolean hasDraft = chatDraft != null && !chatDraft.trim().isEmpty();
         String draftShown = hasDraft ? chatDraft.trim() : "TAP TO TYPE MESSAGE...";
-        boolean prevAA = p.isAntiAlias();
-        p.setAntiAlias(true);
-        p.setTypeface(Typeface.SANS_SERIF);
-        p.setTextSize(14.5f);
         float maxDraftW = (pw - 138f) - 32f;
-        while (draftShown.length() > 6 && p.measureText(draftShown) > maxDraftW) {
+        while (draftShown.length() > 8 && PixelArtDraw.measureRichLineWidth(p, draftShown, 14.5f, false) > maxDraftW) {
             if (hasDraft) {
                 draftShown = "..." + draftShown.substring(4);
             } else {
                 draftShown = draftShown.substring(0, draftShown.length() - 4) + "...";
             }
         }
-        p.setAntiAlias(prevAA);
-        PixelArtDraw.drawNormalText(c, p, draftShown, x + 22, inputY + 26f,
-                14.5f, hasDraft ? 0xffffffff : 0xff9ec796, false, false);
+        PixelArtDraw.drawRichLine(c, p, draftShown, x + 22, inputY + 26f,
+                14.5f, hasDraft ? 0xffffffff : 0xff9ec796, false);
 
         boolean cooling = cooldownRemainingMs > 0L;
         int waitSec = (int) Math.ceil(cooldownRemainingMs / 1000.0);
@@ -147,45 +196,11 @@ public final class ChatPanelRenderer {
         } else if (statusMessage != null && !statusMessage.isEmpty()) {
             msg = statusMessage;
         } else {
-            msg = "GLOBAL CHAT READY - CAN CHAT EVERY 5 SECONDS";
+            msg = "GLOBAL CHAT READY - UP TO 400 CHARS + 10 PIXEL EMOJIS";
         }
         PixelArtDraw.drawNormalText(c, p, msg, x + pw * 0.5f, y + ph - 14, 12.5f,
                 cooling ? 0xffffdc7a : 0xffd5efc0, false, true);
 
         c.restore();
-    }
-
-    private static String[] wrapTwoLines(Paint p, String text, float maxWidth, float textSize) {
-        boolean prevAA = p.isAntiAlias();
-        p.setAntiAlias(true);
-        p.setTypeface(Typeface.SANS_SERIF);
-        p.setTextSize(textSize);
-        if (text == null) {
-            p.setAntiAlias(prevAA);
-            return new String[]{"", null};
-        }
-        String s = text.trim();
-        if (s.isEmpty() || p.measureText(s) <= maxWidth) {
-            p.setAntiAlias(prevAA);
-            return new String[]{s, null};
-        }
-        int split = s.length();
-        while (split > 1 && p.measureText(s.substring(0, split)) > maxWidth) {
-            split--;
-        }
-        int space = s.lastIndexOf(' ', split);
-        if (space > 4) {
-            split = space;
-        }
-        String line1 = s.substring(0, split).trim();
-        String rest = s.substring(split).trim();
-        if (p.measureText(rest) > maxWidth) {
-            while (rest.length() > 4 && p.measureText(rest + "...") > maxWidth) {
-                rest = rest.substring(0, rest.length() - 1);
-            }
-            rest = rest.trim() + "...";
-        }
-        p.setAntiAlias(prevAA);
-        return new String[]{line1, rest};
     }
 }

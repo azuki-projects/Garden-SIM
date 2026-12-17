@@ -65,15 +65,25 @@ public final class GardenModels {
         PERSIMMON("Persimmon", 21500, 1_380_000L, 1.10f, 3.50f, 23200, 24, 19),
         CLOUDBERRY("Cloudberry", 28000, 1_460_000L, 0.35f, 1.10f, 98000, 25, 20),
         BLACKBERRY("Blackberry", 36500, 1_540_000L, 0.45f, 1.45f, 96000, 26, 21),
-        BLOOD_ORANGE("Blood Orange", 47500, 1_620_000L, 1.60f, 5.00f, 36500, 27, 22),
-        AMBROSIA_MELON("Ambrosia Melon", 62000, 1_720_000L, 4.50f, 14.00f, 17800, 28, 23);
+        BLOOD_ORANGE("Blood Orange", 47500L, 1_620_000L, 1.60f, 5.00f, 36500L, 27, 22),
+        AMBROSIA_MELON("Ambrosia Melon", 62000L, 1_720_000L, 4.50f, 14.00f, 17800L, 28, 23),
+        NEBULA_PEAR("Nebula Pear", 450_000L, 1_820_000L, 1.50f, 4.50f, 220_000L, 29, 24),
+        CHRONO_BERRY("Chrono Berry", 2_500_000L, 1_920_000L, 0.80f, 2.40f, 3_500_000L, 30, 25),
+        SOLAR_MELON("Solar Melon", 15_000_000L, 2_040_000L, 5.00f, 15.00f, 4_200_000L, 31, 26),
+        ABYSSAL_GRAPE("Abyssal Grape", 85_000_000L, 2_160_000L, 1.20f, 3.60f, 95_000_000L, 32, 27),
+        STARLIGHT_FIG("Starlight Fig", 420_000_000L, 2_280_000L, 2.00f, 6.00f, 280_000_000L, 33, 28),
+        ASTRAL_PLUM("Astral Plum", 1_800_000_000L, 2_400_000L, 1.60f, 4.80f, 1_600_000_000L, 34, 29),
+        TITAN_PUMPKIN("Titan Pumpkin", 6_500_000_000L, 2_550_000L, 6.00f, 18.00f, 1_400_000_000L, 35, 30),
+        PRISM_PINEAPPLE("Prism Pineapple", 14_000_000_000L, 2_700_000L, 3.00f, 9.00f, 6_000_000_000L, 36, 31),
+        VOID_DURIAN("Void Durian", 22_000_000_000L, 2_850_000L, 4.00f, 12.00f, 6_500_000_000L, 37, 32),
+        INFINITY_PEACH("Infinity Peach", 32_000_000_000L, 3_000_000L, 2.50f, 7.50f, 16_000_000_000L, 38, 33);
 
         public final String displayName;
-        public final int seedCost;
+        public final long seedCost;
         public final long growMs;
         public final float minWeightKg;
         public final float maxWeightKg;
-        public final int pricePerKg;
+        public final long pricePerKg;
         public final int unlockLevel;
         public final boolean useExtrasSheet;
         public final int sproutTile;
@@ -83,21 +93,21 @@ public final class GardenModels {
         public final int pouchTile;
         public final int customArtId;
 
-        CropType(String displayName, int seedCost, long growMs, float minWeightKg, float maxWeightKg,
-                 int pricePerKg, int unlockLevel, boolean useExtrasSheet,
+        CropType(String displayName, long seedCost, long growMs, float minWeightKg, float maxWeightKg,
+                 long pricePerKg, int unlockLevel, boolean useExtrasSheet,
                  int sproutTile, int midTile, int ripeTile, int itemTile, int pouchTile) {
             this(displayName, seedCost, growMs, minWeightKg, maxWeightKg, pricePerKg, unlockLevel,
                     useExtrasSheet, sproutTile, midTile, ripeTile, itemTile, pouchTile, -1);
         }
 
-        CropType(String displayName, int seedCost, long growMs, float minWeightKg, float maxWeightKg,
-                 int pricePerKg, int unlockLevel, int customArtId) {
+        CropType(String displayName, long seedCost, long growMs, float minWeightKg, float maxWeightKg,
+                 long pricePerKg, int unlockLevel, int customArtId) {
             this(displayName, seedCost, growMs, minWeightKg, maxWeightKg, pricePerKg, unlockLevel,
                     false, -1, -1, -1, -1, -1, customArtId);
         }
 
-        CropType(String displayName, int seedCost, long growMs, float minWeightKg, float maxWeightKg,
-                 int pricePerKg, int unlockLevel, boolean useExtrasSheet,
+        CropType(String displayName, long seedCost, long growMs, float minWeightKg, float maxWeightKg,
+                 long pricePerKg, int unlockLevel, boolean useExtrasSheet,
                  int sproutTile, int midTile, int ripeTile, int itemTile, int pouchTile, int customArtId) {
             this.displayName = displayName;
             this.seedCost = seedCost;
@@ -113,6 +123,37 @@ public final class GardenModels {
             this.itemTile = itemTile;
             this.pouchTile = pouchTile;
             this.customArtId = customArtId;
+        }
+    }
+
+    public enum PixelEmoji {
+        HAPPY(":happy:", "Happy", 0),
+        LOVE(":love:", "Love", 1),
+        STAR(":star:", "Star", 2),
+        FIRE(":fire:", "Fire", 3),
+        LEAF(":leaf:", "Sprout", 4),
+        SUN(":sun:", "Sun", 5),
+        RAIN(":rain:", "Rain", 6),
+        COIN(":coin:", "Coin", 7),
+        CROWN(":crown:", "Crown", 8),
+        GG(":gg:", "GG", 9);
+
+        public final String code;
+        public final String label;
+        public final int spriteCol;
+
+        PixelEmoji(String code, String label, int spriteCol) {
+            this.code = code;
+            this.label = label;
+            this.spriteCol = spriteCol;
+        }
+
+        public static PixelEmoji findByCode(String token) {
+            if (token == null) return null;
+            for (PixelEmoji e : values()) {
+                if (e.code.equals(token)) return e;
+            }
+            return null;
         }
     }
 

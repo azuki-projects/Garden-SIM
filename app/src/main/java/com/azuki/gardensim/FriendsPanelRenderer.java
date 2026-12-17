@@ -17,16 +17,68 @@ public final class FriendsPanelRenderer {
 
     private static final SimpleDateFormat TIME_FMT = new SimpleDateFormat("HH:mm", Locale.US);
 
+    public float computeDmPopupWidth(Paint p, int w, List<CloudGiftClient.ChatMessage> dmMessages, String dmDraft) {
+        float minW = Math.min(540f, w - 28f);
+        float maxW = Math.min(w - 18f, 780f);
+        if (maxW <= minW) return minW;
+        float neededW = 0f;
+        if (dmDraft != null && !dmDraft.trim().isEmpty()) {
+            neededW = Math.max(neededW, PixelArtDraw.measureRichLineWidth(p, dmDraft.trim(), 14.5f, false) + 180f);
+        }
+        if (dmMessages != null) {
+            for (CloudGiftClient.ChatMessage m : dmMessages) {
+                if (m == null || m.message == null) continue;
+                float lw = PixelArtDraw.measureRichLineWidth(p, m.message, 15.0f, false) + 86f;
+                if (lw > neededW) neededW = lw;
+            }
+        }
+        return Math.max(minW, Math.min(maxW, neededW));
+    }
+
+    public float computeMaxScroll(int w, int h, int subTab, int itemCount) {
+        float ph = Math.min(380f, h - 134f);
+        float y = (h - ph) * 0.5f - 8f;
+        float bodyT = y + 58f + 40f + 8f;
+        float bodyB = y + ph - 36f;
+        float listT = (subTab == SUB_ADD_FRIEND) ? (bodyT + 44f) : (bodyT + 42f);
+        float rowH = 62f;
+        float contentH = itemCount * (rowH + 4f);
+        return Math.max(0f, contentH - (bodyB - listT));
+    }
+
+    public float computeMaxDmScroll(Paint p, int w, int h, List<CloudGiftClient.ChatMessage> messages, String dmDraft) {
+        if (messages == null || messages.isEmpty()) return 0f;
+        float pw = computeDmPopupWidth(p, w, messages, dmDraft);
+        float ph = Math.min(380f, h - 134f);
+        float y = (h - ph) * 0.5f - 8f;
+        float listT = y + 56f + 38f + 6f;
+        float inputY = y + ph - 78f;
+        float emojiTop = inputY - 36f;
+        float listB = emojiTop - 5f;
+        float contentH = measureTotalDmHeight(p, messages, pw - 68f);
+        return Math.max(0f, contentH - (listB - listT));
+    }
+
+    private float measureTotalDmHeight(Paint p, List<CloudGiftClient.ChatMessage> messages, float textMaxW) {
+        float total = 0f;
+        for (CloudGiftClient.ChatMessage m : messages) {
+            List<String> lines = PixelArtDraw.wrapRichLines(p, m.message == null ? "" : m.message, textMaxW, 15.0f, false);
+            float cardH = 30f + Math.max(1, lines.size()) * 19f + 8f;
+            total += cardH + 5f;
+        }
+        return total;
+    }
+
     public void draw(Canvas c, Paint p, Bitmap extras,
                      GardenPersistence.GameData data, int w, int h,
-                     int subTab, int scrollOffset,
+                     int subTab, float scrollPx,
                      List<CloudGiftClient.FriendEntry> friends,
                      List<CloudGiftClient.FriendRequestEntry> incoming,
                      List<CloudGiftClient.FriendRequestEntry> outgoing,
                      List<CloudGiftClient.DiscoverPlayerEntry> discoverPlayers,
                      String searchQuery,
                      CloudGiftClient.FriendEntry activeDmFriend,
-                     int dmScrollOffset,
+                     float dmScrollPx,
                      List<CloudGiftClient.ChatMessage> dmMessages,
                      String dmDraft, long dmCooldownRemainingMs,
                      String statusMessage, boolean busy) {
@@ -36,7 +88,9 @@ public final class FriendsPanelRenderer {
         c.save();
         c.scale(ps, ps, w * 0.5f, h * 0.5f);
 
-        float pw = Math.min(600f, w - 28f);
+        float pw = (activeDmFriend != null)
+                ? computeDmPopupWidth(p, w, dmMessages, dmDraft)
+                : Math.min(600f, w - 28f);
         float ph = Math.min(380f, h - 134f);
         float x = (w - pw) * 0.5f;
         float y = (h - ph) * 0.5f - 8f;
@@ -51,7 +105,7 @@ public final class FriendsPanelRenderer {
             PixelArtDraw.drawNormalText(c, p, "CHAT: " + titleName, x + 48, y + 36, 16.5f, 0xffffe8a4, true, false);
             GardenPanelRenderer.drawPopupHeaderControls(c, p, x + pw, y, ps);
 
-            drawPrivateChatView(c, p, data, x, y, pw, ph, activeDmFriend, dmScrollOffset,
+            drawPrivateChatView(c, p, data, x, y, pw, ph, activeDmFriend, dmScrollPx,
                     dmMessages, dmDraft, dmCooldownRemainingMs, statusMessage, busy);
             c.restore();
             return;
@@ -86,11 +140,11 @@ public final class FriendsPanelRenderer {
         float bodyB = y + ph - 36f;
 
         if (subTab == SUB_FRIENDS) {
-            drawFriendsTab(c, p, data, x, pw, bodyT, bodyB, scrollOffset, friends, busy);
+            drawFriendsTab(c, p, data, x, pw, bodyT, bodyB, scrollPx, friends, busy);
         } else if (subTab == SUB_REQUESTS) {
-            drawRequestsTab(c, p, x, pw, bodyT, bodyB, scrollOffset, incoming, outgoing, busy);
+            drawRequestsTab(c, p, x, pw, bodyT, bodyB, scrollPx, incoming, outgoing, busy);
         } else {
-            drawAddFriendTab(c, p, extras, data, x, pw, bodyT, bodyB, scrollOffset, discoverPlayers, searchQuery, busy);
+            drawAddFriendTab(c, p, extras, data, x, pw, bodyT, bodyB, scrollPx, discoverPlayers, searchQuery, busy);
         }
 
         PixelArtDraw.fillRect(c, p, x + 12, y + ph - 30, x + pw - 12, y + ph - 10, 0xaa172619);
@@ -100,7 +154,7 @@ public final class FriendsPanelRenderer {
     }
 
     private void drawFriendsTab(Canvas c, Paint p, GardenPersistence.GameData data,
-                                float x, float pw, float bodyT, float bodyB, int scroll,
+                                float x, float pw, float bodyT, float bodyB, float scrollPx,
                                 List<CloudGiftClient.FriendEntry> friends, boolean busy) {
         PixelArtDraw.drawPixelText(c, p, "TAP CHAT OR GIFT WITH YOUR FRIENDS!",
                 x + 16, bodyT + 22, 12f, 0xffffe599, true, false);
@@ -121,16 +175,21 @@ public final class FriendsPanelRenderer {
             return;
         }
 
-        int maxVis = 3;
-        int start = Math.max(0, Math.min(Math.max(0, friends.size() - maxVis), scroll));
-        float rowH = (bodyB - listT - 8f) / maxVis - 4f;
+        float rowH = 62f;
+        float step = rowH + 4f;
+        float contentH = friends.size() * step;
+        float viewH = bodyB - listT;
+        float maxScroll = Math.max(0f, contentH - viewH);
+        float scroll = Math.max(0f, Math.min(maxScroll, scrollPx));
+        float cardR = x + pw - 32f;
 
-        for (int idx = 0; idx < maxVis; idx++) {
-            int r = start + idx;
-            if (r >= friends.size()) break;
+        c.save();
+        c.clipRect(x + 12f, listT, x + pw - 28f, bodyB);
+        for (int r = 0; r < friends.size(); r++) {
+            float iy = listT + r * step - scroll;
+            if (iy + rowH < listT - 4f || iy > bodyB + 4f) continue;
             CloudGiftClient.FriendEntry f = friends.get(r);
-            float iy = listT + idx * (rowH + 4f);
-            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 56, iy + rowH,
+            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, cardR, iy + rowH,
                     0xff253e27, 0xff132014, 0xff466f47, 0xff192a1a, 2f);
 
             PixelArtDraw.drawFriendsIcon(c, p, x + 22, iy + (rowH - 28f) * 0.5f, 28f);
@@ -143,26 +202,23 @@ public final class FriendsPanelRenderer {
                     x + 56, iy + rowH * 0.78f, 11f, 0xffcbe2be, false, false);
 
             // Private CHAT + Direct GIFT + Remove DEL buttons
-            PixelArtDraw.drawGreenButton(c, p, x + pw - 246, iy + 6, x + pw - 178, iy + rowH - 6, !busy);
-            PixelArtDraw.drawPixelText(c, p, "CHAT", x + pw - 212, iy + rowH * 0.63f, 11.5f, 0xffa8ff8e, true, true);
+            PixelArtDraw.drawGreenButton(c, p, cardR - 190, iy + 6, cardR - 122, iy + rowH - 6, !busy);
+            PixelArtDraw.drawPixelText(c, p, "CHAT", cardR - 156, iy + rowH * 0.63f, 11.5f, 0xffa8ff8e, true, true);
 
-            PixelArtDraw.drawWoodButton(c, p, x + pw - 174, iy + 6, x + pw - 106, iy + rowH - 6, !busy, busy);
-            PixelArtDraw.drawPixelText(c, p, "GIFT", x + pw - 140, iy + rowH * 0.63f, 11.5f, 0xffffffff, true, true);
+            PixelArtDraw.drawWoodButton(c, p, cardR - 118, iy + 6, cardR - 50, iy + rowH - 6, !busy, busy);
+            PixelArtDraw.drawPixelText(c, p, "GIFT", cardR - 84, iy + rowH * 0.63f, 11.5f, 0xffffffff, true, true);
 
-            PixelArtDraw.drawWoodButton(c, p, x + pw - 102, iy + 6, x + pw - 62, iy + rowH - 6, false, busy);
-            PixelArtDraw.drawPixelText(c, p, "DEL", x + pw - 82, iy + rowH * 0.63f, 10.5f, 0xffffb3a0, true, true);
+            PixelArtDraw.drawWoodButton(c, p, cardR - 46, iy + 6, cardR - 6, iy + rowH - 6, false, busy);
+            PixelArtDraw.drawPixelText(c, p, "DEL", cardR - 26, iy + rowH * 0.63f, 10.5f, 0xffffb3a0, true, true);
         }
+        c.restore();
 
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listT, x + pw - 14, listT + 50, start > 0, start == 0);
-        PixelArtDraw.drawPixelText(c, p, "UP", x + pw - 32, listT + 31, 11.5f, 0xffffffff, true, true);
-
-        boolean canDown = start < friends.size() - maxVis;
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 50, bodyB - 52, x + pw - 14, bodyB - 2, canDown, !canDown);
-        PixelArtDraw.drawPixelText(c, p, "DN", x + pw - 32, bodyB - 21, 11.5f, 0xffffffff, true, true);
+        PixelArtDraw.drawScrollBarLine(c, p, x + pw - 23f, listT, x + pw - 15f, bodyB,
+                scroll, maxScroll, viewH, contentH);
     }
 
     private void drawRequestsTab(Canvas c, Paint p, float x, float pw,
-                                 float bodyT, float bodyB, int scroll,
+                                 float bodyT, float bodyB, float scrollPx,
                                  List<CloudGiftClient.FriendRequestEntry> incoming,
                                  List<CloudGiftClient.FriendRequestEntry> outgoing,
                                  boolean busy) {
@@ -185,20 +241,25 @@ public final class FriendsPanelRenderer {
             return;
         }
 
-        int maxVis = 3;
-        int start = Math.max(0, Math.min(Math.max(0, totalRows - maxVis), scroll));
-        float rowH = (bodyB - listT - 8f) / maxVis - 4f;
+        float rowH = 62f;
+        float step = rowH + 4f;
+        float contentH = totalRows * step;
+        float viewH = bodyB - listT;
+        float maxScroll = Math.max(0f, contentH - viewH);
+        float scroll = Math.max(0f, Math.min(maxScroll, scrollPx));
+        float cardR = x + pw - 32f;
 
-        for (int idx = 0; idx < maxVis; idx++) {
-            int r = start + idx;
-            if (r >= totalRows) break;
-            float iy = listT + idx * (rowH + 4f);
+        c.save();
+        c.clipRect(x + 12f, listT, x + pw - 28f, bodyB);
+        for (int r = 0; r < totalRows; r++) {
+            float iy = listT + r * step - scroll;
+            if (iy + rowH < listT - 4f || iy > bodyB + 4f) continue;
             boolean isIncoming = r < incoming.size();
             CloudGiftClient.FriendRequestEntry req = isIncoming
                     ? incoming.get(r)
                     : outgoing.get(r - incoming.size());
 
-            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 56, iy + rowH,
+            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, cardR, iy + rowH,
                     isIncoming ? 0xff2b472d : 0xff223824, 0xff132014,
                     isIncoming ? 0xff6fa85c : 0xff466f47, 0xff192a1a, 2f);
 
@@ -210,27 +271,24 @@ public final class FriendsPanelRenderer {
                     x + 24, iy + rowH * 0.78f, 11f, 0xffcbe2be, false, false);
 
             if (isIncoming) {
-                PixelArtDraw.drawGreenButton(c, p, x + pw - 216, iy + 6, x + pw - 122, iy + rowH - 6, !busy);
-                PixelArtDraw.drawPixelText(c, p, "ACCEPT", x + pw - 169, iy + rowH * 0.63f, 11.5f, 0xffffffff, true, true);
+                PixelArtDraw.drawGreenButton(c, p, cardR - 160, iy + 6, cardR - 66, iy + rowH - 6, !busy);
+                PixelArtDraw.drawPixelText(c, p, "ACCEPT", cardR - 113, iy + rowH * 0.63f, 11.5f, 0xffffffff, true, true);
 
-                PixelArtDraw.drawWoodButton(c, p, x + pw - 118, iy + 6, x + pw - 62, iy + rowH - 6, false, busy);
-                PixelArtDraw.drawPixelText(c, p, "NO", x + pw - 90, iy + rowH * 0.63f, 11.5f, 0xffffb3a0, true, true);
+                PixelArtDraw.drawWoodButton(c, p, cardR - 62, iy + 6, cardR - 6, iy + rowH - 6, false, busy);
+                PixelArtDraw.drawPixelText(c, p, "NO", cardR - 34, iy + rowH * 0.63f, 11.5f, 0xffffb3a0, true, true);
             } else {
-                PixelArtDraw.drawWoodButton(c, p, x + pw - 154, iy + 6, x + pw - 62, iy + rowH - 6, false, busy);
-                PixelArtDraw.drawPixelText(c, p, "CANCEL", x + pw - 108, iy + rowH * 0.63f, 11.5f, 0xffffffff, true, true);
+                PixelArtDraw.drawWoodButton(c, p, cardR - 98, iy + 6, cardR - 6, iy + rowH - 6, false, busy);
+                PixelArtDraw.drawPixelText(c, p, "CANCEL", cardR - 52, iy + rowH * 0.63f, 11.5f, 0xffffffff, true, true);
             }
         }
+        c.restore();
 
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listT, x + pw - 14, listT + 50, start > 0, start == 0);
-        PixelArtDraw.drawPixelText(c, p, "UP", x + pw - 32, listT + 31, 11.5f, 0xffffffff, true, true);
-
-        boolean canDown = start < totalRows - maxVis;
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 50, bodyB - 52, x + pw - 14, bodyB - 2, canDown, !canDown);
-        PixelArtDraw.drawPixelText(c, p, "DN", x + pw - 32, bodyB - 21, 11.5f, 0xffffffff, true, true);
+        PixelArtDraw.drawScrollBarLine(c, p, x + pw - 23f, listT, x + pw - 15f, bodyB,
+                scroll, maxScroll, viewH, contentH);
     }
 
     private void drawAddFriendTab(Canvas c, Paint p, Bitmap extras, GardenPersistence.GameData data,
-                                  float x, float pw, float bodyT, float bodyB, int scroll,
+                                  float x, float pw, float bodyT, float bodyB, float scrollPx,
                                   List<CloudGiftClient.DiscoverPlayerEntry> players,
                                   String searchQuery, boolean busy) {
         // Top Action Bar: Search Box | ADD BY ID | REFRESH
@@ -259,16 +317,21 @@ public final class FriendsPanelRenderer {
             return;
         }
 
-        int maxVis = 3;
-        int start = Math.max(0, Math.min(Math.max(0, players.size() - maxVis), scroll));
-        float rowH = (bodyB - listT - 8f) / maxVis - 4f;
+        float rowH = 62f;
+        float step = rowH + 4f;
+        float contentH = players.size() * step;
+        float viewH = bodyB - listT;
+        float maxScroll = Math.max(0f, contentH - viewH);
+        float scroll = Math.max(0f, Math.min(maxScroll, scrollPx));
+        float cardR = x + pw - 32f;
 
-        for (int idx = 0; idx < maxVis; idx++) {
-            int r = start + idx;
-            if (r >= players.size()) break;
+        c.save();
+        c.clipRect(x + 12f, listT, x + pw - 28f, bodyB);
+        for (int r = 0; r < players.size(); r++) {
+            float iy = listT + r * step - scroll;
+            if (iy + rowH < listT - 4f || iy > bodyB + 4f) continue;
             CloudGiftClient.DiscoverPlayerEntry u = players.get(r);
-            float iy = listT + idx * (rowH + 4f);
-            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 56, iy + rowH,
+            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, cardR, iy + rowH,
                     0xff253e27, 0xff132014, 0xff466f47, 0xff192a1a, 2f);
 
             PixelArtDraw.drawExtraIcon(c, extras, 7, 2, x + 22, iy + (rowH - 26f) * 0.5f, 26, 26, p);
@@ -279,31 +342,28 @@ public final class FriendsPanelRenderer {
                     x + 54, iy + rowH * 0.78f, 11f, 0xffcbe2be, false, false);
 
             if ("FRIEND".equals(u.relation)) {
-                PixelArtDraw.drawWoodButton(c, p, x + pw - 162, iy + 6, x + pw - 62, iy + rowH - 6, false, true);
-                PixelArtDraw.drawPixelText(c, p, "FRIEND", x + pw - 112, iy + rowH * 0.63f, 11.2f, 0xffa8f278, true, true);
+                PixelArtDraw.drawWoodButton(c, p, cardR - 106, iy + 6, cardR - 6, iy + rowH - 6, false, true);
+                PixelArtDraw.drawPixelText(c, p, "FRIEND", cardR - 56, iy + rowH * 0.63f, 11.2f, 0xffa8f278, true, true);
             } else if ("OUTGOING".equals(u.relation)) {
-                PixelArtDraw.drawWoodButton(c, p, x + pw - 162, iy + 6, x + pw - 62, iy + rowH - 6, false, true);
-                PixelArtDraw.drawPixelText(c, p, "SENT", x + pw - 112, iy + rowH * 0.63f, 11.5f, 0xffffe582, true, true);
+                PixelArtDraw.drawWoodButton(c, p, cardR - 106, iy + 6, cardR - 6, iy + rowH - 6, false, true);
+                PixelArtDraw.drawPixelText(c, p, "SENT", cardR - 56, iy + rowH * 0.63f, 11.5f, 0xffffe582, true, true);
             } else if ("INCOMING".equals(u.relation)) {
-                PixelArtDraw.drawGreenButton(c, p, x + pw - 162, iy + 6, x + pw - 62, iy + rowH - 6, !busy);
-                PixelArtDraw.drawPixelText(c, p, "ACCEPT", x + pw - 112, iy + rowH * 0.63f, 11.5f, 0xffffffff, true, true);
+                PixelArtDraw.drawGreenButton(c, p, cardR - 106, iy + 6, cardR - 6, iy + rowH - 6, !busy);
+                PixelArtDraw.drawPixelText(c, p, "ACCEPT", cardR - 56, iy + rowH * 0.63f, 11.5f, 0xffffffff, true, true);
             } else {
-                PixelArtDraw.drawGreenButton(c, p, x + pw - 162, iy + 6, x + pw - 62, iy + rowH - 6, !busy);
-                PixelArtDraw.drawPixelText(c, p, "+ ADD", x + pw - 112, iy + rowH * 0.63f, 12f, 0xffffffff, true, true);
+                PixelArtDraw.drawGreenButton(c, p, cardR - 106, iy + 6, cardR - 6, iy + rowH - 6, !busy);
+                PixelArtDraw.drawPixelText(c, p, "+ ADD", cardR - 56, iy + rowH * 0.63f, 12f, 0xffffffff, true, true);
             }
         }
+        c.restore();
 
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listT, x + pw - 14, listT + 50, start > 0, start == 0);
-        PixelArtDraw.drawPixelText(c, p, "UP", x + pw - 32, listT + 31, 11.5f, 0xffffffff, true, true);
-
-        boolean canDown = start < players.size() - maxVis;
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 50, bodyB - 52, x + pw - 14, bodyB - 2, canDown, !canDown);
-        PixelArtDraw.drawPixelText(c, p, "DN", x + pw - 32, bodyB - 21, 11.5f, 0xffffffff, true, true);
+        PixelArtDraw.drawScrollBarLine(c, p, x + pw - 23f, listT, x + pw - 15f, bodyB,
+                scroll, maxScroll, viewH, contentH);
     }
 
     private void drawPrivateChatView(Canvas c, Paint p, GardenPersistence.GameData data,
                                      float x, float y, float pw, float ph,
-                                     CloudGiftClient.FriendEntry friend, int scrollOffset,
+                                     CloudGiftClient.FriendEntry friend, float scrollPx,
                                      List<CloudGiftClient.ChatMessage> messages,
                                      String dmDraft, long cooldownRemainingMs,
                                      String statusMessage, boolean busy) {
@@ -327,59 +387,72 @@ public final class FriendsPanelRenderer {
 
         float listT = topY + topH + 6f;
         float inputY = y + ph - 78f;
-        float listB = inputY - 6f;
+        float emojiTop = inputY - 36f;
+        float listB = emojiTop - 5f;
 
         if (messages == null || messages.isEmpty()) {
             PixelArtDraw.drawPixelFrame(c, p, x + 14, listT, x + pw - 14, listB,
                     0xff1e3220, 0xff111d13, 0xff446a45, 0xff162618, 2f);
-            PixelArtDraw.drawChatIcon(c, p, x + pw * 0.5f - 22f, listT + 30f, 44f);
+            PixelArtDraw.drawChatIcon(c, p, x + pw * 0.5f - 22f, listT + 16f, 44f);
             PixelArtDraw.drawNormalText(c, p, "NO PRIVATE MESSAGES YET",
-                    x + pw * 0.5f, listT + 100f, 16.5f, 0xffffe8a4, true, true);
-            PixelArtDraw.drawNormalText(c, p, "Tap below to message " + friend.displayName + " privately!",
-                    x + pw * 0.5f, listT + 128f, 14f, 0xffc6e0b8, false, true);
+                    x + pw * 0.5f, listT + 82f, 16f, 0xffffe8a4, true, true);
+            PixelArtDraw.drawNormalText(c, p, "Tap below or pick a pixel emoji to message " + friend.displayName + "!",
+                    x + pw * 0.5f, listT + 108f, 13.5f, 0xffc6e0b8, false, true);
         } else {
-            int maxVis = 3;
-            int total = messages.size();
-            int maxScroll = Math.max(0, total - maxVis);
-            int start = Math.max(0, Math.min(maxScroll, scrollOffset));
-            float rowH = (listB - listT) / maxVis - 4f;
+            float cardR = x + pw - 32f;
+            float textMaxW = (cardR - (x + 22f)) - 14f;
+            float contentH = measureTotalDmHeight(p, messages, textMaxW);
+            float viewH = listB - listT;
+            float maxScroll = Math.max(0f, contentH - viewH);
+            float scroll = Math.max(0f, Math.min(maxScroll, scrollPx));
 
-            for (int idx = 0; idx < maxVis; idx++) {
-                int r = start + idx;
-                if (r >= total) break;
+            c.save();
+            c.clipRect(x + 12f, listT, x + pw - 28f, listB);
+            float curY = listT - scroll;
+            for (int r = 0; r < messages.size(); r++) {
                 CloudGiftClient.ChatMessage m = messages.get(r);
-                boolean isMe = data.cloudId != null && data.cloudId.equalsIgnoreCase(m.senderCloudId);
-                float iy = listT + idx * (rowH + 4f);
-
-                PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 56, iy + rowH,
-                        isMe ? 0xff2b472d : 0xff1f3422,
-                        0xff121e14,
-                        isMe ? 0xff7fb85c : 0xff436844,
-                        0xff162618, 2f);
-
-                String timeStr = TIME_FMT.format(new Date(m.createdAtMs));
-                String header = isMe ? "YOU" : (m.senderDisplayName + " (Lv." + m.senderLevel + ")");
-                PixelArtDraw.drawNormalText(c, p, header, x + 22, iy + 20f,
-                        13.8f, isMe ? 0xffffe57a : 0xff9ef07a, true, false);
-                PixelArtDraw.drawNormalText(c, p, timeStr, x + pw - 82, iy + 20f,
-                        12.5f, 0xffa8c89e, false, true);
-
                 String body = m.message == null ? "" : m.message;
-                String[] lines = wrapTwoLines(p, body, pw - 92f, 15.2f);
-                PixelArtDraw.drawNormalText(c, p, lines[0], x + 22, iy + 40f,
-                        15.2f, 0xffffffff, false, false);
-                if (lines[1] != null && !lines[1].isEmpty()) {
-                    PixelArtDraw.drawNormalText(c, p, lines[1], x + 22, iy + 58f,
-                            15.2f, 0xffffffff, false, false);
+                List<String> lines = PixelArtDraw.wrapRichLines(p, body, textMaxW, 15.0f, false);
+                float cardH = 30f + Math.max(1, lines.size()) * 19f + 8f;
+                if (curY + cardH >= listT - 4f && curY <= listB + 4f) {
+                    boolean isMe = data.cloudId != null && data.cloudId.equalsIgnoreCase(m.senderCloudId);
+                    PixelArtDraw.drawPixelFrame(c, p, x + 14, curY, cardR, curY + cardH,
+                            isMe ? 0xff2b472d : 0xff1f3422,
+                            0xff121e14,
+                            isMe ? 0xff7fb85c : 0xff436844,
+                            0xff162618, 2f);
+
+                    String timeStr = TIME_FMT.format(new Date(m.createdAtMs));
+                    String header = isMe ? "YOU" : (m.senderDisplayName + " (Lv." + m.senderLevel + ")");
+                    PixelArtDraw.drawNormalText(c, p, header, x + 22, curY + 20f,
+                            13.8f, isMe ? 0xffffe57a : 0xff9ef07a, true, false);
+                    PixelArtDraw.drawNormalText(c, p, timeStr, cardR - 34f, curY + 20f,
+                            12.2f, 0xffa8c89e, false, true);
+
+                    float ly = curY + 41f;
+                    for (String ln : lines) {
+                        PixelArtDraw.drawRichLine(c, p, ln, x + 22, ly, 15.0f, 0xffffffff, false);
+                        ly += 19f;
+                    }
                 }
+                curY += cardH + 5f;
             }
+            c.restore();
 
-            PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listT, x + pw - 14, listT + 58, start > 0, start == 0);
-            PixelArtDraw.drawNormalText(c, p, "UP", x + pw - 32, listT + 35, 12.5f, 0xffffffff, true, true);
+            PixelArtDraw.drawScrollBarLine(c, p, x + pw - 23f, listT, x + pw - 15f, listB,
+                    scroll, maxScroll, viewH, contentH);
+        }
 
-            boolean canDown = start < maxScroll;
-            PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listB - 58, x + pw - 14, listB, canDown, !canDown);
-            PixelArtDraw.drawNormalText(c, p, "DN", x + pw - 32, listB - 23, 12.5f, 0xffffffff, true, true);
+        // 10 Built-in Pixel Emoji Picker Strip
+        GardenModels.PixelEmoji[] emojis = GardenModels.PixelEmoji.values();
+        float eGap = 4f;
+        float eSlotW = (pw - 28f - eGap * (emojis.length - 1)) / emojis.length;
+        for (int i = 0; i < emojis.length; i++) {
+            float ex = x + 14f + i * (eSlotW + eGap);
+            PixelArtDraw.drawPixelFrame(c, p, ex, emojiTop, ex + eSlotW, emojiTop + 32f,
+                    0xff223824, 0xff111d13, 0xff4c754d, 0xff172719, 1.5f);
+            float iconSz = Math.min(24f, Math.min(eSlotW - 4f, 24f));
+            PixelArtDraw.drawEmoji(c, p, emojis[i], ex + (eSlotW - iconSz) * 0.5f, emojiTop + (32f - iconSz) * 0.5f, iconSz);
         }
 
         // Compose Bar
@@ -388,21 +461,16 @@ public final class FriendsPanelRenderer {
                 0xff162417, 0xff0d150e, 0xff5a8a5b, 0xff172719, 2f);
         boolean hasDraft = dmDraft != null && !dmDraft.trim().isEmpty();
         String draftShown = hasDraft ? dmDraft.trim() : "TAP TO TYPE PRIVATE MESSAGE...";
-        boolean prevAA = p.isAntiAlias();
-        p.setAntiAlias(true);
-        p.setTypeface(Typeface.SANS_SERIF);
-        p.setTextSize(14.5f);
         float maxDraftW = (pw - 138f) - 32f;
-        while (draftShown.length() > 6 && p.measureText(draftShown) > maxDraftW) {
+        while (draftShown.length() > 8 && PixelArtDraw.measureRichLineWidth(p, draftShown, 14.5f, false) > maxDraftW) {
             if (hasDraft) {
                 draftShown = "..." + draftShown.substring(4);
             } else {
                 draftShown = draftShown.substring(0, draftShown.length() - 4) + "...";
             }
         }
-        p.setAntiAlias(prevAA);
-        PixelArtDraw.drawNormalText(c, p, draftShown, x + 22, inputY + 26f,
-                14.5f, hasDraft ? 0xffffffff : 0xff9ec796, false, false);
+        PixelArtDraw.drawRichLine(c, p, draftShown, x + 22, inputY + 26f,
+                14.5f, hasDraft ? 0xffffffff : 0xff9ec796, false);
 
         boolean cooling = cooldownRemainingMs > 0L;
         int waitSec = (int) Math.ceil(cooldownRemainingMs / 1000.0);
@@ -422,39 +490,5 @@ public final class FriendsPanelRenderer {
                 : ("PRIVATE CHAT WITH " + friend.displayName.toUpperCase(Locale.US))));
         PixelArtDraw.drawNormalText(c, p, msg, x + pw * 0.5f, y + ph - 14, 12f,
                 cooling ? 0xffffdc7a : 0xffd5efc0, false, true);
-    }
-
-    private static String[] wrapTwoLines(Paint p, String text, float maxWidth, float textSize) {
-        boolean prevAA = p.isAntiAlias();
-        p.setAntiAlias(true);
-        p.setTypeface(Typeface.SANS_SERIF);
-        p.setTextSize(textSize);
-        if (text == null) {
-            p.setAntiAlias(prevAA);
-            return new String[]{"", null};
-        }
-        String s = text.trim();
-        if (s.isEmpty() || p.measureText(s) <= maxWidth) {
-            p.setAntiAlias(prevAA);
-            return new String[]{s, null};
-        }
-        int split = s.length();
-        while (split > 1 && p.measureText(s.substring(0, split)) > maxWidth) {
-            split--;
-        }
-        int space = s.lastIndexOf(' ', split);
-        if (space > 4) {
-            split = space;
-        }
-        String line1 = s.substring(0, split).trim();
-        String rest = s.substring(split).trim();
-        if (p.measureText(rest) > maxWidth) {
-            while (rest.length() > 4 && p.measureText(rest + "...") > maxWidth) {
-                rest = rest.substring(0, rest.length() - 1);
-            }
-            rest = rest.trim() + "...";
-        }
-        p.setAntiAlias(prevAA);
-        return new String[]{line1, rest};
     }
 }

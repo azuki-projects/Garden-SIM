@@ -86,8 +86,8 @@ public class MainActivity extends Activity {
         inlineInputField.setVisibility(View.GONE);
         inlineInputField.setSingleLine(true);
         inlineInputField.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        inlineInputField.setTextColor(0xffffffff);
-        inlineInputField.setHintTextColor(0xff9ec796);
+        inlineInputField.setTextColor(0xff000000);
+        inlineInputField.setHintTextColor(0xff5a6656);
         inlineInputField.setTypeface(android.graphics.Typeface.SANS_SERIF);
         inlineInputField.setIncludeFontPadding(false);
         inlineInputField.setOnEditorActionListener((v, actionId, event) -> {
@@ -288,8 +288,8 @@ public class MainActivity extends Activity {
         int top = Math.max(4, Math.min(rootH - boxH - 4, Math.round(screenT)));
 
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xff162417);
-        bg.setStroke(Math.max(2, Math.round(2f * density)), 0xffa8f278);
+        bg.setColor(0xfff4efd6);
+        bg.setStroke(Math.max(2, Math.round(2f * density)), 0xff5a8a4b);
         bg.setCornerRadius(0f);
         inlineInputField.setBackground(bg);
 

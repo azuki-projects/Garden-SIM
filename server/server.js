@@ -51,7 +51,7 @@ function sanitizeMessage(msg) {
 
 function sanitizeChatMessage(msg) {
   if (typeof msg !== 'string') return '';
-  return msg.replace(/[\r\n\t<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+  return msg.replace(/[\r\n\t<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400);
 }
 
 function extractBearer(req) {
@@ -96,6 +96,8 @@ async function connectMongo() {
   dmCol = db.collection('private_messages');
 
   await playersCol.createIndex({ cloudId: 1 }, { unique: true });
+  await playersCol.createIndex({ 'farmState.level': -1 });
+  await playersCol.createIndex({ 'farmState.coins': -1 });
   await playersCol.createIndex({ 'farmState.totalKgHarvested': -1 });
   await giftsCol.createIndex({ recipientCloudId: 1, status: 1, createdAt: -1 });
   await friendsCol.createIndex({ pairKey: 1 }, { unique: true });
@@ -616,10 +618,23 @@ app.get('/api/players/lookup/:cloudId', requireDb, async (req, res) => {
 });
 
 /**
- * Global Leaderboard ranked by Total Weight Harvested (kg), then Level & Coins.
+ * Global Leaderboard (Top 20) ranked by Level, Coins, or Total Weight Harvested (kg).
  */
 app.get('/api/leaderboard', requireDb, async (req, res) => {
   try {
+    const rawSort = String(req.query.sort || 'level').trim().toLowerCase();
+    const rawLimit = Number(req.query.limit || 20);
+    const limit = Math.max(1, Math.min(20, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 20));
+    let sortSpec = { 'farmState.level': -1, 'farmState.coins': -1, 'farmState.totalKgHarvested': -1 };
+    let sortMode = 'level';
+    if (rawSort === 'coin' || rawSort === 'coins') {
+      sortSpec = { 'farmState.coins': -1, 'farmState.level': -1, 'farmState.totalKgHarvested': -1 };
+      sortMode = 'coins';
+    } else if (rawSort === 'kg' || rawSort === 'weight') {
+      sortSpec = { 'farmState.totalKgHarvested': -1, 'farmState.level': -1, 'farmState.coins': -1 };
+      sortMode = 'kg';
+    }
+
     const docs = await playersCol
       .find(
         {},
@@ -635,12 +650,13 @@ app.get('/api/leaderboard', requireDb, async (req, res) => {
           },
         }
       )
-      .sort({ 'farmState.totalKgHarvested': -1, 'farmState.level': -1, 'farmState.coins': -1 })
-      .limit(25)
+      .sort(sortSpec)
+      .limit(limit)
       .toArray();
 
     return res.json(attachUpdateCheck(req, {
       ok: true,
+      sortMode,
       entries: docs.map((p, idx) => ({
         rank: idx + 1,
         cloudId: p.cloudId,
@@ -707,7 +723,7 @@ app.post('/api/gifts/send', requireDb, async (req, res) => {
         ? Math.min(1e300, Math.floor(rawAmount))
         : Math.max(1, Math.min(9999, Math.floor(rawAmount)));
 
-      const cropIndex = Math.max(0, Math.min(35, Math.floor(Number(raw.cropIndex || 0))));
+      const cropIndex = Math.max(0, Math.min(45, Math.floor(Number(raw.cropIndex || 0))));
       const rawWeight = Number(raw.weightKg ?? 0.5);
       const weightKg = Number.isFinite(rawWeight)
         ? Math.max(0.1, Math.min(500, Math.round(rawWeight * 100) / 100))
@@ -717,7 +733,7 @@ app.post('/api/gifts/send', requireDb, async (req, res) => {
         : 'NORMAL';
       const rawMask = Number(raw.mutationsMask || 0);
       const mutationsMask = giftType === 'CROP' && Number.isFinite(rawMask)
-        ? Math.max(0, Math.min(1023, Math.floor(rawMask)))
+        ? Math.max(0, Math.min(1048575, Math.floor(rawMask)))
         : 0;
 
       docs.push({

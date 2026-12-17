@@ -250,7 +250,7 @@ public final class LoadingSceneRenderer {
         PixelArtDraw.fillRect(c, p, newBannerL, newBannerT, newBannerR, newBannerB, 0xd8213a23);
         PixelArtDraw.strokeRect(c, p, newBannerL, newBannerT, newBannerR, newBannerB, 0xff7cc949, 2f);
         PixelArtDraw.drawPixelText(c, p,
-                "NEW IN v" + BuildConfig.VERSION_NAME + ": 20 Mutations & Events • PNG Effects • World Grass  (Tap)",
+                "NEW IN v" + BuildConfig.VERSION_NAME + ": Smooth Scroll • Pixel Emojis • 3 Leaderboards • 100B Crops  (Tap)",
                 w * 0.5f, newBannerT + 18f, 11.4f, 0xfffff0a8, true, true);
 
         PixelArtDraw.fillRect(c, p, fx, fy, fx + footW, fy + footH, 0xcc18281a);
@@ -288,16 +288,16 @@ public final class LoadingSceneRenderer {
                 closeWhatsNewT + 24f, 15f, 0xffffffff, true, true);
 
         float cy = my + 82f;
-        PixelArtDraw.drawPixelText(c, p, "1. Normal Readable UI Fonts", mx + 24, cy, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Clean normal text everywhere (pixel title kept on loading screen).",
+        PixelArtDraw.drawPixelText(c, p, "1. Smooth Scrollbars & Auto-Wide Chat + 10 Pixel Emojis", mx + 24, cy, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Drag lists with scrollbar lines; long chat widens automatically with crisp #000 typing.",
                 mx + 24, cy + 20f, 12.2f, 0xfff2f6ea, false, false);
 
-        PixelArtDraw.drawPixelText(c, p, "2. World-Locked Grass Map", mx + 24, cy + 56f, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Textured meadow grass stays anchored to the barn and plots.",
+        PixelArtDraw.drawPixelText(c, p, "2. 3-Mode Top 20 Leaderboards & Medals", mx + 24, cy + 56f, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Separate Top Level, Top Coin & Top KG rankings with Gold/Silver/Bronze medals.",
                 mx + 24, cy + 76f, 12.2f, 0xfff2f6ea, false, false);
 
-        PixelArtDraw.drawPixelText(c, p, "3. +10 Mutations & +10 Events", mx + 24, cy + 112f, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "20 total weather events & realistic PNG crop mutation effects.",
+        PixelArtDraw.drawPixelText(c, p, "3. 10 New Pixel Crops (Up to 100B) & Multi-Mutation", mx + 24, cy + 112f, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Unlock cosmic heirloom crops up to 100B coins and stack multiple mutations!",
                 mx + 24, cy + 132f, 12.2f, 0xfff2f6ea, false, false);
 
         PixelArtDraw.drawPixelText(c, p, "Tap anywhere to close", w * 0.5f, my + mh - 24f,

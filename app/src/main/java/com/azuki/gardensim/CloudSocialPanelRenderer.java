@@ -18,9 +18,13 @@ public final class CloudSocialPanelRenderer {
     public static final int GIFT_OPT_COMPOST = 2;
     public static final int GIFT_OPT_CROP = 3;
 
+    public static final int LB_MODE_LEVEL = 0;
+    public static final int LB_MODE_COIN = 1;
+    public static final int LB_MODE_KG = 2;
+
     public void draw(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
                      GardenPersistence.GameData data, int w, int h,
-                     int subTab, int scrollOffset,
+                     int subTab, int lbSortMode, float scrollPx,
                      List<CloudGiftClient.InboxGift> inbox,
                      List<CloudGiftClient.LeaderboardEntry> leaderboard,
                      String recipientId, String recipientPreview,
@@ -69,14 +73,14 @@ public final class CloudSocialPanelRenderer {
         float bodyB = y + ph - 36f;
 
         if (subTab == SUB_INBOX) {
-            drawInboxTab(c, p, kenney, extras, data, x, pw, bodyT, bodyB, scrollOffset, inbox, busy);
+            drawInboxTab(c, p, kenney, extras, data, x, pw, bodyT, bodyB, scrollPx, inbox, busy);
         } else if (subTab == SUB_SEND) {
             drawSendTab(c, p, kenney, extras, data, x, pw, bodyT, bodyB,
                     recipientId, recipientPreview, selectedGiftOpt,
                     giftSeedIndex, giftCropBasketIndex, giftCoinAmount, giftItemQty,
                     giftBundle, giftNote, busy);
         } else if (subTab == SUB_LEADERBOARD) {
-            drawLeaderboardTab(c, p, extras, data, x, pw, bodyT, bodyB, scrollOffset, leaderboard, busy);
+            drawLeaderboardTab(c, p, extras, data, x, pw, bodyT, bodyB, lbSortMode, scrollPx, leaderboard, busy);
         } else {
             drawProfileTab(c, p, data, x, pw, bodyT, bodyB, busy);
         }
@@ -87,9 +91,29 @@ public final class CloudSocialPanelRenderer {
         c.restore();
     }
 
+    public float getMaxSocialScroll(int w, int h, int subTab, int itemCount) {
+        float ph = Math.min(380f, h - 134f);
+        float y = (h - ph) * 0.5f - 8f;
+        float bodyT = y + 58f + 40f + 8f;
+        float bodyB = y + ph - 36f;
+        if (subTab == SUB_INBOX) {
+            float listT = bodyT + 42f;
+            float rowH = 62f;
+            float contentH = itemCount * (rowH + 4f);
+            return Math.max(0f, contentH - (bodyB - listT));
+        } else if (subTab == SUB_LEADERBOARD) {
+            int cap = Math.min(20, itemCount);
+            float listT = bodyT + 74f;
+            float rowH = 50f;
+            float contentH = cap * (rowH + 4f);
+            return Math.max(0f, contentH - (bodyB - listT));
+        }
+        return 0f;
+    }
+
     private void drawInboxTab(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
                               GardenPersistence.GameData data, float x, float pw,
-                              float bodyT, float bodyB, int scroll,
+                              float bodyT, float bodyB, float scrollPx,
                               List<CloudGiftClient.InboxGift> inbox, boolean busy) {
         PixelArtDraw.drawPixelText(c, p, "MY ID: " + data.cloudId + " (" + data.displayName + ")",
                 x + 16, bodyT + 22, 12.5f, 0xffffe599, true, false);
@@ -114,16 +138,21 @@ public final class CloudSocialPanelRenderer {
             return;
         }
 
-        int maxVis = 3;
-        int start = Math.max(0, Math.min(Math.max(0, inbox.size() - maxVis), scroll));
-        float rowH = (bodyB - listT - 8f) / maxVis - 4f;
+        float rowH = 62f;
+        float step = rowH + 4f;
+        float contentH = inbox.size() * step;
+        float viewH = bodyB - listT;
+        float maxScroll = Math.max(0f, contentH - viewH);
+        float scroll = Math.max(0f, Math.min(maxScroll, scrollPx));
+        float cardR = x + pw - 32f;
 
-        for (int idx = 0; idx < maxVis; idx++) {
-            int r = start + idx;
-            if (r >= inbox.size()) break;
+        c.save();
+        c.clipRect(x + 12f, listT, x + pw - 28f, bodyB);
+        for (int r = 0; r < inbox.size(); r++) {
+            float iy = listT + r * step - scroll;
+            if (iy + rowH < listT - 4f || iy > bodyB + 4f) continue;
             CloudGiftClient.InboxGift g = inbox.get(r);
-            float iy = listT + idx * (rowH + 4f);
-            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 56, iy + rowH,
+            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, cardR, iy + rowH,
                     0xff253e27, 0xff132014, 0xff466f47, 0xff192a1a, 2f);
 
             drawGiftIcon(c, p, kenney, extras, g.giftType, g.cropIndex, g.mutationsMask,
@@ -134,72 +163,113 @@ public final class CloudSocialPanelRenderer {
             if (!g.message.isEmpty()) fromStr += " - " + g.message;
             PixelArtDraw.drawPixelText(c, p, fromStr, x + 62, iy + rowH * 0.79f, 10.8f, 0xffcbe2be, false, false);
 
-            PixelArtDraw.drawGreenButton(c, p, x + pw - 150, iy + 5, x + pw - 62, iy + rowH - 5, !busy);
-            PixelArtDraw.drawPixelText(c, p, "CLAIM", x + pw - 106, iy + rowH * 0.63f, 12.2f, 0xffffffff, true, true);
+            PixelArtDraw.drawGreenButton(c, p, cardR - 94, iy + 5, cardR - 6, iy + rowH - 5, !busy);
+            PixelArtDraw.drawPixelText(c, p, "CLAIM", cardR - 50, iy + rowH * 0.63f, 12.2f, 0xffffffff, true, true);
         }
+        c.restore();
 
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listT, x + pw - 14, listT + 50, start > 0, start == 0);
-        PixelArtDraw.drawPixelText(c, p, "UP", x + pw - 32, listT + 31, 11.5f, 0xffffffff, true, true);
-
-        boolean canDown = start < inbox.size() - maxVis;
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 50, bodyB - 52, x + pw - 14, bodyB - 2, canDown, !canDown);
-        PixelArtDraw.drawPixelText(c, p, "DN", x + pw - 32, bodyB - 21, 11.5f, 0xffffffff, true, true);
+        PixelArtDraw.drawScrollBarLine(c, p, x + pw - 23f, listT, x + pw - 15f, bodyB,
+                scroll, maxScroll, viewH, contentH);
     }
 
     private void drawLeaderboardTab(Canvas c, Paint p, Bitmap extras,
                                     GardenPersistence.GameData data, float x, float pw,
-                                    float bodyT, float bodyB, int scroll,
+                                    float bodyT, float bodyB, int lbSortMode, float scrollPx,
                                     List<CloudGiftClient.LeaderboardEntry> entries, boolean busy) {
-        PixelArtDraw.drawExtraIcon(c, extras, 7, 2, x + 16, bodyT + 2, 28, 28, p);
-        PixelArtDraw.drawPixelText(c, p, "GLOBAL HARVEST WEIGHT LEADERBOARD",
-                x + 50, bodyT + 22, 13.5f, 0xffffe599, true, false);
+        PixelArtDraw.drawExtraIcon(c, extras, 7, 2, x + 16, bodyT + 2, 26, 26, p);
+        String lbTitle = lbSortMode == LB_MODE_COIN
+                ? "TOP 20 RICHEST FARMERS"
+                : (lbSortMode == LB_MODE_KG ? "TOP 20 HARVEST WEIGHT" : "TOP 20 HIGHEST LEVEL");
+        PixelArtDraw.drawPixelText(c, p, lbTitle, x + 48, bodyT + 21, 13.5f, 0xffffe599, true, false);
 
-        PixelArtDraw.drawGreenButton(c, p, x + pw - 134, bodyT, x + pw - 14, bodyT + 34, !busy);
-        PixelArtDraw.drawPixelText(c, p, "REFRESH", x + pw - 74, bodyT + 22, 12f, 0xffffffff, true, true);
+        PixelArtDraw.drawGreenButton(c, p, x + pw - 134, bodyT, x + pw - 14, bodyT + 32, !busy);
+        PixelArtDraw.drawPixelText(c, p, "REFRESH", x + pw - 74, bodyT + 21, 12f, 0xffffffff, true, true);
 
-        float listT = bodyT + 40f;
+        // 3 Leaderboard mode buttons: TOP LEVEL | TOP COIN | TOP KG
+        float modeY = bodyT + 36f;
+        float modeH = 32f;
+        float modeW = (pw - 36f) / 3f;
+        String[] modeLabels = {"TOP LEVEL", "TOP COIN", "TOP KG"};
+        for (int i = 0; i < 3; i++) {
+            float mx = x + 14f + i * (modeW + 4f);
+            if (lbSortMode == i) {
+                PixelArtDraw.drawWoodButton(c, p, mx, modeY, mx + modeW, modeY + modeH, true, false);
+            } else {
+                PixelArtDraw.drawGreenButton(c, p, mx, modeY, mx + modeW, modeY + modeH, false);
+            }
+            PixelArtDraw.drawPixelText(c, p, modeLabels[i], mx + modeW * 0.5f, modeY + 21f,
+                    11.5f, lbSortMode == i ? 0xfffff2a6 : 0xffe6f2dc, true, true);
+        }
+
+        float listT = bodyT + 74f;
         if (entries.isEmpty()) {
             PixelArtDraw.drawPixelFrame(c, p, x + 14, listT, x + pw - 14, bodyB,
                     0xff223824, 0xff121e14, 0xff446a45, 0xff182819, 2f);
-            PixelArtDraw.drawPixelText(c, p, "YOUR LOCAL RECORD", x + pw * 0.5f, listT + 42f, 14.5f, 0xffffe8a4, true, true);
+            PixelArtDraw.drawPixelText(c, p, "YOUR LOCAL RECORD", x + pw * 0.5f, listT + 38f, 14.5f, 0xffffe8a4, true, true);
             PixelArtDraw.drawPixelText(c, p,
-                    String.format(Locale.US, "%s (%s) - LV.%d - %.2f KG", data.displayName, data.cloudId, data.level, data.totalKgHarvested),
-                    x + pw * 0.5f, listT + 72f, 13.2f, 0xffffffff, true, true);
-            PixelArtDraw.drawPixelText(c, p, "Sync to MongoDB and tap REFRESH to view global rankings!",
-                    x + pw * 0.5f, listT + 104f, 11.8f, 0xffbfe0a8, false, true);
+                    String.format(Locale.US, "%s (%s) - LV.%d - %sG - %.2f KG",
+                            data.displayName, data.cloudId, data.level,
+                            GardenModels.formatCoins(data.coins), data.totalKgHarvested),
+                    x + pw * 0.5f, listT + 66f, 12.2f, 0xffffffff, true, true);
+            PixelArtDraw.drawPixelText(c, p, "Sync to MongoDB and tap REFRESH to view Top 20 global ranks!",
+                    x + pw * 0.5f, listT + 96f, 11.5f, 0xffbfe0a8, false, true);
             return;
         }
 
-        int maxVis = 4;
-        int start = Math.max(0, Math.min(Math.max(0, entries.size() - maxVis), scroll));
-        float rowH = (bodyB - listT - 8f) / maxVis - 4f;
+        int totalCap = Math.min(20, entries.size());
+        float rowH = 50f;
+        float step = rowH + 4f;
+        float contentH = totalCap * step;
+        float viewH = bodyB - listT;
+        float maxScroll = Math.max(0f, contentH - viewH);
+        float scroll = Math.max(0f, Math.min(maxScroll, scrollPx));
+        float cardR = x + pw - 32f;
 
-        for (int idx = 0; idx < maxVis; idx++) {
-            int r = start + idx;
-            if (r >= entries.size()) break;
+        c.save();
+        c.clipRect(x + 12f, listT, x + pw - 28f, bodyB);
+        for (int r = 0; r < totalCap; r++) {
+            float iy = listT + r * step - scroll;
+            if (iy + rowH < listT - 4f || iy > bodyB + 4f) continue;
             CloudGiftClient.LeaderboardEntry e = entries.get(r);
-            float iy = listT + idx * (rowH + 4f);
+            int displayRank = r + 1;
             boolean isMe = e.cloudId.equalsIgnoreCase(data.cloudId);
-            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 56, iy + rowH,
+            int borderCol = displayRank == 1 ? 0xffffd24a : (displayRank == 2 ? 0xffd5e2ee : (displayRank == 3 ? 0xffe09352 : (isMe ? 0xffa6e570 : 0xff466f47)));
+            PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, cardR, iy + rowH,
                     isMe ? 0xff486b3a : 0xff253e27, 0xff132014,
-                    isMe ? 0xffa6e570 : 0xff466f47, 0xff192a1a, 2f);
+                    borderCol, 0xff192a1a, 2f);
 
-            int rankCol = e.rank == 1 ? 0xffffdf59 : (e.rank == 2 ? 0xffdbe3ec : (e.rank == 3 ? 0xffe09b5c : 0xffbfe0a8));
-            PixelArtDraw.drawPixelText(c, p, "#" + e.rank, x + 36, iy + rowH * 0.63f, 14f, rankCol, true, true);
+            if (displayRank <= 3) {
+                PixelArtDraw.drawMedalBadge(c, p, displayRank, x + 36, iy + rowH * 0.52f, 30f);
+            } else {
+                PixelArtDraw.drawPixelText(c, p, "#" + displayRank, x + 36, iy + rowH * 0.62f, 13.5f, 0xffbfe0a8, true, true);
+            }
+
             PixelArtDraw.drawPixelText(c, p, e.displayName + " (" + e.cloudId + ")",
-                    x + 62, iy + rowH * 0.44f, 12.5f, 0xffffffff, true, false);
-            PixelArtDraw.drawPixelText(c, p, "LV." + e.level + " - " + e.plotCount + " PLOTS - " + GardenModels.formatCoins(e.coins) + "G",
-                    x + 62, iy + rowH * 0.80f, 10.8f, 0xffbfe0a8, false, false);
-            PixelArtDraw.drawPixelText(c, p, String.format(Locale.US, "%.1f KG", e.totalKg),
-                    x + pw - 96, iy + rowH * 0.63f, 13.5f, 0xffffe57a, true, true);
+                    x + 62, iy + rowH * 0.43f, 12.5f, 0xffffffff, true, false);
+
+            String subText;
+            String mainMetric;
+            int metricCol;
+            if (lbSortMode == LB_MODE_COIN) {
+                subText = String.format(Locale.US, "LV.%d  -  %.1f KG  -  %d PLOTS", e.level, e.totalKg, e.plotCount);
+                mainMetric = GardenModels.formatCoins(e.coins) + "G";
+                metricCol = 0xffffdc64;
+            } else if (lbSortMode == LB_MODE_KG) {
+                subText = String.format(Locale.US, "LV.%d  -  %sG  -  %d PLOTS", e.level, GardenModels.formatCoins(e.coins), e.plotCount);
+                mainMetric = String.format(Locale.US, "%.1f KG", e.totalKg);
+                metricCol = 0xff94f3ff;
+            } else {
+                subText = String.format(Locale.US, "%sG  -  %.1f KG  -  %d PLOTS", GardenModels.formatCoins(e.coins), e.totalKg, e.plotCount);
+                mainMetric = "LV." + e.level;
+                metricCol = 0xffa8f578;
+            }
+            PixelArtDraw.drawPixelText(c, p, subText, x + 62, iy + rowH * 0.80f, 10.6f, 0xffbfe0a8, false, false);
+            PixelArtDraw.drawPixelText(c, p, mainMetric, cardR - 54f, iy + rowH * 0.62f, 13.5f, metricCol, true, true);
         }
+        c.restore();
 
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listT, x + pw - 14, listT + 48, start > 0, start == 0);
-        PixelArtDraw.drawPixelText(c, p, "UP", x + pw - 32, listT + 30, 11.5f, 0xffffffff, true, true);
-
-        boolean canDown = start < entries.size() - maxVis;
-        PixelArtDraw.drawWoodButton(c, p, x + pw - 50, bodyB - 50, x + pw - 14, bodyB - 2, canDown, !canDown);
-        PixelArtDraw.drawPixelText(c, p, "DN", x + pw - 32, bodyB - 20, 11.5f, 0xffffffff, true, true);
+        PixelArtDraw.drawScrollBarLine(c, p, x + pw - 23f, listT, x + pw - 15f, bodyB,
+                scroll, maxScroll, viewH, contentH);
     }
 
     private void drawSendTab(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
