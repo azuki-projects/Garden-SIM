@@ -126,7 +126,8 @@ public final class CloudSocialPanelRenderer {
             PixelArtDraw.drawPixelFrame(c, p, x + 14, iy, x + pw - 56, iy + rowH,
                     0xff253e27, 0xff132014, 0xff466f47, 0xff192a1a, 2f);
 
-            drawGiftIcon(c, p, kenney, extras, g.giftType, g.cropIndex, x + 22, iy + (rowH - 32f) * 0.5f, 32f);
+            drawGiftIcon(c, p, kenney, extras, g.giftType, g.cropIndex, g.mutationsMask,
+                    x + 22, iy + (rowH - 32f) * 0.5f, 32f);
 
             PixelArtDraw.drawPixelText(c, p, formatGiftSummary(g), x + 62, iy + rowH * 0.42f, 12f, 0xffffe89e, true, false);
             String fromStr = "From: " + g.senderDisplayName + " (" + g.senderCloudId + ")";
@@ -331,16 +332,22 @@ public final class CloudSocialPanelRenderer {
                 PixelArtDraw.drawPixelText(c, p, "<", x + 37, pickY + 38, 14f, 0xffffffff, true, true);
 
                 PixelArtDraw.drawCropStage(c, kenney, extras, item.type, 3, x + 64, pickY + 14, 36, 36, p);
+                if (item.mutationsMask != 0) {
+                    PixelArtDraw.drawMutationOverlay(c, p, item.mutationsMask, x + 64, pickY + 14, 36, 36, 0f, bIdx);
+                }
+                String mutNote = item.mutationsMask != 0
+                        ? (" [" + GardenModels.MutationType.formatTags(item.mutationsMask, 2) + "]")
+                        : "";
                 PixelArtDraw.drawPixelText(c, p,
                         String.format(Locale.US, "%s%s - %.2f KG (%s)",
                                 item.favorite ? "FAV* " : "",
                                 item.type.displayName.toUpperCase(Locale.US), item.weightKg, item.quality.tag),
-                        x + 108, pickY + 28, 12f, item.favorite ? 0xffffe566 : item.quality.color, true, false);
+                        x + 108, pickY + 26, 11.5f, item.favorite ? 0xffffe566 : item.quality.color, true, false);
                 PixelArtDraw.drawPixelText(c, p,
                         item.favorite
                                 ? "FAVORITED (UNFAV IN STORAGE TO GIFT)"
-                                : ("STORAGE ITEM " + (bIdx + 1) + " OF " + data.basket.size() + " (TAP < / > TO PICK)"),
-                        x + 108, pickY + 48, 9.5f, item.favorite ? 0xffffb38a : 0xffbfe0a8, false, false);
+                                : ("STORAGE " + (bIdx + 1) + "/" + data.basket.size() + mutNote),
+                        x + 108, pickY + 47, 9.2f, item.favorite ? 0xffffb38a : 0xffbfe0a8, false, false);
 
                 PixelArtDraw.drawWoodButton(c, p, x + pw - 54, pickY + 14, x + pw - 20, pickY + 52, data.basket.size() > 1, data.basket.size() <= 1);
                 PixelArtDraw.drawPixelText(c, p, ">", x + pw - 37, pickY + 38, 14f, 0xffffffff, true, true);
@@ -427,7 +434,7 @@ public final class CloudSocialPanelRenderer {
     }
 
     private void drawGiftIcon(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
-                              String giftType, int cropIndex, float x, float y, float sz) {
+                              String giftType, int cropIndex, int mutationsMask, float x, float y, float sz) {
         if ("COINS".equals(giftType)) {
             PixelArtDraw.drawExtraIcon(c, extras, 7, 0, x, y, sz, sz, p);
         } else if ("COMPOST".equals(giftType)) {
@@ -438,6 +445,9 @@ public final class CloudSocialPanelRenderer {
         } else {
             GardenModels.CropType ct = GardenModels.CropType.values()[Math.max(0, Math.min(GardenModels.CropType.values().length - 1, cropIndex))];
             PixelArtDraw.drawCropStage(c, kenney, extras, ct, 3, x, y, sz, sz, p);
+            if (mutationsMask != 0) {
+                PixelArtDraw.drawMutationOverlay(c, p, mutationsMask, x, y, sz, sz, 0f, cropIndex);
+            }
         }
     }
 
@@ -446,6 +456,10 @@ public final class CloudSocialPanelRenderer {
         if ("COMPOST".equals(g.giftType)) return "RICH COMPOST x" + g.amount;
         GardenModels.CropType ct = GardenModels.CropType.values()[Math.max(0, Math.min(GardenModels.CropType.values().length - 1, g.cropIndex))];
         if ("SEEDS".equals(g.giftType)) return ct.displayName.toUpperCase(Locale.US) + " SEEDS x" + g.amount;
-        return String.format(Locale.US, "%s (%.2f KG - %s)", ct.displayName.toUpperCase(Locale.US), g.weightKg, g.quality);
+        String base = String.format(Locale.US, "%s (%.2f KG - %s)", ct.displayName.toUpperCase(Locale.US), g.weightKg, g.quality);
+        if (g.mutationsMask != 0) {
+            base += " [" + GardenModels.MutationType.formatTags(g.mutationsMask, 2) + "]";
+        }
+        return base;
     }
 }

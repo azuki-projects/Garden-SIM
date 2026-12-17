@@ -16,8 +16,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 const PORT = Number(process.env.PORT || 3000);
 const MONGO_URI = (process.env.URI || process.env.MONGODB_URI || '').trim();
 const DB_NAME = (process.env.MONGODB_DB_NAME || 'garden_sim').trim();
-const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 7)));
-const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '0.5.2').trim();
+const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 8)));
+const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.2.5').trim();
 const UPDATE_DOWNLOAD_URL = (process.env.UPDATE_DOWNLOAD_URL || '').trim();
 
 const CLOUD_ID_RE = /^GDN-[A-Z0-9]{6}$/;
@@ -440,14 +440,18 @@ app.post('/api/gifts/send', requireDb, async (req, res) => {
         ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(rawAmount))
         : Math.max(1, Math.min(9999, Math.floor(rawAmount)));
 
-      const cropIndex = Math.max(0, Math.min(15, Math.floor(Number(raw.cropIndex || 0))));
+      const cropIndex = Math.max(0, Math.min(25, Math.floor(Number(raw.cropIndex || 0))));
       const rawWeight = Number(raw.weightKg ?? 0.5);
       const weightKg = Number.isFinite(rawWeight)
-        ? Math.max(0.1, Math.min(100, Math.round(rawWeight * 100) / 100))
+        ? Math.max(0.1, Math.min(500, Math.round(rawWeight * 100) / 100))
         : 0.5;
       const quality = typeof raw.quality === 'string' && ALLOWED_QUALITIES.has(raw.quality.toUpperCase())
         ? raw.quality.toUpperCase()
         : 'NORMAL';
+      const rawMask = Number(raw.mutationsMask || 0);
+      const mutationsMask = giftType === 'CROP' && Number.isFinite(rawMask)
+        ? Math.max(0, Math.min(1023, Math.floor(rawMask)))
+        : 0;
 
       docs.push({
         senderCloudId,
@@ -458,6 +462,7 @@ app.post('/api/gifts/send', requireDb, async (req, res) => {
         amount,
         weightKg,
         quality,
+        mutationsMask,
         message: sanitizeMessage(raw.message !== undefined ? raw.message : sharedMessage),
         status: 'PENDING',
         createdAt: now,
@@ -514,6 +519,7 @@ app.get('/api/gifts/inbox/:cloudId', requireDb, async (req, res) => {
         amount: g.amount,
         weightKg: g.weightKg,
         quality: g.quality,
+        mutationsMask: Number(g.mutationsMask || 0),
         message: g.message || '',
         createdAt: g.createdAt,
       })),
@@ -572,6 +578,7 @@ app.post('/api/gifts/claim', requireDb, async (req, res) => {
         amount: claimed.amount,
         weightKg: claimed.weightKg,
         quality: claimed.quality,
+        mutationsMask: Number(claimed.mutationsMask || 0),
         message: claimed.message || '',
       },
     });

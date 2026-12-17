@@ -9,6 +9,16 @@ public final class PixelArtDraw {
     private static final Rect SRC = new Rect();
     private static final Rect DST = new Rect();
 
+    private static final int BARN_W = 48;
+    private static final int BARN_H = 64;
+    private static final int SOIL_W = 28;
+    private static final int SOIL_H = 24;
+    private static final int SOIL_VARIANTS = 4;
+
+    private static Bitmap barnBitmap;
+    private static final Bitmap[] soilDryBitmaps = new Bitmap[SOIL_VARIANTS];
+    private static final Bitmap[] soilWetBitmaps = new Bitmap[SOIL_VARIANTS];
+
     private PixelArtDraw() {}
 
     public static void drawKenneyTile(Canvas c, Bitmap atlas, int tileId, float x, float y, float w, float h, Paint paint) {
@@ -76,12 +86,72 @@ public final class PixelArtDraw {
                                             float x, float y, float w, float h) {
         float u = w / 16f;
         float v = h / 16f;
-        // 0=Pineapple (gold), 1=Dragon Fruit (magenta), 2=Starfruit (bright yellow star), 3=Golden Melon (amber-gold)
-        int mainCol = artId == 0 ? 0xfff5b935 : (artId == 1 ? 0xffe83d84 : (artId == 2 ? 0xffffea54 : 0xffffcf40));
-        int hiCol = artId == 0 ? 0xffffe478 : (artId == 1 ? 0xffff88bc : (artId == 2 ? 0xfffffaad : 0xfffff29e));
-        int shCol = artId == 0 ? 0xffb8741e : (artId == 1 ? 0xff9e1c52 : (artId == 2 ? 0xffd1961d : 0xffc78316));
-        int leafCol = artId == 1 ? 0xff62d450 : 0xff49ab3c;
-        int leafHi = artId == 1 ? 0xff9bf57a : 0xff7ae05e;
+        // 0=Pineapple, 1=Dragon Fruit, 2=Starfruit, 3=Golden Melon,
+        // 4=Durian, 5=Mangosteen, 6=Royal Truffle, 7=Crystal Berry, 8=Moon Peach,
+        // 9=Saffron Bloom, 10=Sunburst Citrus, 11=Emerald Fig, 12=Phoenix Pepper, 13=Celestial Lotus
+        int mainCol;
+        int hiCol;
+        int shCol;
+        int leafCol;
+        int leafHi;
+        switch (artId) {
+            case 0:
+                mainCol = 0xfff5b935; hiCol = 0xffffe478; shCol = 0xffb8741e;
+                leafCol = 0xff49ab3c; leafHi = 0xff7ae05e;
+                break;
+            case 1:
+                mainCol = 0xffe83d84; hiCol = 0xffff88bc; shCol = 0xff9e1c52;
+                leafCol = 0xff62d450; leafHi = 0xff9bf57a;
+                break;
+            case 2:
+                mainCol = 0xffffea54; hiCol = 0xfffffaad; shCol = 0xffd1961d;
+                leafCol = 0xff49ab3c; leafHi = 0xff7ae05e;
+                break;
+            case 3:
+                mainCol = 0xffffcf40; hiCol = 0xfffff29e; shCol = 0xffc78316;
+                leafCol = 0xff49ab3c; leafHi = 0xff7ae05e;
+                break;
+            case 4: // Durian
+                mainCol = 0xffa6b83e; hiCol = 0xffdce374; shCol = 0xff66751d;
+                leafCol = 0xff4b8c32; leafHi = 0xff77c44f;
+                break;
+            case 5: // Mangosteen
+                mainCol = 0xff73277a; hiCol = 0xffb85ec2; shCol = 0xff45124a;
+                leafCol = 0xff52b541; leafHi = 0xff89e86b;
+                break;
+            case 6: // Royal Truffle
+                mainCol = 0xff6b432b; hiCol = 0xffb58157; shCol = 0xff3b2113;
+                leafCol = 0xff8f6f3b; leafHi = 0xffd4ae63;
+                break;
+            case 7: // Crystal Berry
+                mainCol = 0xff45d1f5; hiCol = 0xffccf7ff; shCol = 0xff1e78b0;
+                leafCol = 0xff4cb8a8; leafHi = 0xff8df5e2;
+                break;
+            case 8: // Moon Peach
+                mainCol = 0xffebb8f0; hiCol = 0xffffebff; shCol = 0xffa86eb3;
+                leafCol = 0xff65b592; leafHi = 0xff9ef0c8;
+                break;
+            case 9: // Saffron Bloom
+                mainCol = 0xff9b4de0; hiCol = 0xffd4a3ff; shCol = 0xff5c2196;
+                leafCol = 0xff459e3c; leafHi = 0xff78d968;
+                break;
+            case 10: // Sunburst Citrus
+                mainCol = 0xffff9124; hiCol = 0xffffdf75; shCol = 0xffc4530c;
+                leafCol = 0xff3ea638; leafHi = 0xff74de5d;
+                break;
+            case 11: // Emerald Fig
+                mainCol = 0xff3eb86b; hiCol = 0xff9cf5b2; shCol = 0xff1e7540;
+                leafCol = 0xff4ca840; leafHi = 0xff84e36f;
+                break;
+            case 12: // Phoenix Pepper
+                mainCol = 0xfff03c26; hiCol = 0xffffc547; shCol = 0xff96150c;
+                leafCol = 0xff4ea638; leafHi = 0xff87db5e;
+                break;
+            default: // 13 = Celestial Lotus
+                mainCol = 0xffff94c8; hiCol = 0xffffeff8; shCol = 0xffbf4b8b;
+                leafCol = 0xff45b89a; leafHi = 0xff8cf2d5;
+                break;
+        }
 
         if (stage == 0) {
             // Cute pixel sprout
@@ -148,7 +218,7 @@ public final class PixelArtDraw {
             fillRect(c, p, ox + u * 4.4f, oy + v * 8.0f, ox + u * 11.6f, oy + v * 12.8f, shCol);
             fillRect(c, p, ox + u * 5.5f, oy + v * 6.5f, ox + u * 10.5f, oy + v * 10.5f, mainCol);
             fillRect(c, p, ox + u * 6.8f, oy + v * 4.5f, ox + u * 8.6f, oy + v * 7.5f, hiCol);
-        } else {
+        } else if (artId == 3) {
             // Golden Melon: plump royal gold melon with stem & sparkles
             fillRect(c, p, ox + u * 7f, oy + v * 1.5f, ox + u * 9f, oy + v * 4.0f, leafCol);
             fillRect(c, p, ox + u * 8.5f, oy + v * 1.8f, ox + u * 11f, oy + v * 3.2f, leafHi);
@@ -158,6 +228,100 @@ public final class PixelArtDraw {
             fillRect(c, p, ox + u * 9.4f, oy + v * 4.8f, ox + u * 10.5f, oy + v * 13.0f, shCol);
             fillRect(c, p, ox + u * 4.2f, oy + v * 5.5f, ox + u * 5.4f, oy + v * 7.2f, 0xffffffff);
             fillRect(c, p, ox + u * 11.8f, oy + v * 2.2f, ox + u * 13.2f, oy + v * 3.6f, 0xffffffaa);
+        } else if (artId == 4) {
+            // Durian: spiky oval olive-gold husk + stem
+            fillRect(c, p, ox + u * 7.2f, oy + v * 1.4f, ox + u * 8.8f, oy + v * 3.8f, 0xff5c3d1b);
+            fillRect(c, p, ox + u * 2.4f, oy + v * 5.5f, ox + u * 13.6f, oy + v * 7.0f, shCol);
+            fillRect(c, p, ox + u * 2.0f, oy + v * 8.8f, ox + u * 14.0f, oy + v * 10.3f, shCol);
+            drawPixelFrame(c, p, ox + u * 3.2f, oy + v * 3.6f, ox + u * 12.8f, oy + v * 14.0f,
+                    mainCol, 0xff363d0e, hiCol, shCol, Math.max(1.2f, u * 0.9f));
+            fillRect(c, p, ox + u * 5.4f, oy + v * 6.2f, ox + u * 7.2f, oy + v * 8.0f, hiCol);
+            fillRect(c, p, ox + u * 8.8f, oy + v * 9.0f, ox + u * 10.6f, oy + v * 11.0f, hiCol);
+            fillRect(c, p, ox + u * 5.6f, oy + v * 10.5f, ox + u * 7.4f, oy + v * 12.0f, 0xffffe97a);
+        } else if (artId == 5) {
+            // Mangosteen: royal purple orb with bright 4-petal green calyx
+            drawPixelFrame(c, p, ox + u * 3.2f, oy + v * 4.4f, ox + u * 12.8f, oy + v * 14.0f,
+                    mainCol, 0xff2b0930, hiCol, shCol, Math.max(1.2f, u * 0.9f));
+            fillRect(c, p, ox + u * 6.8f, oy + v * 1.4f, ox + u * 9.2f, oy + v * 4.8f, 0xff453118);
+            fillRect(c, p, ox + u * 4.0f, oy + v * 3.4f, ox + u * 12.0f, oy + v * 5.4f, leafCol);
+            fillRect(c, p, ox + u * 5.5f, oy + v * 3.0f, ox + u * 10.5f, oy + v * 4.8f, leafHi);
+            fillRect(c, p, ox + u * 5.0f, oy + v * 6.8f, ox + u * 6.6f, oy + v * 8.5f, 0xfff7d4ff);
+        } else if (artId == 6) {
+            // Royal Truffle: gnarled marbled luxury truffle with gold flecks
+            drawPixelFrame(c, p, ox + u * 2.8f, oy + v * 4.0f, ox + u * 13.2f, oy + v * 13.8f,
+                    mainCol, 0xff241208, hiCol, shCol, Math.max(1.2f, u * 0.9f));
+            fillRect(c, p, ox + u * 4.4f, oy + v * 3.0f, ox + u * 11.4f, oy + v * 5.2f, mainCol);
+            fillRect(c, p, ox + u * 5.0f, oy + v * 6.0f, ox + u * 6.8f, oy + v * 7.6f, 0xffffdb75);
+            fillRect(c, p, ox + u * 8.8f, oy + v * 7.5f, ox + u * 10.6f, oy + v * 9.2f, 0xffffdb75);
+            fillRect(c, p, ox + u * 6.2f, oy + v * 10.2f, ox + u * 8.2f, oy + v * 11.8f, hiCol);
+        } else if (artId == 7) {
+            // Crystal Berry: faceted sapphire-cyan crystal berry cluster + sparkles
+            fillRect(c, p, ox + u * 5.5f, oy + v * 2.0f, ox + u * 10.5f, oy + v * 4.6f, leafCol);
+            fillRect(c, p, ox + u * 7.0f, oy + v * 1.4f, ox + u * 9.0f, oy + v * 3.5f, leafHi);
+            drawPixelFrame(c, p, ox + u * 2.6f, oy + v * 4.8f, ox + u * 8.6f, oy + v * 11.8f,
+                    mainCol, 0xff0d3c63, hiCol, shCol, Math.max(1.1f, u * 0.8f));
+            drawPixelFrame(c, p, ox + u * 7.4f, oy + v * 4.8f, ox + u * 13.4f, oy + v * 11.8f,
+                    mainCol, 0xff0d3c63, hiCol, shCol, Math.max(1.1f, u * 0.8f));
+            drawPixelFrame(c, p, ox + u * 4.8f, oy + v * 7.6f, ox + u * 11.2f, oy + v * 14.2f,
+                    mainCol, 0xff0d3c63, hiCol, shCol, Math.max(1.1f, u * 0.8f));
+            fillRect(c, p, ox + u * 6.4f, oy + v * 9.0f, ox + u * 8.0f, oy + v * 10.8f, 0xffffffff);
+            fillRect(c, p, ox + u * 12.2f, oy + v * 2.2f, ox + u * 13.8f, oy + v * 3.8f, 0xffffffff);
+        } else if (artId == 8) {
+            // Moon Peach: luminescent lavender-rose heart peach + crescent gleam
+            fillRect(c, p, ox + u * 7.4f, oy + v * 1.8f, ox + u * 11.2f, oy + v * 4.0f, leafHi);
+            drawPixelFrame(c, p, ox + u * 2.8f, oy + v * 3.8f, ox + u * 13.2f, oy + v * 14.0f,
+                    mainCol, 0xff4e2259, hiCol, shCol, Math.max(1.2f, u * 0.9f));
+            fillRect(c, p, ox + u * 7.2f, oy + v * 4.6f, ox + u * 8.6f, oy + v * 11.0f, shCol);
+            fillRect(c, p, ox + u * 4.2f, oy + v * 5.6f, ox + u * 6.2f, oy + v * 8.2f, 0xffffffff);
+            fillRect(c, p, ox + u * 9.6f, oy + v * 6.5f, ox + u * 11.4f, oy + v * 9.2f, 0xffffc2df);
+            fillRect(c, p, ox + u * 12.0f, oy + v * 1.8f, ox + u * 13.4f, oy + v * 3.2f, 0xfffff7ad);
+        } else if (artId == 9) {
+            // Saffron Bloom: violet petals with vivid crimson-gold stigmas
+            fillRect(c, p, ox + u * 6.8f, oy + v * 9.5f, ox + u * 9.2f, oy + v * 14.5f, leafCol);
+            drawPixelFrame(c, p, ox + u * 2.2f, oy + v * 5.2f, ox + u * 13.8f, oy + v * 11.2f,
+                    mainCol, 0xff300d54, hiCol, shCol, Math.max(1.1f, u * 0.85f));
+            drawPixelFrame(c, p, ox + u * 4.8f, oy + v * 2.8f, ox + u * 11.2f, oy + v * 10.6f,
+                    mainCol, 0xff300d54, hiCol, shCol, Math.max(1.1f, u * 0.85f));
+            fillRect(c, p, ox + u * 6.4f, oy + v * 2.0f, ox + u * 7.6f, oy + v * 6.8f, 0xffff3b28);
+            fillRect(c, p, ox + u * 8.4f, oy + v * 2.0f, ox + u * 9.6f, oy + v * 6.8f, 0xffffcc33);
+        } else if (artId == 10) {
+            // Sunburst Citrus: radiant tangerine-gold citrus with emerald leaf & sunrays
+            fillRect(c, p, ox + u * 7.4f, oy + v * 1.4f, ox + u * 11.8f, oy + v * 3.8f, leafHi);
+            drawPixelFrame(c, p, ox + u * 2.6f, oy + v * 3.6f, ox + u * 13.4f, oy + v * 14.2f,
+                    mainCol, 0xff6e2500, hiCol, shCol, Math.max(1.2f, u * 0.9f));
+            fillRect(c, p, ox + u * 5.0f, oy + v * 5.6f, ox + u * 7.0f, oy + v * 7.6f, 0xfffff7ad);
+            fillRect(c, p, ox + u * 7.4f, oy + v * 8.0f, ox + u * 10.8f, oy + v * 10.6f, hiCol);
+            fillRect(c, p, ox + u * 1.4f, oy + v * 7.2f, ox + u * 2.4f, oy + v * 8.8f, 0xffffea6e);
+            fillRect(c, p, ox + u * 13.6f, oy + v * 7.2f, ox + u * 14.6f, oy + v * 8.8f, 0xffffea6e);
+        } else if (artId == 11) {
+            // Emerald Fig: jade teardrop fig with ruby jewel center
+            fillRect(c, p, ox + u * 6.8f, oy + v * 1.4f, ox + u * 9.2f, oy + v * 4.2f, leafHi);
+            drawPixelFrame(c, p, ox + u * 4.8f, oy + v * 3.6f, ox + u * 11.2f, oy + v * 7.8f,
+                    mainCol, 0xff104223, hiCol, shCol, Math.max(1.1f, u * 0.85f));
+            drawPixelFrame(c, p, ox + u * 3.0f, oy + v * 6.0f, ox + u * 13.0f, oy + v * 14.0f,
+                    mainCol, 0xff104223, hiCol, shCol, Math.max(1.2f, u * 0.9f));
+            fillRect(c, p, ox + u * 6.0f, oy + v * 8.4f, ox + u * 10.0f, oy + v * 12.0f, 0xffe02b5b);
+            fillRect(c, p, ox + u * 6.8f, oy + v * 9.2f, ox + u * 8.4f, oy + v * 10.8f, 0xffffb5c8);
+        } else if (artId == 12) {
+            // Phoenix Pepper: fiery crimson-gold curved chili + ember sparks
+            fillRect(c, p, ox + u * 6.8f, oy + v * 1.6f, ox + u * 9.4f, oy + v * 4.4f, leafHi);
+            drawPixelFrame(c, p, ox + u * 4.2f, oy + v * 4.0f, ox + u * 11.6f, oy + v * 10.6f,
+                    mainCol, 0xff4f0904, hiCol, shCol, Math.max(1.2f, u * 0.9f));
+            drawPixelFrame(c, p, ox + u * 5.8f, oy + v * 9.2f, ox + u * 12.2f, oy + v * 14.0f,
+                    mainCol, 0xff4f0904, hiCol, shCol, Math.max(1.1f, u * 0.8f));
+            fillRect(c, p, ox + u * 5.6f, oy + v * 5.6f, ox + u * 7.6f, oy + v * 8.4f, 0xffffe55c);
+            fillRect(c, p, ox + u * 2.0f, oy + v * 3.0f, ox + u * 3.4f, oy + v * 4.4f, 0xffffce47);
+            fillRect(c, p, ox + u * 12.6f, oy + v * 5.0f, ox + u * 14.0f, oy + v * 6.4f, 0xffffea75);
+        } else {
+            // 13 = Celestial Lotus: layered pearl-pink blossom + star-gold core
+            fillRect(c, p, ox + u * 2.2f, oy + v * 10.2f, ox + u * 13.8f, oy + v * 13.8f, leafCol);
+            drawPixelFrame(c, p, ox + u * 2.4f, oy + v * 5.4f, ox + u * 13.6f, oy + v * 11.6f,
+                    mainCol, 0xff661645, hiCol, shCol, Math.max(1.1f, u * 0.85f));
+            drawPixelFrame(c, p, ox + u * 4.8f, oy + v * 2.6f, ox + u * 11.2f, oy + v * 10.6f,
+                    hiCol, 0xff661645, 0xffffffff, mainCol, Math.max(1.1f, u * 0.85f));
+            fillRect(c, p, ox + u * 6.6f, oy + v * 5.8f, ox + u * 9.4f, oy + v * 8.6f, 0xffffe663);
+            fillRect(c, p, ox + u * 2.0f, oy + v * 2.0f, ox + u * 3.4f, oy + v * 3.4f, 0xfffff7ad);
+            fillRect(c, p, ox + u * 12.6f, oy + v * 2.0f, ox + u * 14.0f, oy + v * 3.4f, 0xfffff7ad);
         }
     }
 
@@ -326,5 +490,649 @@ public final class PixelArtDraw {
         fillRect(c, p, x + u * 2.6f, y + u * 3.7f, x + u * 3.7f, y + u * 4.8f, 0xff497d36);
         fillRect(c, p, x + u * 4.5f, y + u * 3.7f, x + u * 5.6f, y + u * 4.8f, 0xff497d36);
         fillRect(c, p, x + u * 6.4f, y + u * 3.7f, x + u * 7.5f, y + u * 4.8f, 0xff497d36);
+    }
+
+    public static void drawBarnBuilding(Canvas c, Paint paint, float l, float t, float r, float b) {
+        Bitmap bmp = getOrCreateBarnBitmap();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setAlpha(255);
+        SRC.set(0, 0, BARN_W, BARN_H);
+        DST.set((int) l, (int) t, (int) r, (int) b);
+        c.drawBitmap(bmp, SRC, DST, paint);
+    }
+
+    public static void drawSoilPlot(Canvas c, Paint paint, float l, float t, float r, float b,
+                                    boolean watered, int variantSeed) {
+        int idx = Math.abs(variantSeed) % SOIL_VARIANTS;
+        Bitmap bmp = getOrCreateSoilBitmap(watered, idx);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setAlpha(255);
+        SRC.set(0, 0, SOIL_W, SOIL_H);
+        DST.set((int) l, (int) t, (int) r, (int) b);
+        c.drawBitmap(bmp, SRC, DST, paint);
+    }
+
+    private static Bitmap getOrCreateBarnBitmap() {
+        if (barnBitmap != null) return barnBitmap;
+        Bitmap bmp = Bitmap.createBitmap(BARN_W, BARN_H, Bitmap.Config.ARGB_8888);
+
+        final int outline = 0xff1e130f;
+        final int groundShadow = 0x55122011;
+
+        // Stone foundation palette
+        final int stoneMortar = 0xff3b3532;
+        final int stoneDark = 0xff5a544f;
+        final int stoneMid = 0xff7b736c;
+        final int stoneLight = 0xff9f968c;
+        final int mossCol = 0xff4d7533;
+
+        // Barn red plank siding palette
+        final int redShadow = 0xff541711;
+        final int redSeam = 0xff661c15;
+        final int redDark = 0xff80251c;
+        final int redMid = 0xff9f3023;
+        final int redLight = 0xffba3e2e;
+        final int redHighlight = 0xffce513e;
+
+        // Cream / oak painted trim palette
+        final int trimShadow = 0xff967d57;
+        final int trimMid = 0xffd5be95;
+        final int trimLight = 0xfff3e5c6;
+
+        // Weathered dark slate-cedar shingle roof palette
+        final int roofOutline = 0xff1d1614;
+        final int roofDeep = 0xff362925;
+        final int roofDark = 0xff4a3933;
+        final int roofMid = 0xff5e4941;
+        final int roofLight = 0xff745c52;
+        final int roofLichen = 0xff4f6145;
+
+        // Iron hardware
+        final int ironDark = 0xff262930;
+        final int ironHi = 0xff68707d;
+
+        // 1. Soft ground shadow underneath & right-side overhang
+        for (int y = 59; y < 64; y++) {
+            int xStart = (y == 63) ? 4 : 2;
+            int xEnd = (y == 63) ? 44 : 46;
+            for (int x = xStart; x < xEnd; x++) {
+                bmp.setPixel(x, y, groundShadow);
+            }
+        }
+
+        // 2. Main barn body silhouette (x = 4..43, y = 26..59)
+        for (int y = 26; y <= 59; y++) {
+            for (int x = 4; x <= 43; x++) {
+                if (x == 4 || x == 43 || y == 59) {
+                    bmp.setPixel(x, y, outline);
+                } else if (y >= 55) {
+                    // Cobblestone foundation
+                    if (y == 55) {
+                        bmp.setPixel(x, y, stoneMortar);
+                    } else {
+                        int stoneIdx = (x + (y % 2) * 3) % 6;
+                        int col;
+                        if (stoneIdx == 0) col = stoneMortar;
+                        else if (stoneIdx == 1 || stoneIdx == 2) col = stoneLight;
+                        else if (stoneIdx == 3 || stoneIdx == 4) col = stoneMid;
+                        else col = stoneDark;
+                        if (y == 58) col = stoneDark;
+                        if (y == 58 && (x == 6 || x == 7 || x == 39 || x == 40)) col = mossCol;
+                        bmp.setPixel(x, y, col);
+                    }
+                } else {
+                    // Vertical painted wooden planks (width 3px)
+                    int relX = x - 5;
+                    boolean isSeam = (relX % 3 == 0);
+                    int plankIdx = relX / 3;
+                    int base;
+                    if (y <= 29) {
+                        base = redShadow; // Deep under-eave cast shadow
+                    } else if (isSeam) {
+                        base = redSeam;
+                    } else {
+                        int tone = (plankIdx * 3 + y / 7) % 4;
+                        if (tone == 0) base = redLight;
+                        else if (tone == 1 || tone == 2) base = redMid;
+                        else base = redDark;
+                        if (x <= 8 || x >= 40) base = redDark; // Corner depth
+                        if ((y == 33 || y == 48) && relX % 3 == 1) base = redSeam; // Nail heads
+                    }
+                    bmp.setPixel(x, y, base);
+                }
+            }
+        }
+
+        // Corner vertical oak/cream trim boards
+        for (int y = 27; y <= 55; y++) {
+            bmp.setPixel(5, y, trimMid);
+            bmp.setPixel(6, y, y <= 29 ? trimShadow : trimLight);
+            bmp.setPixel(41, y, y <= 29 ? trimShadow : trimMid);
+            bmp.setPixel(42, y, trimShadow);
+        }
+
+        // 3. Gambrel Gable Front Wall (triangular/stepped peak above y = 26)
+        // Profile from y = 10..26:
+        // y = 10..15: half-width widens from 2 to 11 (x = 24 - hw .. 23 + hw)
+        // y = 16..26: half-width widens from 11 to 18 (x = 24 - hw .. 23 + hw)
+        for (int y = 10; y <= 26; y++) {
+            int hw = barnGableHalfWidth(y);
+            int gxL = 23 - hw;
+            int gxR = 24 + hw;
+            for (int x = gxL; x <= gxR; x++) {
+                int relX = x - 5;
+                if (x <= gxL + 1 || x >= gxR - 1) {
+                    bmp.setPixel(x, y, (x <= gxL + 1) ? trimLight : trimMid);
+                } else if (relX % 3 == 0) {
+                    bmp.setPixel(x, y, redSeam);
+                } else {
+                    int tone = ((relX / 3) + y / 5) % 3;
+                    bmp.setPixel(x, y, tone == 0 ? redLight : (tone == 1 ? redMid : redHighlight));
+                }
+            }
+        }
+
+        // Horizontal beam dividing gable from lower wall (y = 28..29)
+        for (int x = 6; x <= 41; x++) {
+            bmp.setPixel(x, 28, trimShadow);
+            bmp.setPixel(x, 29, trimMid);
+        }
+
+        // 4. Shingled Gambrel Roof Overhang (left/right slopes + top ridge)
+        for (int y = 8; y <= 28; y++) {
+            int hw = barnGableHalfWidth(y);
+            int roofOuterL = Math.max(1, 23 - hw - 4);
+            int roofInnerL = 23 - hw;
+            int roofInnerR = 24 + hw;
+            int roofOuterR = Math.min(46, 24 + hw + 4);
+
+            // Top peak cap at y = 8..9
+            if (y <= 9) {
+                for (int x = roofOuterL; x <= roofOuterR; x++) {
+                    if (y == 8 || x == roofOuterL || x == roofOuterR) {
+                        bmp.setPixel(x, y, roofOutline);
+                    } else {
+                        bmp.setPixel(x, y, roofLight);
+                    }
+                }
+                continue;
+            }
+
+            // Left roof slope
+            for (int x = roofOuterL; x <= roofInnerL; x++) {
+                if (x == roofOuterL || x == roofInnerL) {
+                    bmp.setPixel(x, y, roofOutline);
+                } else {
+                    bmp.setPixel(x, y, pickShingleColor(x, y, true,
+                            roofDeep, roofDark, roofMid, roofLight, roofLichen));
+                }
+            }
+            // Right roof slope
+            for (int x = roofInnerR; x <= roofOuterR; x++) {
+                if (x == roofInnerR || x == roofOuterR) {
+                    bmp.setPixel(x, y, roofOutline);
+                } else {
+                    bmp.setPixel(x, y, pickShingleColor(x, y, false,
+                            roofDeep, roofDark, roofMid, roofLight, roofLichen));
+                }
+            }
+        }
+        // Bottom eave edge along outer roof overhang (y = 28..29)
+        for (int x = 1; x <= 6; x++) {
+            bmp.setPixel(x, 28, roofOutline);
+            bmp.setPixel(x, 27, roofDeep);
+        }
+        for (int x = 41; x <= 46; x++) {
+            bmp.setPixel(x, 28, roofOutline);
+            bmp.setPixel(x, 27, roofDeep);
+        }
+        // Gable bargeboard highlight right inside roof slope
+        for (int y = 10; y <= 27; y++) {
+            int hw = barnGableHalfWidth(y);
+            int gxL = 23 - hw;
+            int gxR = 24 + hw;
+            if (gxL >= 2 && gxL < BARN_W) bmp.setPixel(gxL, y, trimLight);
+            if (gxR >= 0 && gxR < BARN_W - 1) bmp.setPixel(gxR, y, trimShadow);
+        }
+
+        // 5. Rooftop Cupola Vent + Weathervane (x = 20..27, y = 0..9)
+        // Weathervane spire
+        bmp.setPixel(23, 0, ironHi);
+        bmp.setPixel(24, 0, ironDark);
+        bmp.setPixel(22, 1, ironHi);
+        bmp.setPixel(23, 1, ironDark);
+        bmp.setPixel(24, 1, ironDark);
+        bmp.setPixel(25, 1, ironHi);
+        bmp.setPixel(23, 2, ironDark);
+        bmp.setPixel(24, 2, ironDark);
+        // Little peaked cupola roof
+        for (int x = 21; x <= 26; x++) bmp.setPixel(x, 3, roofOutline);
+        for (int x = 20; x <= 27; x++) bmp.setPixel(x, 4, (x == 20 || x == 27) ? roofOutline : roofLight);
+        for (int x = 19; x <= 28; x++) bmp.setPixel(x, 5, (x == 19 || x == 28) ? roofOutline : roofMid);
+        // Cupola louvered body
+        for (int y = 6; y <= 8; y++) {
+            bmp.setPixel(20, y, outline);
+            bmp.setPixel(21, y, trimLight);
+            for (int x = 22; x <= 25; x++) {
+                bmp.setPixel(x, y, (y == 7) ? 0xff2b1b14 : trimMid);
+            }
+            bmp.setPixel(26, y, trimShadow);
+            bmp.setPixel(27, y, outline);
+        }
+
+        // 6. Hayloft Hoist Beam + Double Hayloft Doors (x = 17..30, y = 17..27)
+        // Pulley beam jutting out at y = 12..15
+        for (int x = 22; x <= 25; x++) bmp.setPixel(x, 12, trimLight);
+        for (int x = 22; x <= 25; x++) bmp.setPixel(x, 13, trimShadow);
+        bmp.setPixel(23, 14, ironDark);
+        bmp.setPixel(24, 14, ironHi);
+        bmp.setPixel(23, 15, ironDark);
+
+        // Hayloft frame & interior golden hay
+        final int hayDark = 0xff9f6f1b;
+        final int hayMid = 0xffd6a234;
+        final int hayLight = 0xfff5d462;
+        for (int y = 17; y <= 27; y++) {
+            for (int x = 17; x <= 30; x++) {
+                if (x == 17 || x == 30 || y == 17 || y == 27) {
+                    bmp.setPixel(x, y, (y == 17 || x == 17) ? trimLight : trimShadow);
+                } else if (x <= 21) {
+                    // Left loft shutter door (closed with diagonal brace)
+                    boolean brace = (x - 18 == (y - 18) / 2);
+                    bmp.setPixel(x, y, brace ? trimMid : (x == 21 ? outline : redDark));
+                } else if (x >= 27) {
+                    // Right loft shutter swung slightly ajar
+                    bmp.setPixel(x, y, x == 27 ? outline : trimMid);
+                } else {
+                    // Warm dark loft opening with stacked hay at bottom
+                    if (y >= 22) {
+                        int straw = (x * 3 + y * 5) % 4;
+                        bmp.setPixel(x, y, straw == 0 ? hayLight : (straw <= 2 ? hayMid : hayDark));
+                    } else {
+                        bmp.setPixel(x, y, 0xff24130d);
+                    }
+                }
+            }
+        }
+
+        // 7. Main Double Barn Doors (x = 13..34, y = 34..56)
+        // Outer cream frame + sill
+        for (int y = 34; y <= 55; y++) {
+            for (int x = 13; x <= 34; x++) {
+                boolean border = (y == 34 || x == 13 || x == 34);
+                if (border) {
+                    bmp.setPixel(x, y, (y == 34 || x == 13) ? trimLight : trimShadow);
+                } else if (y == 35) {
+                    bmp.setPixel(x, y, outline);
+                } else if (x == 23 || x == 24) {
+                    // Center door gap & latch
+                    bmp.setPixel(x, y, (y == 45 || y == 46) ? ironHi : outline);
+                } else {
+                    // Left door leaf (14..22), Right door leaf (25..33)
+                    int lx = (x < 23) ? (x - 14) : (x - 25); // 0..8
+                    int ly = y - 36; // 0..19
+                    boolean outerTrim = (lx == 0 || lx == 8 || ly == 0 || ly == 19);
+                    boolean midRail = (ly == 9 || ly == 10);
+                    // X-brace inside upper & lower halves
+                    int halfY = (ly < 10) ? ly : (ly - 10);
+                    boolean diag1 = Math.abs(lx - halfY) <= 0;
+                    boolean diag2 = Math.abs((8 - lx) - halfY) <= 0;
+                    if (outerTrim || midRail || diag1 || diag2) {
+                        bmp.setPixel(x, y, (lx == 0 || ly == 0) ? trimLight : trimMid);
+                    } else {
+                        int plank = (lx % 2 == 0) ? redMid : redDark;
+                        bmp.setPixel(x, y, plank);
+                    }
+                }
+            }
+        }
+        // Stone threshold sill under main doors
+        for (int x = 13; x <= 34; x++) {
+            bmp.setPixel(x, 56, stoneLight);
+            bmp.setPixel(x, 57, stoneMid);
+        }
+        // Forged iron strap hinges on left & right door outer edges
+        int[] hingeRows = {38, 39, 51, 52};
+        for (int hy : hingeRows) {
+            for (int dx = 0; dx < 3; dx++) {
+                bmp.setPixel(14 + dx, hy, dx == 2 ? ironHi : ironDark);
+                bmp.setPixel(33 - dx, hy, dx == 2 ? ironHi : ironDark);
+            }
+        }
+
+        // 8. Cozy Amber-Lit Side Windows (left: x=7..11, right: x=36..40, y=38..45)
+        drawBarnWindow(bmp, 7, 38, trimLight, trimShadow, outline);
+        drawBarnWindow(bmp, 36, 38, trimLight, trimShadow, outline);
+
+        // 9. Ground-level Barn Accents (Hay bale bottom-left, wooden barrel bottom-right)
+        // Mini golden hay bale (x = 5..10, y = 52..57)
+        for (int y = 52; y <= 57; y++) {
+            for (int x = 5; x <= 10; x++) {
+                if (x == 5 || x == 10 || y == 52 || y == 57) {
+                    bmp.setPixel(x, y, outline);
+                } else if (x == 7 && y >= 53 && y <= 56) {
+                    bmp.setPixel(x, y, 0xff754f22); // Twine tie
+                } else {
+                    bmp.setPixel(x, y, (y == 53) ? hayLight : ((x + y) % 2 == 0 ? hayMid : hayDark));
+                }
+            }
+        }
+        // Wooden water barrel / milk churn (x = 37..41, y = 51..57)
+        for (int y = 51; y <= 57; y++) {
+            for (int x = 37; x <= 41; x++) {
+                if (x == 37 || x == 41 || y == 51 || y == 57) {
+                    bmp.setPixel(x, y, outline);
+                } else if (y == 53 || y == 55) {
+                    bmp.setPixel(x, y, ironDark); // Iron hoops
+                } else {
+                    bmp.setPixel(x, y, (x == 38) ? 0xffb87b44 : 0xff8a5529);
+                }
+            }
+        }
+
+        barnBitmap = bmp;
+        return barnBitmap;
+    }
+
+    private static int barnGableHalfWidth(int y) {
+        if (y <= 15) {
+            // Upper gentler slope: y=8..15 -> hw 2..11
+            return 2 + ((y - 8) * 9) / 7;
+        }
+        // Lower steeper slope: y=16..28 -> hw 11..19
+        return 11 + ((y - 16) * 8) / 12;
+    }
+
+    private static int pickShingleColor(int x, int y, boolean leftSide,
+                                        int deep, int dark, int mid, int light, int lichen) {
+        int row = y / 3;
+        boolean rowBottom = (y % 3 == 2);
+        int tabShift = (row % 2 == 0) ? 0 : 2;
+        boolean joint = ((x + tabShift) % 4 == 0);
+        if (rowBottom) return deep;
+        if (joint) return dark;
+        if ((x * 7 + y * 13) % 19 == 0) return lichen;
+        if (leftSide) {
+            // Left slope gets warm morning sunlight
+            return ((x + row) % 3 == 0) ? light : mid;
+        } else {
+            return ((x + row) % 4 == 0) ? mid : dark;
+        }
+    }
+
+    private static void drawBarnWindow(Bitmap bmp, int wx, int wy, int trimLight, int trimShadow, int outline) {
+        final int glassGlow = 0xffffd873;
+        final int glassWarm = 0xffe69c35;
+        final int mullion = 0xff4a311e;
+        for (int y = wy; y <= wy + 7; y++) {
+            for (int x = wx; x <= wx + 4; x++) {
+                if (x == wx || x == wx + 4 || y == wy || y == wy + 7) {
+                    bmp.setPixel(x, y, (y == wy + 7) ? trimLight : trimShadow);
+                } else if (x == wx + 2 || y == wy + 3) {
+                    bmp.setPixel(x, y, mullion);
+                } else {
+                    bmp.setPixel(x, y, (y < wy + 3) ? glassGlow : glassWarm);
+                }
+            }
+        }
+        // Dark outer outline top & sides
+        for (int x = wx; x <= wx + 4; x++) bmp.setPixel(x, wy - 1, outline);
+    }
+
+    private static Bitmap getOrCreateSoilBitmap(boolean watered, int variant) {
+        Bitmap[] cache = watered ? soilWetBitmaps : soilDryBitmaps;
+        if (cache[variant] != null) return cache[variant];
+
+        Bitmap bmp = Bitmap.createBitmap(SOIL_W, SOIL_H, Bitmap.Config.ARGB_8888);
+
+        // Organic tilled soil palettes
+        final int rimDark = watered ? 0xff1e1008 : 0xff3b2313;
+        final int rimHi = watered ? 0xff623b23 : 0xffa8774b;
+        final int rimShadow = watered ? 0xff28150b : 0xff4d2f1a;
+
+        final int ridgeCrest = watered ? 0xff694026 : 0xffb38152;
+        final int ridgeTop = watered ? 0xff59351f : 0xffa17045;
+        final int loamMid = watered ? 0xff452716 : 0xff855733;
+        final int loamDeep = watered ? 0xff381e10 : 0xff73492a;
+        final int furrowShadow = watered ? 0xff241209 : 0xff56341d;
+        final int clodDark = watered ? 0xff1b0d06 : 0xff432614;
+        final int speckWarm = watered ? 0xff74492d : 0xffc08f5f;
+        final int pebbleCol = watered ? 0xff4f5961 : 0xff938b81;
+
+        // Wet specular & micro-puddle colors
+        final int puddleDeep = 0xff295770;
+        final int puddleMid = 0xff4080a3;
+        final int puddleGlint = 0xff9ae0ff;
+        final int dampSheen = 0xff6a94ad;
+
+        for (int y = 0; y < SOIL_H; y++) {
+            for (int x = 0; x < SOIL_W; x++) {
+                // Rounded corners so plot beds sit cleanly in meadow grass
+                boolean isCorner = (x == 0 || x == SOIL_W - 1) && (y == 0 || y == SOIL_H - 1);
+                if (isCorner) {
+                    bmp.setPixel(x, y, 0x00000000);
+                    continue;
+                }
+
+                // Deterministic micro-hash per pixel & variant
+                int h = (x * 73856093) ^ (y * 19349663) ^ ((variant + 1) * 83492791);
+                h = (h ^ (h >>> 13)) * 1274126177;
+                int roll = (h >>> 24) & 0xff;
+
+                // Outer 1px organic earthen rim
+                if (x == 0 || x == SOIL_W - 1 || y == 0 || y == SOIL_H - 1) {
+                    bmp.setPixel(x, y, rimDark);
+                    continue;
+                }
+                if (y == 1) {
+                    bmp.setPixel(x, y, (roll < 70) ? ridgeTop : rimHi);
+                    continue;
+                }
+                if (y == SOIL_H - 2) {
+                    bmp.setPixel(x, y, (roll < 60) ? furrowShadow : rimShadow);
+                    continue;
+                }
+                if (x == 1 || x == SOIL_W - 2) {
+                    bmp.setPixel(x, y, (x == 1) ? loamMid : rimShadow);
+                    continue;
+                }
+
+                // 4 horizontal plowed furrows with slight natural undulation
+                int wave = ((x + variant * 3) % 7 < 2) ? 1 : 0;
+                int fy = (y - 2 + wave) % 5; // 0=trough, 1=lower slope, 2=crest, 3=upper mid, 4=slope
+
+                int col;
+                if (fy == 0) {
+                    col = furrowShadow;
+                    if (watered) {
+                        // Puddles collect in the recessed furrow troughs!
+                        boolean puddleZone = ((x + variant * 5 + (y / 5) * 7) % 11) < 5;
+                        if (puddleZone) {
+                            if (roll < 42) col = puddleGlint;
+                            else if (roll < 155) col = puddleMid;
+                            else col = puddleDeep;
+                        } else if (roll < 35) {
+                            col = dampSheen;
+                        }
+                    } else if (roll < 28) {
+                        col = clodDark;
+                    }
+                } else if (fy == 2) {
+                    if (roll < 95) col = ridgeCrest;
+                    else if (roll < 210) col = ridgeTop;
+                    else col = speckWarm;
+                    if (watered && roll >= 232) {
+                        // Crisp moisture sheen along wet furrow crests
+                        col = dampSheen;
+                    }
+                } else if (fy == 1) {
+                    col = (roll < 140) ? loamDeep : loamMid;
+                    if (watered && roll < 20) col = puddleDeep;
+                } else if (fy == 3) {
+                    col = (roll < 120) ? ridgeTop : loamMid;
+                } else {
+                    col = (roll < 140) ? loamMid : loamDeep;
+                }
+
+                // Natural dirt clods, crumbs & occasional pebble
+                if (fy != 0) {
+                    if (roll > 246) col = pebbleCol;
+                    else if (roll < 14) col = clodDark;
+                    else if (!watered && roll > 236) col = speckWarm;
+                }
+
+                bmp.setPixel(x, y, col);
+            }
+        }
+
+        cache[variant] = bmp;
+        return bmp;
+    }
+
+    /**
+     * Renders distinct pixel-art visual effect textures over crops for any combination of the 10 mutations.
+     */
+    public static void drawMutationOverlay(Canvas c, Paint p, int mutationsMask,
+                                           float x, float y, float w, float h,
+                                           float elapsedSec, int seed) {
+        int clean = mutationsMask & 0x3FF;
+        if (clean == 0 || w <= 2f || h <= 2f) return;
+
+        float u = w / 16f;
+        float v = h / 16f;
+        float phase = elapsedSec * 3.2f + seed * 0.67f;
+
+        // 1. WET: crisp blue water droplets + soft sheen
+        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.WET)) {
+            fillRect(c, p, x + u * 2f, y + v * 4f, x + u * 3.4f, y + v * 6.2f, 0xd04cc4ff);
+            fillRect(c, p, x + u * 11.5f, y + v * 6f, x + u * 13f, y + v * 8.2f, 0xd07ee0ff);
+            fillRect(c, p, x + u * 6.5f, y + v * 11.5f, x + u * 8f, y + v * 13.5f, 0xd0c2f0ff);
+        }
+
+        // 2. CHILLED: frost ice crystals & snowy rim
+        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.CHILLED)) {
+            strokeRect(c, p, x + u * 1f, y + v * 1f, x + w - u * 1f, y + h - v * 1f, 0x8899f2ff, Math.max(1f, u * 0.8f));
+            fillRect(c, p, x + u * 1.5f, y + v * 2f, x + u * 3.5f, y + v * 4f, 0xdce8fcff);
+            fillRect(c, p, x + u * 12f, y + v * 11f, x + u * 14.5f, y + v * 13f, 0xdc7ae8ff);
+            fillRect(c, p, x + u * 8f, y + v * 1f, x + u * 9.5f, y + v * 2.5f, 0xe8ffffff);
+        }
+
+        // 3. SUNLIT: warm golden sun rays + sunlit rim
+        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.SUNLIT)) {
+            fillRect(c, p, x + u * 2f, y + v * 1f, x + u * 14f, y + v * 2.4f, 0x55ffd64a);
+            float pulse = (float) (0.65 + 0.35 * Math.sin(phase * 1.3f));
+            int alpha = (int) (180 * pulse);
+            fillRect(c, p, x + u * 12.5f, y + v * 1.5f, x + u * 14.5f, y + v * 3.5f, (alpha << 24) | 0xfff6b3);
+            fillRect(c, p, x + u * 3f, y + v * 3f, x + u * 4.5f, y + v * 4.5f, (alpha << 24) | 0xffd64a);
+        }
+
+        // 4. HONEYGLAZED: glossy golden-amber drips & sheen
+        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.HONEYGLAZED)) {
+            fillRect(c, p, x + u * 4f, y + v * 5f, x + u * 6f, y + v * 9.5f, 0xdcffaa2b);
+            fillRect(c, p, x + u * 4.3f, y + v * 5.4f, x + u * 5.4f, y + v * 7.2f, 0xe8ffe599);
+            fillRect(c, p, x + u * 10f, y + v * 8f, x + u * 11.8f, y + v * 12f, 0xdcff981a);
+        }
+
+        // 5. STARSTRUCK: violet nebula glow & 4-point pixel stars
+        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.STARSTRUCK)) {
+            float blink = (float) (0.55 + 0.45 * Math.sin(phase * 1.7f));
+            int col = ((int) (230 * blink) << 24) | 0xfff5a6;
+            fillRect(c, p, x + u * 2.5f, y + v * 2.5f, x + u * 5.5f, y + v * 3.5f, col);
+            fillRect(c, p, x + u * 3.5f, y + v * 1.5f, x + u * 4.5f, y + v * 4.5f, col);
+            fillRect(c, p, x + u * 11f, y + v * 11.5f, x + u * 14f, y + v * 12.5f, 0xdcb894ff);
+            fillRect(c, p, x + u * 12f, y + v * 10.5f, x + u * 13f, y + v * 13.5f, 0xdcb894ff);
+        }
+
+        // 6. BLOODLIT: crimson embers & ruby aura
+        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.BLOODLIT)) {
+            strokeRect(c, p, x + u * 1.4f, y + v * 1.4f, x + w - u * 1.4f, y + h - v * 1.4f, 0x99ff384c, Math.max(1f, u * 0.85f));
+            float drift = elapsedSec == 0f ? 0f : ((elapsedSec * 4f + seed) % 3f);
+            fillRect(c, p, x + u * 2f, y + v * (11f - drift), x + u * 3.6f, y + v * (12.6f - drift), 0xe8ff5c6c);
+            fillRect(c, p, x + u * 12.4f, y + v * (6f - drift * 0.7f), x + u * 14f, y + v * (7.6f - drift * 0.7f), 0xe8ffa6b0);
+        }
+
+        // 7. SHOCKED: jagged electric cyan-yellow lightning sparks
+        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.SHOCKED)) {
+            boolean flip = elapsedSec > 0f && (((int) (elapsedSec * 8f + seed)) % 2 == 1);
+            int zCol = flip ? 0xffffff7a : 0xff52f2ff;
+            fillRect(c, p, x + u * 9f, y + v * 1.5f, x + u * 12f, y + v * 2.8f, zCol);
+            fillRect(c, p, x + u * 10f, y + v * 2.8f, x + u * 13.5f, y + v * 4.2f, zCol);
+            fillRect(c, p, x + u * 9.2f, y + v * 4.2f, x + u * 11.4f, y + v * 6.0f, 0xffffffff);
+            fillRect(c, p, x + u * 1.8f, y + v * 9.5f, x + u * 4.4f, y + v * 10.8f, zCol);
+        }
+
+        // 8. AURORA: emerald-teal-violet shimmering curtains
+        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.AURORA)) {
+            float sway = (float) Math.sin(phase * 1.1f) * u * 1.2f;
+            fillRect(c, p, x + u * 2f + sway, y + v * 1.2f, x + u * 9f + sway, y + v * 2.6f, 0xaa54ffad);
+            fillRect(c, p, x + u * 6f - sway, y + v * 2.4f, x + u * 13.5f - sway, y + v * 3.8f, 0xaab085ff);
+            fillRect(c, p, x + u * 2.5f, y + v * 13f, x + u * 12.5f, y + v * 14.3f, 0x8854ffad);
+        }
+
+        // 9. PRISMATIC: cycling rainbow spectrum pixels
+        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.PRISMATIC)) {
+            int[] prismCols = {0xffff5c8a, 0xffffb84d, 0xffffff66, 0xff6bff8e, 0xff66e0ff, 0xffb885ff};
+            int shift = elapsedSec == 0f ? 0 : ((int) (elapsedSec * 6f + seed));
+            for (int i = 0; i < 6; i++) {
+                int cIdx = Math.abs(i + shift) % prismCols.length;
+                float px = x + u * (1.8f + (i % 3) * 5.2f);
+                float py = y + v * (i < 3 ? 3.2f : 12.0f);
+                fillRect(c, p, px, py, px + u * 2.0f, py + v * 1.8f, prismCols[cIdx]);
+            }
+        }
+
+        // 10. CELESTIAL: radiant golden halo & orbiting star crown
+        if (GardenModels.MutationType.has(clean, GardenModels.MutationType.CELESTIAL)) {
+            strokeRect(c, p, x + u * 3f, y + v * 0.4f, x + u * 13f, y + v * 3.2f, 0xf0fff078, Math.max(1.4f, u * 0.9f));
+            fillRect(c, p, x + u * 7f, y + v * 0.2f, x + u * 9f, y + v * 2.0f, 0xffffffff);
+            float orb = (float) Math.sin(phase * 1.6f) * u * 1.8f;
+            fillRect(c, p, x + u * 1.2f, y + v * 6.5f + orb, x + u * 3.0f, y + v * 8.3f + orb, 0xfffff078);
+            fillRect(c, p, x + u * 13.0f, y + v * 6.5f - orb, x + u * 14.8f, y + v * 8.3f - orb, 0xfffff078);
+        }
+    }
+
+    /**
+     * Renders one of the 5 tiered Garden Sprinklers in crisp pixel art.
+     */
+    public static void drawSprinklerSprite(Canvas c, Paint p, GardenModels.SprinklerType type,
+                                           float x, float y, float w, float h, float elapsedSec) {
+        if (type == null || w <= 2f || h <= 2f) return;
+        float u = w / 16f;
+        float v = h / 16f;
+
+        // Ground shadow
+        fillRect(c, p, x + u * 3.5f, y + v * 13.0f, x + u * 12.5f, y + v * 15.0f, 0x55122014);
+
+        // Dark pixel outline frame for tank & nozzle
+        fillRect(c, p, x + u * 4.5f, y + v * 6.0f, x + u * 11.5f, y + v * 14.0f, 0xff1c1614);
+        fillRect(c, p, x + u * 6.0f, y + v * 2.5f, x + u * 10.0f, y + v * 6.5f, 0xff1c1614);
+
+        // Base feet / stakes
+        fillRect(c, p, x + u * 3.5f, y + v * 12.0f, x + u * 12.5f, y + v * 13.5f, 0xff3d474d);
+
+        // Tier-colored cylindrical body + shading
+        fillRect(c, p, x + u * 5.2f, y + v * 6.8f, x + u * 10.8f, y + v * 12.5f, type.primaryColor);
+        fillRect(c, p, x + u * 5.2f, y + v * 6.8f, x + u * 7.2f, y + v * 12.5f, type.accentColor);
+        // Band trim
+        fillRect(c, p, x + u * 5.2f, y + v * 9.0f, x + u * 10.8f, y + v * 10.4f, 0xff2b3338);
+
+        // Top neck & rotating sprinkler arms
+        fillRect(c, p, x + u * 6.8f, y + v * 3.2f, x + u * 9.2f, y + v * 6.8f, 0xff6e7f8a);
+        boolean spinStep = elapsedSec > 0f && (((int) (elapsedSec * 7f)) % 2 == 1);
+        float armSpan = spinStep ? 3.2f : 5.4f;
+        fillRect(c, p, x + u * (8f - armSpan), y + v * 2.2f, x + u * (8f + armSpan), y + v * 3.6f, 0xff1c1614);
+        fillRect(c, p, x + u * (8.4f - armSpan), y + v * 2.5f, x + u * (7.6f + armSpan), y + v * 3.3f, type.accentColor);
+
+        // Animated water spray glints on live world sprites
+        if (elapsedSec > 0f) {
+            int sprayPhase = ((int) (elapsedSec * 8f)) % 4;
+            float s1 = u * (2.5f + sprayPhase * 1.1f);
+            fillRect(c, p, x + u * 8f - s1, y + v * (1.2f + (sprayPhase % 2) * 0.8f),
+                    x + u * 8f - s1 + u * 1.4f, y + v * (2.4f + (sprayPhase % 2) * 0.8f), 0xd07ee6ff);
+            fillRect(c, p, x + u * 8f + s1 - u * 1.4f, y + v * (1.4f + ((sprayPhase + 1) % 2) * 0.8f),
+                    x + u * 8f + s1, y + v * (2.6f + ((sprayPhase + 1) % 2) * 0.8f), 0xd0c7f7ff);
+        }
     }
 }

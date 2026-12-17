@@ -414,15 +414,75 @@ public class GardenGameView extends View {
             refreshFriendsSilently();
         }
 
-        if (now - data.weatherChangedAt > 75_000L) {
-            data.weatherIndex = (data.weatherIndex + 1 + rng.nextInt(GardenModels.WeatherType.values().length - 1))
-                    % GardenModels.WeatherType.values().length;
-            data.weatherChangedAt = now;
-            GardenModels.WeatherType newW = GardenModels.WeatherType.values()[data.weatherIndex];
-            spawnPopup(getWidth() * 0.5f, 92f, "WEATHER: " + newW.label, 0xffbdeeff);
-            if (newW == GardenModels.WeatherType.RAINY) {
-                for (GardenModels.PlotState p : data.plots) {
-                    if (!p.isEmpty()) p.watered = true;
+        GardenPersistence.pruneExpired(data, now);
+
+        if (data.nextEventSpawnAt <= 0L) {
+            data.nextEventSpawnAt = now + 7_000L;
+        }
+        if (now >= data.nextEventSpawnAt && data.activeEvents.size() < 4) {
+            GardenModels.WorldEventType[] allEvs = GardenModels.WorldEventType.values();
+            List<GardenModels.WorldEventType> avail = new ArrayList<>();
+            for (GardenModels.WorldEventType wet : allEvs) {
+                boolean already = false;
+                for (GardenModels.ActiveEvent act : data.activeEvents) {
+                    if (act.type == wet) {
+                        already = true;
+                        break;
+                    }
+                }
+                if (!already) avail.add(wet);
+            }
+            if (!avail.isEmpty()) {
+                GardenModels.WorldEventType chosen = avail.get(rng.nextInt(avail.size()));
+                GardenModels.ActiveEvent newEv = new GardenModels.ActiveEvent(chosen, now, now + chosen.durationMs);
+                data.activeEvents.add(newEv);
+                data.nextEventSpawnAt = now + 22_000L + rng.nextInt(14_000);
+                data.weatherChangedAt = now;
+                if (chosen.autoWaters) {
+                    data.weatherIndex = GardenModels.WeatherType.RAINY.ordinal();
+                    for (GardenModels.PlotState p : data.plots) {
+                        if (!p.isEmpty()) p.watered = true;
+                    }
+                } else if (chosen == GardenModels.WorldEventType.GOLDEN_HOUR || chosen == GardenModels.WorldEventType.HONEY_BREEZE) {
+                    data.weatherIndex = GardenModels.WeatherType.GOLDEN_HOUR.ordinal();
+                } else if (chosen == GardenModels.WorldEventType.STARRY_NIGHT || chosen == GardenModels.WorldEventType.BLOOD_MOON || chosen == GardenModels.WorldEventType.CELESTIAL_ECLIPSE) {
+                    data.weatherIndex = GardenModels.WeatherType.STARRY_NIGHT.ordinal();
+                }
+                spawnPopup(getWidth() * 0.5f, 92f,
+                        "EVENT: " + chosen.label + " (" + chosen.mutation.displayName.toUpperCase(Locale.US) + ")",
+                        chosen.mutation.primaryColor);
+            }
+        } else if (now >= data.nextEventSpawnAt) {
+            data.nextEventSpawnAt = now + 15_000L;
+        }
+
+        // Periodic luck rolls per active event to mutate a random crop still on a plot (no max cap!)
+        for (GardenModels.ActiveEvent ev : data.activeEvents) {
+            if (now >= ev.lastMutateAtMs + ev.type.mutateIntervalMs) {
+                ev.lastMutateAtMs = now;
+                int mutBit = ev.type.mutation.bit();
+                List<Integer> candidates = new ArrayList<>();
+                for (int i = 0; i < data.plots.size(); i++) {
+                    GardenModels.PlotState p = data.plots.get(i);
+                    if (!p.isEmpty() && !p.hasWeed && (p.mutationsMask & mutBit) == 0) {
+                        candidates.add(i);
+                    }
+                }
+                if (!candidates.isEmpty()) {
+                    int targetIdx = candidates.get(rng.nextInt(candidates.size()));
+                    GardenModels.PlotState target = data.plots.get(targetIdx);
+                    float luckChance = ev.type.mutationChance
+                            + (target.watered ? 0.06f : 0f)
+                            + (target.fertilized ? 0.10f : 0f);
+                    if (rng.nextFloat() < luckChance) {
+                        target.mutationsMask |= mutBit;
+                        float px = worldRenderer.originX + target.col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
+                        float py = worldRenderer.originY + target.row * worldRenderer.plotH + worldRenderer.plotH * 0.35f;
+                        spawnBurst(px, py, ev.type.mutation.primaryColor, 12);
+                        spawnPopup(px, py - 10f,
+                                ev.type.mutation.displayName.toUpperCase(Locale.US) + " MUTATION!",
+                                ev.type.mutation.primaryColor);
+                    }
                 }
             }
         }
@@ -433,11 +493,20 @@ public class GardenGameView extends View {
         }
 
         GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
+        float evGrow = GardenModels.computeEventsGrowMultiplier(data.activeEvents, weather);
+        boolean autoWaterEv = GardenModels.hasAutoWaterEvent(data.activeEvents, weather);
         long dtMs = (long) (dt * 1000f);
         for (GardenModels.PlotState p : data.plots) {
+            GardenModels.SprinklerEffect spFx = GardenModels.computePlotSprinklerEffect(
+                    data.placedSprinklers, p.col, p.row, now);
+            if ((spFx.count > 0 || autoWaterEv) && !p.isEmpty() && !p.watered) {
+                p.watered = true;
+            }
             if (p.cropIndex >= 0 && p.progress < 1f) {
                 GardenModels.CropType ct = GardenModels.CropType.values()[p.cropIndex];
-                float speed = weather.growMultiplier * (p.watered ? 1.50f : 1.0f) * (p.fertilized ? 1.15f : 1.0f);
+                float speed = evGrow * spFx.speedMultiplier
+                        * (p.watered ? 1.50f : 1.0f)
+                        * (p.fertilized ? 1.15f : 1.0f);
                 p.progress = Math.min(1f, p.progress + (dtMs * speed) / (float) ct.growMs);
             }
         }
@@ -931,7 +1000,40 @@ public class GardenGameView extends View {
             }
         } else if (slot.kind == GardenModels.InvKind.DECOR) {
             placeDecorAt(slot.itemIndex, x, y);
+        } else if (slot.kind == GardenModels.InvKind.SPRINKLER) {
+            placeSprinklerAt(slot.itemIndex, x, y);
         }
+    }
+
+    private void placeSprinklerAt(int sprinklerIdx, float x, float y) {
+        if (sprinklerIdx < 0 || sprinklerIdx >= data.sprinklerBag.length || data.sprinklerBag[sprinklerIdx] <= 0) {
+            return;
+        }
+        if (!worldRenderer.hitTestPlotBed(x, y)) {
+            spawnPopup(x, y - 10f, "TAP ANYWHERE ON PLOTS TO PLACE SPRINKLER!", 0xffffc988);
+            sound.playError();
+            return;
+        }
+        float gx = Math.max(0.15f, Math.min(9.85f, (x - worldRenderer.originX) / worldRenderer.plotW));
+        float gy = Math.max(0.15f, Math.min(4.85f, (y - worldRenderer.originY) / worldRenderer.plotH));
+        GardenModels.SprinklerType st = GardenModels.SprinklerType.values()[sprinklerIdx];
+        long now = System.currentTimeMillis();
+        data.sprinklerBag[sprinklerIdx]--;
+        GardenModels.PlacedSprinkler sp = new GardenModels.PlacedSprinkler(st, gx, gy, now + st.durationMs);
+        data.placedSprinklers.add(sp);
+        for (GardenModels.PlotState pl : data.plots) {
+            if (!pl.isEmpty() && sp.coversPlot(pl.col, pl.row)) {
+                pl.watered = true;
+            }
+        }
+        farmer.targetX = gx;
+        farmer.targetY = Math.min(5.2f, gy + 0.45f);
+        GardenPersistence.rebuildDynamicInv(data);
+        syncDefaultActiveSlot();
+        persistence.save(data);
+        spawnBurst(x, y, st.accentColor, 16);
+        spawnPopup(x, y - 14f, "PLACED " + st.displayName.toUpperCase(Locale.US) + "!", st.accentColor);
+        sound.playWater();
     }
 
     private void placeDecorAt(int decorIdx, float x, float y) {
@@ -1073,6 +1175,7 @@ public class GardenGameView extends View {
             if (vx >= panelRenderer.almanacBtnL && vx <= panelRenderer.almanacBtnR) {
                 activePanel = (activePanel == GardenPanelRenderer.PANEL_ALMANAC)
                         ? GardenPanelRenderer.TAB_GARDEN : GardenPanelRenderer.PANEL_ALMANAC;
+                panelScroll = 0;
                 sound.playClick();
                 return;
             }
@@ -1115,8 +1218,10 @@ public class GardenGameView extends View {
                 return;
             }
             if (vx >= panelRenderer.weatherBtnL && vx <= panelRenderer.weatherBtnR) {
-                GardenModels.WeatherType wt = GardenModels.WeatherType.values()[data.weatherIndex];
-                spawnPopup(x, 96f * ms, wt.effectText, 0xffc6f2ff);
+                activePanel = (activePanel == GardenPanelRenderer.PANEL_EVENTS)
+                        ? GardenPanelRenderer.TAB_GARDEN
+                        : GardenPanelRenderer.PANEL_EVENTS;
+                panelScroll = 0;
                 sound.playClick();
                 return;
             }
@@ -1180,7 +1285,11 @@ public class GardenGameView extends View {
             return;
         }
 
-        // 6. World Taps (Plots -> Barn -> Market -> Props -> Build Plot / Place Decor -> Animals -> Walk to grass)
+        // 6. World Taps (Sprinkler free-place on plots -> Plots -> Barn -> Market -> Props -> Build Plot / Place Decor -> Animals -> Walk)
+        if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.SPRINKLER && worldRenderer.hitTestPlotBed(x, y)) {
+            placeSprinklerAt(activeSlot.itemIndex, x, y);
+            return;
+        }
         int plotIdx = worldRenderer.hitTestPlotIndex(data.plots, x, y);
         if (plotIdx >= 0) {
             interactWithPlot(plotIdx);
@@ -1190,6 +1299,7 @@ public class GardenGameView extends View {
             farmer.targetX = ((worldRenderer.barnL + worldRenderer.barnR) * 0.5f - worldRenderer.originX) / worldRenderer.plotW;
             farmer.targetY = (worldRenderer.barnB - worldRenderer.originY) / worldRenderer.plotH + 0.35f;
             activePanel = GardenPanelRenderer.PANEL_ALMANAC;
+            panelScroll = 0;
             sound.playClick();
             return;
         }
@@ -1220,6 +1330,10 @@ public class GardenGameView extends View {
 
         if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.DECOR) {
             placeDecorAt(activeSlot.itemIndex, x, y);
+            return;
+        }
+        if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.SPRINKLER) {
+            placeSprinklerAt(activeSlot.itemIndex, x, y);
             return;
         }
 
@@ -1328,6 +1442,7 @@ public class GardenGameView extends View {
                 p.cropIndex = -1;
                 p.progress = 0f;
                 p.fertilized = false;
+                p.mutationsMask = 0;
                 spawnBurst(px, py, 0xffa87349, 8);
                 spawnPopup(px, py - 10f, "CLEARED", 0xffffd2a6);
                 sound.playClick();
@@ -1364,6 +1479,11 @@ public class GardenGameView extends View {
             return;
         }
 
+        long nowMs = System.currentTimeMillis();
+        GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
+        boolean autoWater = GardenModels.hasAutoWaterEvent(data.activeEvents, weather)
+                || GardenModels.computePlotSprinklerEffect(data.placedSprinklers, p.col, p.row, nowMs).count > 0;
+
         if (p.isEmpty()) {
             int seedToPlant = (activeSlot != null && activeSlot.kind == GardenModels.InvKind.SEED)
                     ? activeSlot.itemIndex : data.selectedSeed;
@@ -1372,7 +1492,8 @@ public class GardenGameView extends View {
                 data.selectedSeed = seedToPlant;
                 p.cropIndex = seedToPlant;
                 p.progress = 0f;
-                if (GardenModels.WeatherType.values()[data.weatherIndex] == GardenModels.WeatherType.RAINY) {
+                p.mutationsMask = 0;
+                if (autoWater) {
                     p.watered = true;
                 }
                 GardenPersistence.rebuildDynamicInv(data);
@@ -1395,8 +1516,10 @@ public class GardenGameView extends View {
             }
 
             GardenModels.CropType ct = GardenModels.CropType.values()[p.cropIndex];
-            GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
-            GardenModels.HarvestItem item = GardenModels.rollHarvest(ct, p.watered, p.fertilized, weather, rng);
+            GardenModels.SprinklerEffect spFx = GardenModels.computePlotSprinklerEffect(
+                    data.placedSprinklers, p.col, p.row, nowMs);
+            GardenModels.HarvestItem item = GardenModels.rollHarvest(
+                    ct, p.watered, p.fertilized, p.mutationsMask, spFx, data.activeEvents, weather, rng);
             data.basket.add(item);
 
             data.totalKgHarvested += item.weightKg;
@@ -1408,8 +1531,9 @@ public class GardenGameView extends View {
 
             p.cropIndex = -1;
             p.progress = 0f;
-            p.watered = (weather == GardenModels.WeatherType.RAINY);
+            p.watered = autoWater;
             p.fertilized = false;
+            p.mutationsMask = 0;
 
             addXp(item.quality == GardenModels.QualityTier.GIANT ? 24 : 10);
             advanceQuest(0, ct.ordinal(), 1f);
@@ -1417,8 +1541,13 @@ public class GardenGameView extends View {
                 advanceQuest(2, -1, 1f);
             }
 
-            String label = String.format(Locale.US, "%s %.2f KG", item.quality.tag, item.weightKg);
-            if (newRecord) label = "RECORD! " + String.format(Locale.US, "%.2f KG", item.weightKg);
+            String mutBadge = item.mutationsMask != 0
+                    ? (" [" + GardenModels.MutationType.count(item.mutationsMask) + "M]")
+                    : "";
+            String label = String.format(Locale.US, "%s %.2f KG%s", item.quality.tag, item.weightKg, mutBadge);
+            if (newRecord) {
+                label = "RECORD! " + String.format(Locale.US, "%.2f KG%s", item.weightKg, mutBadge);
+            }
             spawnPopup(px, py - 10f, label, item.quality.color);
             spawnBurst(px, py, item.quality == GardenModels.QualityTier.GIANT ? 0xffffde59 : 0xff9ef06b,
                     item.quality == GardenModels.QualityTier.GIANT ? 18 : 10);
@@ -1448,12 +1577,29 @@ public class GardenGameView extends View {
             return;
         }
 
+        if (activePanel == GardenPanelRenderer.PANEL_EVENTS) {
+            float listT = py + 104f;
+            float listB = py + ph - 16f;
+            int totalRows = data.activeEvents.size();
+            int maxVis = 4;
+            if (x >= px + pw - 56 && y >= listT && y <= listT + 60) {
+                panelScroll = Math.max(0, panelScroll - 1);
+                sound.playClick();
+                return;
+            }
+            if (x >= px + pw - 56 && y >= listB - 60 && y <= listB) {
+                panelScroll = Math.min(Math.max(0, totalRows - maxVis), panelScroll + 1);
+                sound.playClick();
+            }
+            return;
+        }
+
         if (activePanel == GardenPanelRenderer.TAB_SHOP) {
             float tabY = py + 58f;
             float tabH = 38f;
             if (y >= tabY && y <= tabY + tabH) {
-                float tabW = (pw - 36f) / 3f;
-                int sub = Math.max(0, Math.min(2, (int) ((x - (px + 14f)) / (tabW + 4f))));
+                float tabW = (pw - 40f) / 4f;
+                int sub = Math.max(0, Math.min(3, (int) ((x - (px + 14f)) / (tabW + 4f))));
                 shopSubTab = sub;
                 panelScroll = 0;
                 sound.playClick();
@@ -1492,9 +1638,14 @@ public class GardenGameView extends View {
                 return;
             }
 
-            int totalRows = (shopSubTab == GardenPanelRenderer.SHOP_SUB_SEEDS)
-                    ? GardenModels.CropType.values().length
-                    : GardenModels.DecorType.values().length;
+            int totalRows;
+            if (shopSubTab == GardenPanelRenderer.SHOP_SUB_SEEDS) {
+                totalRows = GardenModels.CropType.values().length;
+            } else if (shopSubTab == GardenPanelRenderer.SHOP_SUB_SPRINKLERS) {
+                totalRows = GardenModels.SprinklerType.values().length;
+            } else {
+                totalRows = GardenModels.DecorType.values().length;
+            }
             int maxVis = 4;
 
             if (x >= px + pw - 56 && y >= listT && y <= listT + 60) {
@@ -1545,6 +1696,20 @@ public class GardenGameView extends View {
                         sound.playError();
                     }
                 }
+            } else if (shopSubTab == GardenPanelRenderer.SHOP_SUB_SPRINKLERS) {
+                GardenModels.SprinklerType st = GardenModels.SprinklerType.values()[r];
+                if (x >= px + pw - 164 && x <= px + pw - 60) {
+                    if (data.coins >= st.cost) {
+                        data.coins -= st.cost;
+                        data.sprinklerBag[r]++;
+                        GardenPersistence.rebuildDynamicInv(data);
+                        activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SPRINKLER, r);
+                        activeTool = GardenModels.Tool.PLANT_HARVEST;
+                        sound.playPlant();
+                    } else {
+                        sound.playError();
+                    }
+                }
             } else {
                 GardenModels.DecorType dt = GardenModels.DecorType.values()[r];
                 if (x >= px + pw - 164 && x <= px + pw - 60) {
@@ -1574,6 +1739,7 @@ public class GardenGameView extends View {
                 float thirdW = (pw - 40f) / 3f;
                 if (x < px + 17 + thirdW) {
                     activePanel = GardenPanelRenderer.PANEL_ALMANAC;
+                    panelScroll = 0;
                 } else if (x < px + 23 + thirdW * 2f) {
                     activePanel = GardenPanelRenderer.PANEL_SOCIAL;
                     socialSubTab = CloudSocialPanelRenderer.SUB_LEADERBOARD;
@@ -1623,6 +1789,21 @@ public class GardenGameView extends View {
         }
 
         if (activePanel == GardenPanelRenderer.PANEL_ALMANAC) {
+            int cols = 4;
+            int maxVisRows = 4;
+            int totalRows = (GardenModels.CropType.values().length + cols - 1) / cols;
+            float gridTop = py + 84f;
+            float gridBottom = gridTop + maxVisRows * (48f + 6f) - 6f;
+            if (x >= px + pw - 56 && y >= gridTop && y <= gridTop + 58) {
+                panelScroll = Math.max(0, panelScroll - 1);
+                sound.playClick();
+                return;
+            }
+            if (x >= px + pw - 56 && y >= gridBottom - 58 && y <= gridBottom) {
+                panelScroll = Math.min(Math.max(0, totalRows - maxVisRows), panelScroll + 1);
+                sound.playClick();
+                return;
+            }
             if (y >= py + ph - 54f && y <= py + ph - 8f) {
                 if (x < px + pw * 0.5f) {
                     activePanel = GardenPanelRenderer.PANEL_SOCIAL;
@@ -1873,8 +2054,7 @@ public class GardenGameView extends View {
         if (index < 0 || index >= data.basket.size()) return;
         GardenModels.HarvestItem item = data.basket.get(index);
         if (item.favorite) return;
-        GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
-        int earned = item.computePrice(weather, data.surgeCropIndex);
+        int earned = item.computePrice(data.activeEvents, data.surgeCropIndex);
         float kg = item.weightKg;
         data.basket.remove(index);
         data.coins += earned;
@@ -1892,7 +2072,6 @@ public class GardenGameView extends View {
     }
 
     private void sellAllBasket(float popX, float popY) {
-        GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
         int totalEarned = 0;
         float totalKg = 0f;
         int soldCount = 0;
@@ -1901,7 +2080,7 @@ public class GardenGameView extends View {
             if (item.favorite) {
                 kept.add(item);
             } else {
-                totalEarned += item.computePrice(weather, data.surgeCropIndex);
+                totalEarned += item.computePrice(data.activeEvents, data.surgeCropIndex);
                 totalKg += item.weightKg;
                 soldCount++;
             }
@@ -2412,7 +2591,7 @@ public class GardenGameView extends View {
                 sound.playError();
                 return null;
             }
-            return new CloudGiftClient.GiftDraft("CROP", item.type.ordinal(), 1, item.weightKg, item.quality.name(), bIdx);
+            return new CloudGiftClient.GiftDraft("CROP", item.type.ordinal(), 1, item.weightKg, item.quality.name(), bIdx, item.mutationsMask);
         }
     }
 
@@ -3103,7 +3282,7 @@ public class GardenGameView extends View {
             } catch (Exception ex) {
                 qt = GardenModels.QualityTier.NORMAL;
             }
-            data.basket.add(new GardenModels.HarvestItem(GardenModels.CropType.values()[cIdx], claimed.weightKg, qt));
+            data.basket.add(new GardenModels.HarvestItem(GardenModels.CropType.values()[cIdx], claimed.weightKg, qt, false, claimed.mutationsMask));
         }
     }
 

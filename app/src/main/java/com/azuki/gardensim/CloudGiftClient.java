@@ -49,14 +49,21 @@ public final class CloudGiftClient {
         public final float weightKg;
         public final String quality;
         public final int basketIndex;
+        public final int mutationsMask;
 
         public GiftDraft(String giftType, int cropIndex, int amount, float weightKg, String quality, int basketIndex) {
+            this(giftType, cropIndex, amount, weightKg, quality, basketIndex, 0);
+        }
+
+        public GiftDraft(String giftType, int cropIndex, int amount, float weightKg, String quality,
+                         int basketIndex, int mutationsMask) {
             this.giftType = giftType;
             this.cropIndex = cropIndex;
             this.amount = amount;
             this.weightKg = weightKg;
             this.quality = quality;
             this.basketIndex = basketIndex;
+            this.mutationsMask = mutationsMask & 0x3FF;
         }
     }
 
@@ -69,11 +76,18 @@ public final class CloudGiftClient {
         public final int amount;
         public final float weightKg;
         public final String quality;
+        public final int mutationsMask;
         public final String message;
 
         public InboxGift(String giftId, String senderCloudId, String senderDisplayName,
                          String giftType, int cropIndex, int amount, float weightKg,
                          String quality, String message) {
+            this(giftId, senderCloudId, senderDisplayName, giftType, cropIndex, amount, weightKg, quality, 0, message);
+        }
+
+        public InboxGift(String giftId, String senderCloudId, String senderDisplayName,
+                         String giftType, int cropIndex, int amount, float weightKg,
+                         String quality, int mutationsMask, String message) {
             this.giftId = giftId;
             this.senderCloudId = senderCloudId;
             this.senderDisplayName = senderDisplayName;
@@ -82,6 +96,7 @@ public final class CloudGiftClient {
             this.amount = amount;
             this.weightKg = weightKg;
             this.quality = quality;
+            this.mutationsMask = mutationsMask & 0x3FF;
             this.message = message;
         }
     }
@@ -377,6 +392,7 @@ public final class CloudGiftClient {
                                 g.optInt("amount", 1),
                                 (float) g.optDouble("weightKg", 0.5),
                                 g.optString("quality", "NORMAL"),
+                                g.optInt("mutationsMask", 0),
                                 g.optString("message", "")
                         ));
                     }
@@ -421,6 +437,7 @@ public final class CloudGiftClient {
                     itemObj.put("amount", d.amount);
                     itemObj.put("weightKg", d.weightKg);
                     itemObj.put("quality", d.quality);
+                    itemObj.put("mutationsMask", d.mutationsMask);
                     itemsArr.put(itemObj);
                 }
                 body.put("items", itemsArr);
@@ -457,6 +474,7 @@ public final class CloudGiftClient {
                         g.optInt("amount", 1),
                         (float) g.optDouble("weightKg", 0.5),
                         g.optString("quality", "NORMAL"),
+                        g.optInt("mutationsMask", 0),
                         g.optString("message", "")
                 );
                 post(() -> cb.onComplete(true, claimed, "Gift claimed!"));

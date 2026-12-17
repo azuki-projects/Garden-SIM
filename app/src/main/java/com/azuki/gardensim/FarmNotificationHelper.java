@@ -224,7 +224,11 @@ public final class FarmNotificationHelper {
         if ("SEEDS".equals(g.giftType)) {
             return g.amount + "x " + cropName + " Seeds";
         }
-        return String.format(Locale.US, "%s (%.2f kg %s)", cropName, g.weightKg, g.quality);
+        String desc = String.format(Locale.US, "%s (%.2f kg %s)", cropName, g.weightKg, g.quality);
+        if (g.mutationsMask != 0) {
+            desc += " [" + GardenModels.MutationType.formatTags(g.mutationsMask, 2) + "]";
+        }
+        return desc;
     }
 
     private static String safeName(String name, String fallback) {

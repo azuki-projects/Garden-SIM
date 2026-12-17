@@ -4,8 +4,10 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 
 public final class GardenWorldRenderer {
@@ -199,7 +201,7 @@ public final class GardenWorldRenderer {
         // 3. Scenic Farm Buildings (Barn & Storage House)
         float bldgW = barnR - barnL;
         float bldgH = barnB - barnT;
-        PixelArtDraw.drawKenneyRegion(c, kenney, 6, 7, 3, 4, barnL, barnT, bldgW, bldgH, p);
+        PixelArtDraw.drawBarnBuilding(c, p, barnL, barnT, barnR, barnB);
         PixelArtDraw.drawPixelText(c, p, "BARN", (barnL + barnR) * 0.5f, barnB + 14f, 11f, 0xffffe6a6, true, true);
 
         PixelArtDraw.drawKenneyRegion(c, kenney, 9, 7, 3, 4, marketL, marketT, bldgW, bldgH, p);
@@ -237,12 +239,19 @@ public final class GardenWorldRenderer {
             float x = originX + plot.col * plotW;
             float y = originY + plot.row * plotH;
 
-            PixelArtDraw.drawKenneyTile(c, kenney, 0, x + 2, y + 2, plotW - 4, plotH - 4, p);
+            int soilVariant = Math.abs(plot.col * 7 + plot.row * 13);
+            PixelArtDraw.drawSoilPlot(c, p, x + 2, y + 2, x + plotW - 2, y + plotH - 2, plot.watered, soilVariant);
 
             if (plot.watered) {
-                PixelArtDraw.fillRect(c, p, x + 7, y + 7, x + plotW - 7, y + plotH - 7, 0x55221409);
-                PixelArtDraw.fillRect(c, p, x + 9, y + 9, x + 15, y + 15, 0xff6bd1ff);
-                PixelArtDraw.fillRect(c, p, x + 11, y + 7, x + 13, y + 9, 0xffc7f1ff);
+                int shimmerPhase = ((int) (elapsedSec * 2.5f + i * 1.7f)) % 6;
+                float u = (plotW - 4f) / 28f;
+                float v = (plotH - 4f) / 24f;
+                if (shimmerPhase == 0 || shimmerPhase == 3) {
+                    PixelArtDraw.fillRect(c, p, x + 2 + u * 6f, y + 2 + v * 7f, x + 2 + u * 8f, y + 2 + v * 8f, 0xccdcf6ff);
+                }
+                if (shimmerPhase == 2 || shimmerPhase == 4) {
+                    PixelArtDraw.fillRect(c, p, x + 2 + u * 18f, y + 2 + v * 17f, x + 2 + u * 20f, y + 2 + v * 18f, 0xbbbfeaff);
+                }
             }
 
             if (plot.fertilized) {
@@ -272,12 +281,24 @@ public final class GardenWorldRenderer {
                     stage = 2;
                     sizeRatio = 0.78f;
                 }
-                float spriteSz = Math.min(plotW, plotH) * sizeRatio;
+                GardenModels.SprinklerEffect spFx = GardenModels.computePlotSprinklerEffect(
+                        data.placedSprinklers, plot.col, plot.row, now);
+                float spriteSz = Math.min(plotW, plotH) * sizeRatio * spFx.cropVisualScale;
                 float bob = plot.isRipe() ? (float) Math.sin(elapsedSec * 5f + i * 0.7f) * 2.5f : 0f;
+                float cropDrawX = x + (plotW - spriteSz) * 0.5f;
+                float cropDrawY = y + (plotH - spriteSz) * 0.42f - Math.max(0f, spriteSz - Math.min(plotW, plotH) * 0.78f) * 0.25f + bob;
                 PixelArtDraw.drawCropStage(c, kenney, extras, ct, stage,
-                        x + (plotW - spriteSz) * 0.5f,
-                        y + (plotH - spriteSz) * 0.42f + bob,
-                        spriteSz, spriteSz, p);
+                        cropDrawX, cropDrawY, spriteSz, spriteSz, p);
+
+                if (plot.mutationsMask != 0) {
+                    PixelArtDraw.drawMutationOverlay(c, p, plot.mutationsMask,
+                            cropDrawX, cropDrawY, spriteSz, spriteSz, elapsedSec, i + 17);
+                    int mCount = GardenModels.MutationType.count(plot.mutationsMask);
+                    double mMult = GardenModels.MutationType.computeMultiplier(plot.mutationsMask);
+                    String badge = mCount + "M " + GardenModels.MutationType.formatMultiplier(mMult);
+                    PixelArtDraw.fillRect(c, p, x + 3f, y + 3f, x + Math.min(plotW - 4f, 44f), y + 14f, 0xcc181224);
+                    PixelArtDraw.drawPixelText(c, p, badge, x + 5f, y + 11.5f, 7.2f, 0xffffea78, true, false);
+                }
 
                 if (plot.isRipe()) {
                     int tagColor = (((int) (elapsedSec * 4f + i)) % 2 == 0) ? 0xffffe566 : 0xffffffff;
@@ -297,26 +318,115 @@ public final class GardenWorldRenderer {
             }
         }
 
-        // 7. Weather Atmosphere (rendered behind farmer so farmer stays 100% crisp & opaque)
-        GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
-        if (weather == GardenModels.WeatherType.RAINY) {
-            PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x221c3b57);
-            p.setColor(0x99a9e1ff);
-            p.setStrokeWidth(2f);
-            for (int r = 0; r < 42; r++) {
-                float rx = ((r * 83 + elapsedSec * 180f) % (w + 40)) - 20;
-                float ry = ((r * 59 + elapsedSec * 420f) % (h + 40)) - 20;
-                c.drawLine(rx, ry, rx - 8, ry + 16, p);
+        // 6b. Placed Sprinklers (Radius circles + Sprites + Remaining Timers)
+        if (data.placedSprinklers != null && !data.placedSprinklers.isEmpty()) {
+            RectF oval = new RectF();
+            for (GardenModels.PlacedSprinkler sp : data.placedSprinklers) {
+                if (now >= sp.endsAtMs) continue;
+                float sx = originX + sp.gridX * plotW;
+                float sy = originY + sp.gridY * plotH;
+                float rx = sp.type.radiusPlots * plotW;
+                float ry = sp.type.radiusPlots * plotH;
+                oval.set(sx - rx, sy - ry, sx + rx, sy + ry);
+
+                p.setStyle(Paint.Style.FILL);
+                p.setColor((sp.type.primaryColor & 0x00FFFFFF) | 0x16000000);
+                c.drawOval(oval, p);
+
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(2f);
+                p.setColor((sp.type.accentColor & 0x00FFFFFF) | 0x88000000);
+                c.drawOval(oval, p);
+                p.setStyle(Paint.Style.FILL);
             }
-        } else if (weather == GardenModels.WeatherType.GOLDEN_HOUR) {
-            PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x22ff9e38);
-        } else if (weather == GardenModels.WeatherType.STARRY_NIGHT) {
-            PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x44101638);
-            for (int f = 0; f < 16; f++) {
-                float lx = (float) ((Math.sin(elapsedSec * 0.45f + f * 2.1f) * 0.45f + 0.5f) * w);
-                float ly = (float) ((Math.cos(elapsedSec * 0.65f + f * 1.7f) * 0.35f + 0.5f) * h);
-                int alpha = (int) (135 + 115 * Math.sin(elapsedSec * 4f + f));
-                PixelArtDraw.fillRect(c, p, lx, ly, lx + 4, ly + 4, (alpha << 24) | 0xffe97d);
+
+            float spSz = Math.min(plotW, plotH) * 0.54f;
+            for (GardenModels.PlacedSprinkler sp : data.placedSprinklers) {
+                if (now >= sp.endsAtMs) continue;
+                float sx = originX + sp.gridX * plotW;
+                float sy = originY + sp.gridY * plotH;
+                PixelArtDraw.drawSprinklerSprite(c, p, sp.type, sx - spSz * 0.5f, sy - spSz * 0.5f, spSz, spSz, elapsedSec);
+
+                String rem = sp.formatRemaining(now);
+                PixelArtDraw.fillRect(c, p, sx - 17f, sy + spSz * 0.34f, sx + 17f, sy + spSz * 0.34f + 12f, 0xcc122229);
+                PixelArtDraw.drawPixelText(c, p, rem, sx, sy + spSz * 0.34f + 9.5f, 8.0f, sp.type.accentColor, true, true);
+            }
+        }
+
+        // 7. Multi-Event / Weather Atmosphere (rendered behind farmer so farmer stays 100% crisp & opaque)
+        if (data.activeEvents != null && !data.activeEvents.isEmpty()) {
+            for (int eIdx = 0; eIdx < data.activeEvents.size(); eIdx++) {
+                GardenModels.ActiveEvent ev = data.activeEvents.get(eIdx);
+                GardenModels.WorldEventType et = ev.type;
+                PixelArtDraw.fillRect(c, p, 0, 0, w, h, et.tintColor);
+
+                if (et == GardenModels.WorldEventType.RAINSTORM
+                        || et == GardenModels.WorldEventType.THUNDERSTORM
+                        || et == GardenModels.WorldEventType.RAINBOW_PRISM) {
+                    p.setColor(et == GardenModels.WorldEventType.THUNDERSTORM ? 0xaa9ad8ff : 0x99a9e1ff);
+                    p.setStrokeWidth(2f);
+                    int drops = et == GardenModels.WorldEventType.THUNDERSTORM ? 52 : 36;
+                    for (int r = 0; r < drops; r++) {
+                        float rx = ((r * 83 + eIdx * 31 + elapsedSec * 195f) % (w + 40)) - 20;
+                        float ry = ((r * 59 + eIdx * 19 + elapsedSec * 440f) % (h + 40)) - 20;
+                        c.drawLine(rx, ry, rx - 8, ry + 16, p);
+                    }
+                    if (et == GardenModels.WorldEventType.THUNDERSTORM) {
+                        int flash = (int) (elapsedSec * 6f) % 19;
+                        if (flash == 0) {
+                            PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x26e8f9ff);
+                        }
+                    }
+                } else if (et == GardenModels.WorldEventType.FROST_CHILL) {
+                    for (int f = 0; f < 22; f++) {
+                        float sx = ((f * 97 + elapsedSec * 38f) % (w + 20)) - 10;
+                        float sy = ((f * 61 + elapsedSec * 92f) % (h + 20)) - 10;
+                        PixelArtDraw.fillRect(c, p, sx, sy, sx + 4, sy + 4, 0xcee8fcff);
+                    }
+                } else if (et == GardenModels.WorldEventType.AURORA_SKIES) {
+                    float waveY = 88f + (float) Math.sin(elapsedSec * 0.9f) * 12f;
+                    PixelArtDraw.fillRect(c, p, 0, waveY, w, waveY + 24f, 0x2254ffad);
+                    PixelArtDraw.fillRect(c, p, 0, waveY + 18f, w, waveY + 38f, 0x1eb085ff);
+                } else if (et == GardenModels.WorldEventType.STARRY_NIGHT
+                        || et == GardenModels.WorldEventType.CELESTIAL_ECLIPSE) {
+                    int col = et == GardenModels.WorldEventType.CELESTIAL_ECLIPSE ? 0xfff078 : 0xffe97d;
+                    for (int f = 0; f < 16; f++) {
+                        float lx = (float) ((Math.sin(elapsedSec * 0.45f + f * 2.1f) * 0.45f + 0.5f) * w);
+                        float ly = (float) ((Math.cos(elapsedSec * 0.65f + f * 1.7f) * 0.35f + 0.5f) * h);
+                        int alpha = (int) (135 + 115 * Math.sin(elapsedSec * 4f + f));
+                        PixelArtDraw.fillRect(c, p, lx, ly, lx + 4, ly + 4, (alpha << 24) | col);
+                    }
+                } else {
+                    int moteCol = et.mutation.primaryColor & 0x00FFFFFF;
+                    for (int f = 0; f < 14; f++) {
+                        float lx = (float) ((Math.sin(elapsedSec * 0.35f + f * 1.9f + eIdx) * 0.46f + 0.5f) * w);
+                        float ly = (float) ((Math.cos(elapsedSec * 0.55f + f * 1.3f + eIdx) * 0.38f + 0.5f) * h);
+                        int alpha = (int) (110 + 95 * Math.sin(elapsedSec * 3.5f + f));
+                        PixelArtDraw.fillRect(c, p, lx, ly, lx + 4, ly + 4, (alpha << 24) | moteCol);
+                    }
+                }
+            }
+        } else {
+            GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
+            if (weather == GardenModels.WeatherType.RAINY) {
+                PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x221c3b57);
+                p.setColor(0x99a9e1ff);
+                p.setStrokeWidth(2f);
+                for (int r = 0; r < 42; r++) {
+                    float rx = ((r * 83 + elapsedSec * 180f) % (w + 40)) - 20;
+                    float ry = ((r * 59 + elapsedSec * 420f) % (h + 40)) - 20;
+                    c.drawLine(rx, ry, rx - 8, ry + 16, p);
+                }
+            } else if (weather == GardenModels.WeatherType.GOLDEN_HOUR) {
+                PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x22ff9e38);
+            } else if (weather == GardenModels.WeatherType.STARRY_NIGHT) {
+                PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x44101638);
+                for (int f = 0; f < 16; f++) {
+                    float lx = (float) ((Math.sin(elapsedSec * 0.45f + f * 2.1f) * 0.45f + 0.5f) * w);
+                    float ly = (float) ((Math.cos(elapsedSec * 0.65f + f * 1.7f) * 0.35f + 0.5f) * h);
+                    int alpha = (int) (135 + 115 * Math.sin(elapsedSec * 4f + f));
+                    PixelArtDraw.fillRect(c, p, lx, ly, lx + 4, ly + 4, (alpha << 24) | 0xffe97d);
+                }
             }
         }
 
@@ -362,8 +472,14 @@ public final class GardenWorldRenderer {
         } else if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.DECOR) {
             GardenModels.DecorType dt = GardenModels.DecorType.values()[activeSlot.itemIndex];
             PixelArtDraw.fillRect(c, p, w * 0.5f - 210f, 78f, w * 0.5f + 210f, 102f, 0xcc18281a);
-            PixelArtDraw.drawPixelText(c, p, "TAP GRASS TO PLACE: " + dt.displayName.toUpperCase(),
+            PixelArtDraw.drawPixelText(c, p, "TAP GRASS TO PLACE: " + dt.displayName.toUpperCase(Locale.US),
                     w * 0.5f, 94f, 10.5f, 0xffffe58a, true, true);
+        } else if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.SPRINKLER) {
+            GardenModels.SprinklerType st = GardenModels.SprinklerType.values()[activeSlot.itemIndex];
+            PixelArtDraw.fillRect(c, p, w * 0.5f - 245f, 78f, w * 0.5f + 245f, 102f, 0xcc12242d);
+            PixelArtDraw.drawPixelText(c, p,
+                    String.format(Locale.US, "TAP ANYWHERE ON PLOTS TO PLACE: %s (R:%.1f)", st.displayName.toUpperCase(Locale.US), st.radiusPlots),
+                    w * 0.5f, 94f, 10.0f, 0xff8ef2ff, true, true);
         }
     }
 
@@ -411,5 +527,10 @@ public final class GardenWorldRenderer {
 
     public boolean hitTestMarket(float x, float y) {
         return x >= marketL && x <= marketR && y >= marketT && y <= marketB;
+    }
+
+    public boolean hitTestPlotBed(float x, float y) {
+        return x >= originX - 0.2f * plotW && x <= originX + 10.2f * plotW
+                && y >= originY - 0.2f * plotH && y <= originY + 5.2f * plotH;
     }
 }

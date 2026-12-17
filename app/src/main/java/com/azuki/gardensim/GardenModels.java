@@ -45,7 +45,17 @@ public final class GardenModels {
         PINEAPPLE("Pineapple", 95, 145_000L, 2.40f, 6.80f, 46, 5, 0),
         DRAGON_FRUIT("Dragon Fruit", 135, 175_000L, 1.50f, 4.40f, 98, 6, 1),
         STARFRUIT("Starfruit", 185, 210_000L, 0.90f, 2.80f, 220, 7, 2),
-        GOLDEN_MELON("Golden Melon", 260, 250_000L, 6.50f, 19.50f, 45, 8, 3);
+        GOLDEN_MELON("Golden Melon", 260, 250_000L, 6.50f, 19.50f, 45, 8, 3),
+        DURIAN("Durian", 360, 290_000L, 3.20f, 9.60f, 128, 9, 4),
+        MANGOSTEEN("Mangosteen", 490, 330_000L, 1.10f, 3.40f, 495, 10, 5),
+        ROYAL_TRUFFLE("Royal Truffle", 650, 380_000L, 0.65f, 2.10f, 1080, 11, 6),
+        CRYSTAL_BERRY("Crystal Berry", 860, 430_000L, 0.45f, 1.45f, 2060, 12, 7),
+        MOON_PEACH("Moon Peach", 1150, 490_000L, 1.80f, 5.20f, 750, 13, 8),
+        SAFFRON_BLOOM("Saffron Bloom", 1500, 550_000L, 0.25f, 0.85f, 6300, 14, 9),
+        SUNBURST_CITRUS("Sunburst Citrus", 1980, 620_000L, 2.60f, 7.80f, 880, 15, 10),
+        EMERALD_FIG("Emerald Fig", 2600, 700_000L, 1.40f, 4.20f, 2150, 16, 11),
+        PHOENIX_PEPPER("Phoenix Pepper", 3400, 790_000L, 0.80f, 2.40f, 4950, 17, 12),
+        CELESTIAL_LOTUS("Celestial Lotus", 4500, 900_000L, 3.50f, 10.50f, 1520, 18, 13);
 
         public final String displayName;
         public final int seedCost;
@@ -122,7 +132,8 @@ public final class GardenModels {
     public enum InvKind {
         SEED,
         COMPOST,
-        DECOR
+        DECOR,
+        SPRINKLER
     }
 
     public static final class InvSlot {
@@ -166,6 +177,293 @@ public final class GardenModels {
             this.priceMultiplier = priceMultiplier;
             this.color = color;
         }
+    }
+
+    public enum MutationType {
+        WET("Wet", "WET", 1.5f, 0xff4cc4ff, 0xffc2f0ff),
+        CHILLED("Chilled", "CHILL", 2.0f, 0xff7ae8ff, 0xffe8fcff),
+        SUNLIT("Sunlit", "SUN", 2.0f, 0xffffd64a, 0xfffff6b3),
+        HONEYGLAZED("Honeyglazed", "HONEY", 2.5f, 0xffffaa2b, 0xffffe599),
+        STARSTRUCK("Starstruck", "STAR", 3.0f, 0xffb894ff, 0xfffff5a6),
+        BLOODLIT("Bloodlit", "BLOOD", 3.5f, 0xffff4255, 0xffffa6b0),
+        SHOCKED("Shocked", "SHOCK", 4.0f, 0xff52f2ff, 0xffffff7a),
+        AURORA("Aurora", "AURORA", 5.0f, 0xff54ffad, 0xffb085ff),
+        PRISMATIC("Prismatic", "PRISM", 6.0f, 0xffff6ec7, 0xff70f8ff),
+        CELESTIAL("Celestial", "CELES", 8.0f, 0xfffff078, 0xffffffff);
+
+        public final String displayName;
+        public final String shortTag;
+        public final float multiplier;
+        public final int primaryColor;
+        public final int secondaryColor;
+
+        MutationType(String displayName, String shortTag, float multiplier, int primaryColor, int secondaryColor) {
+            this.displayName = displayName;
+            this.shortTag = shortTag;
+            this.multiplier = multiplier;
+            this.primaryColor = primaryColor;
+            this.secondaryColor = secondaryColor;
+        }
+
+        public int bit() {
+            return 1 << ordinal();
+        }
+
+        public static boolean has(int mask, MutationType type) {
+            return (mask & type.bit()) != 0;
+        }
+
+        public static int count(int mask) {
+            return Integer.bitCount(mask & 0x3FF);
+        }
+
+        public static double computeMultiplier(int mask) {
+            int clean = mask & 0x3FF;
+            if (clean == 0) return 1.0;
+            double mult = 1.0;
+            for (MutationType m : values()) {
+                if ((clean & m.bit()) != 0) {
+                    mult *= m.multiplier;
+                }
+            }
+            return mult;
+        }
+
+        public static String formatMultiplier(double mult) {
+            if (mult >= 100.0) return String.format(java.util.Locale.US, "x%.0f", mult);
+            if (Math.abs(mult - Math.round(mult)) < 0.05) {
+                return String.format(java.util.Locale.US, "x%.0f", mult);
+            }
+            return String.format(java.util.Locale.US, "x%.1f", mult);
+        }
+
+        public static String formatTags(int mask, int maxShown) {
+            int clean = mask & 0x3FF;
+            if (clean == 0) return "";
+            StringBuilder sb = new StringBuilder();
+            int shown = 0;
+            int total = count(clean);
+            for (MutationType m : values()) {
+                if ((clean & m.bit()) != 0) {
+                    if (shown < maxShown) {
+                        if (sb.length() > 0) sb.append(", ");
+                        sb.append(m.displayName);
+                        shown++;
+                    }
+                }
+            }
+            if (total > shown) {
+                sb.append(" +").append(total - shown);
+            }
+            return sb.toString();
+        }
+    }
+
+    public enum WorldEventType {
+        RAINSTORM("RAINSTORM", "Auto-waters + 1.35x grow | Wet (1.5x)", 1.35f, 1.00f, 75_000L,
+                MutationType.WET, 0.56f, 4500L, true, 1, 0x241c3b57),
+        FROST_CHILL("FROST CHILL", "Crisp frost air | Chilled (2x)", 0.95f, 1.08f, 65_000L,
+                MutationType.CHILLED, 0.46f, 5000L, false, 1, 0x2278d8ff),
+        GOLDEN_HOUR("GOLDEN SUN", "1.20x grow & +20% sell | Sunlit (2x)", 1.20f, 1.20f, 75_000L,
+                MutationType.SUNLIT, 0.48f, 5000L, false, 2, 0x22ff9e38),
+        HONEY_BREEZE("HONEY BREEZE", "Sweet nectar wind | Honeyglazed (2.5x)", 1.15f, 1.10f, 65_000L,
+                MutationType.HONEYGLAZED, 0.42f, 5200L, false, 2, 0x20ffbe3b),
+        STARRY_NIGHT("STARFALL", "+Giant luck | Starstruck (3x)", 1.05f, 1.10f, 75_000L,
+                MutationType.STARSTRUCK, 0.36f, 5200L, false, 3, 0x38101638),
+        BLOOD_MOON("BLOOD MOON", "Crimson harvest | Bloodlit (3.5x)", 1.25f, 1.18f, 60_000L,
+                MutationType.BLOODLIT, 0.32f, 5500L, false, 3, 0x2e5e0f1c),
+        THUNDERSTORM("THUNDER", "Auto-waters + 1.5x grow | Shocked (4x)", 1.50f, 1.15f, 60_000L,
+                MutationType.SHOCKED, 0.28f, 5500L, true, 1, 0x30162742),
+        AURORA_SKIES("AURORA", "Polar ribbons 1.3x grow | Aurora (5x)", 1.30f, 1.22f, 55_000L,
+                MutationType.AURORA, 0.24f, 5800L, false, 3, 0x24124034),
+        RAINBOW_PRISM("PRISM RAIN", "Spectral mist +25% sell | Prismatic (6x)", 1.35f, 1.25f, 50_000L,
+                MutationType.PRISMATIC, 0.20f, 6000L, false, 2, 0x1c693678),
+        CELESTIAL_ECLIPSE("ECLIPSE", "Cosmic 1.6x grow +30% sell | Celestial (8x)", 1.60f, 1.30f, 45_000L,
+                MutationType.CELESTIAL, 0.16f, 6500L, false, 3, 0x3a1c1230);
+
+        public final String label;
+        public final String effectText;
+        public final float growMultiplier;
+        public final float sellMultiplier;
+        public final long durationMs;
+        public final MutationType mutation;
+        public final float mutationChance;
+        public final long mutateIntervalMs;
+        public final boolean autoWaters;
+        public final int iconCol;
+        public final int tintColor;
+
+        WorldEventType(String label, String effectText, float growMultiplier, float sellMultiplier,
+                       long durationMs, MutationType mutation, float mutationChance,
+                       long mutateIntervalMs, boolean autoWaters, int iconCol, int tintColor) {
+            this.label = label;
+            this.effectText = effectText;
+            this.growMultiplier = growMultiplier;
+            this.sellMultiplier = sellMultiplier;
+            this.durationMs = durationMs;
+            this.mutation = mutation;
+            this.mutationChance = mutationChance;
+            this.mutateIntervalMs = mutateIntervalMs;
+            this.autoWaters = autoWaters;
+            this.iconCol = iconCol;
+            this.tintColor = tintColor;
+        }
+    }
+
+    public static final class ActiveEvent {
+        public final WorldEventType type;
+        public final long startedAtMs;
+        public long endsAtMs;
+        public long lastMutateAtMs;
+
+        public ActiveEvent(WorldEventType type, long startedAtMs, long endsAtMs) {
+            this.type = type;
+            this.startedAtMs = startedAtMs;
+            this.endsAtMs = endsAtMs;
+            this.lastMutateAtMs = startedAtMs;
+        }
+
+        public long remainingMs(long nowMs) {
+            return Math.max(0L, endsAtMs - nowMs);
+        }
+
+        public String formatRemaining(long nowMs) {
+            long sec = (remainingMs(nowMs) + 999L) / 1000L;
+            long m = sec / 60L;
+            long s = sec % 60L;
+            return String.format(java.util.Locale.US, "%d:%02d", m, s);
+        }
+    }
+
+    public enum SprinklerType {
+        BASIC("Basic Sprinkler", 75, 1.35f, 120_000L, 0.40f, 0.25f, 0.08f, 0xff7da6b8, 0xffd2f3ff),
+        COPPER("Copper Sprinkler", 220, 1.85f, 180_000L, 0.70f, 0.48f, 0.13f, 0xffd17c47, 0xffffcfa6),
+        SILVER("Silver Sprinkler", 550, 2.45f, 240_000L, 1.05f, 0.80f, 0.18f, 0xffc7d9e8, 0xffffffff),
+        GOLD("Gold Sprinkler", 1400, 3.15f, 300_000L, 1.55f, 1.25f, 0.24f, 0xffffc83d, 0xfffff29e),
+        GRANDMASTER("Master Sprinkler", 3200, 4.00f, 420_000L, 2.25f, 1.85f, 0.32f, 0xff73f2ff, 0xffffeb7a);
+
+        public final String displayName;
+        public final int cost;
+        public final float radiusPlots;
+        public final long durationMs;
+        public final float speedBonus;
+        public final float weightBonus;
+        public final float sizeScaleBonus;
+        public final int primaryColor;
+        public final int accentColor;
+
+        SprinklerType(String displayName, int cost, float radiusPlots, long durationMs,
+                      float speedBonus, float weightBonus, float sizeScaleBonus,
+                      int primaryColor, int accentColor) {
+            this.displayName = displayName;
+            this.cost = cost;
+            this.radiusPlots = radiusPlots;
+            this.durationMs = durationMs;
+            this.speedBonus = speedBonus;
+            this.weightBonus = weightBonus;
+            this.sizeScaleBonus = sizeScaleBonus;
+            this.primaryColor = primaryColor;
+            this.accentColor = accentColor;
+        }
+    }
+
+    public static final class PlacedSprinkler {
+        public final SprinklerType type;
+        public float gridX; // Plot-grid X coordinate (0..10 inside plot bed)
+        public float gridY; // Plot-grid Y coordinate (0..5 inside plot bed)
+        public long endsAtMs;
+
+        public PlacedSprinkler(SprinklerType type, float gridX, float gridY, long endsAtMs) {
+            this.type = type;
+            this.gridX = gridX;
+            this.gridY = gridY;
+            this.endsAtMs = endsAtMs;
+        }
+
+        public boolean coversPlot(int col, int row) {
+            float dx = (col + 0.5f) - gridX;
+            float dy = (row + 0.5f) - gridY;
+            return Math.hypot(dx, dy) <= type.radiusPlots;
+        }
+
+        public String formatRemaining(long nowMs) {
+            long sec = Math.max(0L, (endsAtMs - nowMs + 999L) / 1000L);
+            return String.format(java.util.Locale.US, "%d:%02d", sec / 60L, sec % 60L);
+        }
+    }
+
+    public static final class SprinklerEffect {
+        public final int count;
+        public final float speedMultiplier;
+        public final float weightMultiplier;
+        public final float cropVisualScale;
+        public final float luckBonus;
+
+        public SprinklerEffect(int count, float speedMultiplier, float weightMultiplier,
+                               float cropVisualScale, float luckBonus) {
+            this.count = count;
+            this.speedMultiplier = speedMultiplier;
+            this.weightMultiplier = weightMultiplier;
+            this.cropVisualScale = cropVisualScale;
+            this.luckBonus = luckBonus;
+        }
+    }
+
+    public static SprinklerEffect computePlotSprinklerEffect(List<PlacedSprinkler> sprinklers,
+                                                             int col, int row, long nowMs) {
+        if (sprinklers == null || sprinklers.isEmpty()) {
+            return new SprinklerEffect(0, 1.0f, 1.0f, 1.0f, 0f);
+        }
+        int count = 0;
+        float speedSum = 0f;
+        float weightSum = 0f;
+        float sizeSum = 0f;
+        for (PlacedSprinkler sp : sprinklers) {
+            if (nowMs < sp.endsAtMs && sp.coversPlot(col, row)) {
+                count++;
+                speedSum += sp.type.speedBonus;
+                weightSum += sp.type.weightBonus;
+                sizeSum += sp.type.sizeScaleBonus;
+            }
+        }
+        if (count == 0) {
+            return new SprinklerEffect(0, 1.0f, 1.0f, 1.0f, 0f);
+        }
+        float visualScale = 1.0f + Math.min(0.68f, sizeSum);
+        float luck = Math.min(0.45f, count * 0.08f + weightSum * 0.05f);
+        return new SprinklerEffect(count, 1.0f + speedSum, 1.0f + weightSum, visualScale, luck);
+    }
+
+    public static float computeEventsGrowMultiplier(List<ActiveEvent> activeEvents, WeatherType fallbackWeather) {
+        if (activeEvents == null || activeEvents.isEmpty()) {
+            return fallbackWeather != null ? fallbackWeather.growMultiplier : 1.0f;
+        }
+        float mult = 1.0f;
+        for (ActiveEvent ev : activeEvents) {
+            mult *= ev.type.growMultiplier;
+        }
+        return Math.max(0.65f, Math.min(4.5f, mult));
+    }
+
+    public static double computeEventsSellMultiplier(List<ActiveEvent> activeEvents, WeatherType fallbackWeather) {
+        if (activeEvents == null || activeEvents.isEmpty()) {
+            return fallbackWeather != null ? fallbackWeather.sellMultiplier : 1.0;
+        }
+        double mult = 1.0;
+        for (ActiveEvent ev : activeEvents) {
+            mult *= ev.type.sellMultiplier;
+        }
+        return Math.min(5.0, mult);
+    }
+
+    public static boolean hasAutoWaterEvent(List<ActiveEvent> activeEvents, WeatherType fallbackWeather) {
+        if (activeEvents != null && !activeEvents.isEmpty()) {
+            for (ActiveEvent ev : activeEvents) {
+                if (ev.type.autoWaters) return true;
+            }
+            return false;
+        }
+        return fallbackWeather == WeatherType.RAINY;
     }
 
     public enum WeatherType {
@@ -215,6 +513,7 @@ public final class GardenModels {
         public boolean watered = false;
         public boolean fertilized = false;
         public boolean hasWeed = false;
+        public int mutationsMask = 0;
 
         public PlotState(int col, int row) {
             this.col = col;
@@ -235,23 +534,39 @@ public final class GardenModels {
         public final float weightKg;
         public final QualityTier quality;
         public boolean favorite;
+        public final int mutationsMask;
 
         public HarvestItem(CropType type, float weightKg, QualityTier quality) {
-            this(type, weightKg, quality, false);
+            this(type, weightKg, quality, false, 0);
         }
 
         public HarvestItem(CropType type, float weightKg, QualityTier quality, boolean favorite) {
+            this(type, weightKg, quality, favorite, 0);
+        }
+
+        public HarvestItem(CropType type, float weightKg, QualityTier quality, boolean favorite, int mutationsMask) {
             this.type = type;
             this.weightKg = weightKg;
             this.quality = quality;
             this.favorite = favorite;
+            this.mutationsMask = mutationsMask & 0x3FF;
         }
 
         public int computePrice(WeatherType weather, int surgeCropIndex) {
-            float base = weightKg * type.pricePerKg * quality.priceMultiplier;
-            if (weather != null) base *= weather.sellMultiplier;
-            if (type.ordinal() == surgeCropIndex) base *= 1.35f;
-            return Math.max(2, Math.round(base));
+            return computePrice(null, weather, surgeCropIndex);
+        }
+
+        public int computePrice(List<ActiveEvent> activeEvents, int surgeCropIndex) {
+            return computePrice(activeEvents, null, surgeCropIndex);
+        }
+
+        public int computePrice(List<ActiveEvent> activeEvents, WeatherType fallbackWeather, int surgeCropIndex) {
+            double base = (double) weightKg * (double) type.pricePerKg * (double) quality.priceMultiplier;
+            base *= computeEventsSellMultiplier(activeEvents, fallbackWeather);
+            if (type.ordinal() == surgeCropIndex) base *= 1.35;
+            base *= MutationType.computeMultiplier(mutationsMask);
+            long rounded = Math.round(base);
+            return (int) Math.max(2L, Math.min(1_000_000_000L, rounded));
         }
     }
 
@@ -366,21 +681,38 @@ public final class GardenModels {
 
     public static HarvestItem rollHarvest(CropType type, boolean watered, boolean fertilized,
                                           WeatherType weather, Random rng) {
+        return rollHarvest(type, watered, fertilized, 0, null, null, weather, rng);
+    }
+
+    public static HarvestItem rollHarvest(CropType type, boolean watered, boolean fertilized,
+                                          int mutationsMask, SprinklerEffect sprinklerFx,
+                                          List<ActiveEvent> activeEvents, WeatherType fallbackWeather, Random rng) {
         float t = rng.nextFloat();
         float bonus = 0f;
         if (watered) bonus += 0.18f;
         if (fertilized) bonus += 0.28f;
-        if (weather == WeatherType.STARRY_NIGHT) bonus += 0.12f;
+        boolean hasStarfall = fallbackWeather == WeatherType.STARRY_NIGHT;
+        if (activeEvents != null) {
+            for (ActiveEvent ev : activeEvents) {
+                if (ev.type == WorldEventType.STARRY_NIGHT || ev.type == WorldEventType.CELESTIAL_ECLIPSE) {
+                    hasStarfall = true;
+                }
+            }
+        }
+        if (hasStarfall) bonus += 0.12f;
+        if (sprinklerFx != null) {
+            bonus += sprinklerFx.luckBonus;
+        }
 
         float biased = Math.min(1.0f, t * 0.78f + bonus + rng.nextFloat() * 0.14f);
         QualityTier tier;
         float weightScale = 1.0f;
-        if (biased > 0.90f) {
+        if (biased > 0.88f) {
             tier = QualityTier.GIANT;
-            weightScale = 1.25f + rng.nextFloat() * 0.30f;
-        } else if (biased > 0.65f) {
+            weightScale = 1.25f + rng.nextFloat() * 0.35f;
+        } else if (biased > 0.62f) {
             tier = QualityTier.PLUMP;
-            weightScale = 1.05f + rng.nextFloat() * 0.15f;
+            weightScale = 1.05f + rng.nextFloat() * 0.18f;
         } else if (biased < 0.18f) {
             tier = QualityTier.LIGHT;
             weightScale = 0.85f;
@@ -388,9 +720,10 @@ public final class GardenModels {
             tier = QualityTier.NORMAL;
         }
 
+        float sprinklerMult = sprinklerFx != null ? sprinklerFx.weightMultiplier : 1.0f;
         float baseWeight = type.minWeightKg + (type.maxWeightKg - type.minWeightKg) * biased;
-        float finalWeight = Math.round(baseWeight * weightScale * 100f) / 100f;
-        return new HarvestItem(type, Math.max(0.10f, finalWeight), tier);
+        float finalWeight = Math.round(baseWeight * weightScale * sprinklerMult * 100f) / 100f;
+        return new HarvestItem(type, Math.max(0.10f, finalWeight), tier, false, mutationsMask);
     }
 
     public static int xpForNextLevel(int level) {

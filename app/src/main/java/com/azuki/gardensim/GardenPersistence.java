@@ -56,6 +56,7 @@ public final class GardenPersistence {
         public float popupUiScale = 1.0f;
         public int weatherIndex = 0;
         public long weatherChangedAt = System.currentTimeMillis();
+        public long nextEventSpawnAt = System.currentTimeMillis() + 15_000L;
         public int surgeCropIndex = 2;
         public long surgeChangedAt = System.currentTimeMillis();
         public int questIndex = 0;
@@ -67,11 +68,14 @@ public final class GardenPersistence {
 
         public final int[] seeds = new int[GardenModels.CropType.values().length];
         public final int[] decorBag = new int[GardenModels.DecorType.values().length];
+        public final int[] sprinklerBag = new int[GardenModels.SprinklerType.values().length];
         public final float[] bestWeightKg = new float[GardenModels.CropType.values().length];
         public final int[] harvestCounts = new int[GardenModels.CropType.values().length];
 
         public final List<GardenModels.PlotState> plots = new ArrayList<>();
         public final List<GardenModels.DecorProp> placedProps = new ArrayList<>();
+        public final List<GardenModels.PlacedSprinkler> placedSprinklers = new ArrayList<>();
+        public final List<GardenModels.ActiveEvent> activeEvents = new ArrayList<>();
         public final List<GardenModels.HarvestItem> basket = new ArrayList<>();
         public final List<GardenModels.InvSlot> dynamicInv = new ArrayList<>();
 
@@ -169,6 +173,12 @@ public final class GardenPersistence {
         if (d.fertilizerCount > 0 && !containsSlot(kept, GardenModels.InvKind.COMPOST, 0)) {
             kept.add(new GardenModels.InvSlot(GardenModels.InvKind.COMPOST, 0));
         }
+        // Check sprinklers bag
+        for (int i = 0; i < d.sprinklerBag.length; i++) {
+            if (d.sprinklerBag[i] > 0 && !containsSlot(kept, GardenModels.InvKind.SPRINKLER, i)) {
+                kept.add(new GardenModels.InvSlot(GardenModels.InvKind.SPRINKLER, i));
+            }
+        }
         // Check decor bag
         for (int i = 0; i < d.decorBag.length; i++) {
             if (d.decorBag[i] > 0 && !containsSlot(kept, GardenModels.InvKind.DECOR, i)) {
@@ -189,6 +199,9 @@ public final class GardenPersistence {
         if (slot.kind == GardenModels.InvKind.DECOR) {
             return (slot.itemIndex >= 0 && slot.itemIndex < d.decorBag.length) ? d.decorBag[slot.itemIndex] : 0;
         }
+        if (slot.kind == GardenModels.InvKind.SPRINKLER) {
+            return (slot.itemIndex >= 0 && slot.itemIndex < d.sprinklerBag.length) ? d.sprinklerBag[slot.itemIndex] : 0;
+        }
         return 0;
     }
 
@@ -199,23 +212,58 @@ public final class GardenPersistence {
         return false;
     }
 
-    public static int applyOfflineGrowth(GameData d, long nowMs) {
-        long elapsedMs = Math.max(0L, nowMs - d.lastSavedAt);
-        if (elapsedMs <= 0L) return 0;
-        int newlyRipe = 0;
-        int cropLen = GardenModels.CropType.values().length;
-        GardenModels.WeatherType weather = GardenModels.WeatherType.values()[d.weatherIndex];
-        for (GardenModels.PlotState p : d.plots) {
-            if (p.cropIndex >= 0 && p.cropIndex < cropLen && p.progress < 1f) {
-                boolean wasRipe = p.isRipe();
-                GardenModels.CropType ct = GardenModels.CropType.values()[p.cropIndex];
-                float speed = weather.growMultiplier * (p.watered ? 1.50f : 1.0f) * (p.fertilized ? 1.15f : 1.0f);
-                p.progress = Math.min(1f, p.progress + (elapsedMs * speed) / (float) ct.growMs);
-                if (!wasRipe && p.isRipe()) newlyRipe++;
+    public static void pruneExpired(GameData d, long nowMs) {
+        for (int i = d.placedSprinklers.size() - 1; i >= 0; i--) {
+            if (nowMs >= d.placedSprinklers.get(i).endsAtMs) {
+                d.placedSprinklers.remove(i);
             }
         }
+        for (int i = d.activeEvents.size() - 1; i >= 0; i--) {
+            if (nowMs >= d.activeEvents.get(i).endsAtMs) {
+                d.activeEvents.remove(i);
+            }
+        }
+    }
+
+    public static int applyOfflineGrowth(GameData d, long nowMs) {
+        long elapsedMs = Math.max(0L, nowMs - d.lastSavedAt);
+        if (elapsedMs > 0L) {
+            int newlyRipe = 0;
+            int cropLen = GardenModels.CropType.values().length;
+            GardenModels.WeatherType weather = GardenModels.WeatherType.values()[d.weatherIndex];
+            float evGrow = GardenModels.computeEventsGrowMultiplier(d.activeEvents, weather);
+            boolean evAutoWater = GardenModels.hasAutoWaterEvent(d.activeEvents, weather);
+
+            for (GardenModels.PlotState p : d.plots) {
+                if (p.cropIndex >= 0 && p.cropIndex < cropLen && p.progress < 1f) {
+                    boolean wasRipe = p.isRipe();
+                    GardenModels.CropType ct = GardenModels.CropType.values()[p.cropIndex];
+                    // Sum active sprinkler speed scaled by fraction of offline time each sprinkler remained active
+                    float spSpeedBonus = 0f;
+                    boolean spWatered = false;
+                    for (GardenModels.PlacedSprinkler sp : d.placedSprinklers) {
+                        if (sp.endsAtMs > d.lastSavedAt && sp.coversPlot(p.col, p.row)) {
+                            long activeMs = Math.min(elapsedMs, sp.endsAtMs - d.lastSavedAt);
+                            float frac = (float) activeMs / (float) elapsedMs;
+                            spSpeedBonus += sp.type.speedBonus * frac;
+                            spWatered = true;
+                        }
+                    }
+                    if (evAutoWater || spWatered) {
+                        p.watered = true;
+                    }
+                    float speed = evGrow * (1.0f + spSpeedBonus) * (p.watered ? 1.50f : 1.0f) * (p.fertilized ? 1.15f : 1.0f);
+                    p.progress = Math.min(1f, p.progress + (elapsedMs * speed) / (float) ct.growMs);
+                    if (!wasRipe && p.isRipe()) newlyRipe++;
+                }
+            }
+            pruneExpired(d, nowMs);
+            d.lastSavedAt = nowMs;
+            return newlyRipe;
+        }
+        pruneExpired(d, nowMs);
         d.lastSavedAt = nowMs;
-        return newlyRipe;
+        return 0;
     }
 
     private static String generateCloudId() {
@@ -291,6 +339,7 @@ public final class GardenPersistence {
         d.popupUiScale = Math.max(0.75f, Math.min(1.30f, prefs.getFloat("popup_ui_scale", 1.0f)));
         d.weatherIndex = Math.max(0, Math.min(GardenModels.WeatherType.values().length - 1, prefs.getInt("weather_idx", 0)));
         d.weatherChangedAt = prefs.getLong("weather_ts", System.currentTimeMillis());
+        d.nextEventSpawnAt = prefs.getLong("next_event_spawn_ts", System.currentTimeMillis() + 15_000L);
         d.surgeCropIndex = Math.max(0, Math.min(cropLen - 1, prefs.getInt("surge_crop", 2)));
         d.surgeChangedAt = prefs.getLong("surge_ts", System.currentTimeMillis());
         d.questIndex = Math.max(0, Math.min(GardenModels.QUEST_POOL.length - 1, prefs.getInt("quest_idx", 0)));
@@ -311,6 +360,10 @@ public final class GardenPersistence {
         for (int i = 0; i < decorLen; i++) {
             d.decorBag[i] = prefs.getInt("decor_bag_" + i, i == 1 ? 1 : 0);
         }
+        int sprinklerLen = GardenModels.SprinklerType.values().length;
+        for (int i = 0; i < sprinklerLen; i++) {
+            d.sprinklerBag[i] = Math.max(0, prefs.getInt("sprinkler_bag_" + i, 0));
+        }
 
         // Load plots JSON if present
         String plotsJson = prefs.getString("plots_json", "");
@@ -328,7 +381,54 @@ public final class GardenPersistence {
                     ps.watered = o.optBoolean("w", false);
                     ps.fertilized = o.optBoolean("f", false);
                     ps.hasWeed = o.optBoolean("d", false);
+                    ps.mutationsMask = ps.cropIndex >= 0 ? (o.optInt("m", 0) & 0x3FF) : 0;
                     d.plots.add(ps);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // Load placed sprinklers JSON if present
+        String sprinklersJson = prefs.getString("placed_sprinklers_json", "");
+        d.placedSprinklers.clear();
+        if (!sprinklersJson.isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(sprinklersJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    int tIdx = o.optInt("t", 0);
+                    long endsAt = o.optLong("e", 0L);
+                    if (tIdx >= 0 && tIdx < sprinklerLen && endsAt > 0L) {
+                        d.placedSprinklers.add(new GardenModels.PlacedSprinkler(
+                                GardenModels.SprinklerType.values()[tIdx],
+                                (float) o.optDouble("x", 1.0),
+                                (float) o.optDouble("y", 1.0),
+                                endsAt
+                        ));
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // Load active events JSON if present
+        String eventsJson = prefs.getString("active_events_json", "");
+        d.activeEvents.clear();
+        int eventLen = GardenModels.WorldEventType.values().length;
+        if (!eventsJson.isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(eventsJson);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    int tIdx = o.optInt("t", 0);
+                    long startedAt = o.optLong("s", System.currentTimeMillis());
+                    long endsAt = o.optLong("e", 0L);
+                    if (tIdx >= 0 && tIdx < eventLen && endsAt > System.currentTimeMillis()) {
+                        GardenModels.ActiveEvent ev = new GardenModels.ActiveEvent(
+                                GardenModels.WorldEventType.values()[tIdx], startedAt, endsAt);
+                        ev.lastMutateAtMs = o.optLong("lm", startedAt);
+                        d.activeEvents.add(ev);
+                    }
                 }
             } catch (Exception ignored) {}
         }
@@ -387,12 +487,14 @@ public final class GardenPersistence {
                         float kg = Float.parseFloat(parts[1]);
                         int qualIdx = Integer.parseInt(parts[2]);
                         boolean fav = parts.length >= 4 && "1".equals(parts[3]);
+                        int mutMask = parts.length >= 5 ? (Integer.parseInt(parts[4]) & 0x3FF) : 0;
                         if (typeIdx >= 0 && typeIdx < cropLen && qualIdx >= 0 && qualIdx < GardenModels.QualityTier.values().length) {
                             d.basket.add(new GardenModels.HarvestItem(
                                     GardenModels.CropType.values()[typeIdx],
                                     kg,
                                     GardenModels.QualityTier.values()[qualIdx],
-                                    fav
+                                    fav,
+                                    mutMask
                             ));
                         }
                     } catch (Exception ignored) {}
@@ -434,6 +536,7 @@ public final class GardenPersistence {
                 .putFloat("popup_ui_scale", d.popupUiScale)
                 .putInt("weather_idx", d.weatherIndex)
                 .putLong("weather_ts", d.weatherChangedAt)
+                .putLong("next_event_spawn_ts", d.nextEventSpawnAt)
                 .putInt("surge_crop", d.surgeCropIndex)
                 .putLong("surge_ts", d.surgeChangedAt)
                 .putInt("quest_idx", d.questIndex)
@@ -451,6 +554,9 @@ public final class GardenPersistence {
         for (int i = 0; i < d.decorBag.length; i++) {
             e.putInt("decor_bag_" + i, d.decorBag[i]);
         }
+        for (int i = 0; i < d.sprinklerBag.length; i++) {
+            e.putInt("sprinkler_bag_" + i, d.sprinklerBag[i]);
+        }
 
         try {
             JSONArray plotsArr = new JSONArray();
@@ -463,9 +569,32 @@ public final class GardenPersistence {
                 o.put("w", p.watered);
                 o.put("f", p.fertilized);
                 o.put("d", p.hasWeed);
+                o.put("m", p.mutationsMask);
                 plotsArr.put(o);
             }
             e.putString("plots_json", plotsArr.toString());
+
+            JSONArray spArr = new JSONArray();
+            for (GardenModels.PlacedSprinkler sp : d.placedSprinklers) {
+                JSONObject o = new JSONObject();
+                o.put("t", sp.type.ordinal());
+                o.put("x", sp.gridX);
+                o.put("y", sp.gridY);
+                o.put("e", sp.endsAtMs);
+                spArr.put(o);
+            }
+            e.putString("placed_sprinklers_json", spArr.toString());
+
+            JSONArray evArr = new JSONArray();
+            for (GardenModels.ActiveEvent ev : d.activeEvents) {
+                JSONObject o = new JSONObject();
+                o.put("t", ev.type.ordinal());
+                o.put("s", ev.startedAtMs);
+                o.put("e", ev.endsAtMs);
+                o.put("lm", ev.lastMutateAtMs);
+                evArr.put(o);
+            }
+            e.putString("active_events_json", evArr.toString());
 
             JSONArray propsArr = new JSONArray();
             for (GardenModels.DecorProp prop : d.placedProps) {
@@ -501,7 +630,8 @@ public final class GardenPersistence {
             GardenModels.HarvestItem item = d.basket.get(i);
             if (i > 0) sb.append(';');
             sb.append(item.type.ordinal()).append(',').append(item.weightKg).append(',').append(item.quality.ordinal())
-                    .append(',').append(item.favorite ? '1' : '0');
+                    .append(',').append(item.favorite ? '1' : '0')
+                    .append(',').append(item.mutationsMask);
         }
         e.putString("basket_items", sb.toString());
         e.apply();
@@ -540,6 +670,10 @@ public final class GardenPersistence {
         for (int v : d.decorBag) decorArr.put(v);
         state.put("decorBag", decorArr);
 
+        JSONArray spBagArr = new JSONArray();
+        for (int v : d.sprinklerBag) spBagArr.put(v);
+        state.put("sprinklerBag", spBagArr);
+
         JSONArray plotsArr = new JSONArray();
         for (GardenModels.PlotState p : d.plots) {
             JSONObject po = new JSONObject();
@@ -550,9 +684,31 @@ public final class GardenPersistence {
             po.put("w", p.watered);
             po.put("f", p.fertilized);
             po.put("d", p.hasWeed);
+            po.put("m", p.mutationsMask);
             plotsArr.put(po);
         }
         state.put("plots", plotsArr);
+
+        JSONArray placedSpArr = new JSONArray();
+        for (GardenModels.PlacedSprinkler sp : d.placedSprinklers) {
+            JSONObject so = new JSONObject();
+            so.put("t", sp.type.ordinal());
+            so.put("x", sp.gridX);
+            so.put("y", sp.gridY);
+            so.put("e", sp.endsAtMs);
+            placedSpArr.put(so);
+        }
+        state.put("placedSprinklers", placedSpArr);
+
+        JSONArray evArr = new JSONArray();
+        for (GardenModels.ActiveEvent ev : d.activeEvents) {
+            JSONObject eo = new JSONObject();
+            eo.put("t", ev.type.ordinal());
+            eo.put("s", ev.startedAtMs);
+            eo.put("e", ev.endsAtMs);
+            evArr.put(eo);
+        }
+        state.put("activeEvents", evArr);
 
         JSONArray propsArr = new JSONArray();
         for (GardenModels.DecorProp prop : d.placedProps) {
@@ -571,6 +727,7 @@ public final class GardenPersistence {
             bo.put("k", item.weightKg);
             bo.put("q", item.quality.ordinal());
             bo.put("fav", item.favorite);
+            bo.put("m", item.mutationsMask);
             basketArr.put(bo);
         }
         state.put("basket", basketArr);
@@ -585,6 +742,7 @@ public final class GardenPersistence {
         d.unlockedPlotPermits = Math.max(0, state.optInt("unlockedPlotPermits", d.unlockedPlotPermits));
         int cropLen = GardenModels.CropType.values().length;
         int decorLen = GardenModels.DecorType.values().length;
+        int sprinklerLen = GardenModels.SprinklerType.values().length;
         d.selectedSeed = Math.max(0, Math.min(cropLen - 1, state.optInt("selectedSeed", d.selectedSeed)));
         d.basketTier = Math.max(0, Math.min(GardenModels.BasketTier.values().length - 1, state.optInt("basketTier", d.basketTier)));
         d.fertilizerCount = Math.max(0, state.optInt("fertilizerCount", d.fertilizerCount));
@@ -609,6 +767,11 @@ public final class GardenPersistence {
             if (decorArr != null && i < decorArr.length()) d.decorBag[i] = Math.max(0, decorArr.optInt(i, d.decorBag[i]));
         }
 
+        JSONArray spBagArr = state.optJSONArray("sprinklerBag");
+        for (int i = 0; i < sprinklerLen; i++) {
+            if (spBagArr != null && i < spBagArr.length()) d.sprinklerBag[i] = Math.max(0, spBagArr.optInt(i, d.sprinklerBag[i]));
+        }
+
         JSONArray plotsArr = state.optJSONArray("plots");
         if (plotsArr != null && plotsArr.length() > 0) {
             d.plots.clear();
@@ -624,7 +787,44 @@ public final class GardenPersistence {
                 p.watered = po.optBoolean("w", false);
                 p.fertilized = po.optBoolean("f", false);
                 p.hasWeed = po.optBoolean("d", false);
+                p.mutationsMask = p.cropIndex >= 0 ? (po.optInt("m", 0) & 0x3FF) : 0;
                 d.plots.add(p);
+            }
+        }
+
+        JSONArray placedSpArr = state.optJSONArray("placedSprinklers");
+        if (placedSpArr != null) {
+            d.placedSprinklers.clear();
+            for (int i = 0; i < placedSpArr.length(); i++) {
+                JSONObject so = placedSpArr.optJSONObject(i);
+                if (so == null) continue;
+                int tIdx = so.optInt("t", 0);
+                long endsAt = so.optLong("e", 0L);
+                if (tIdx >= 0 && tIdx < sprinklerLen && endsAt > 0L) {
+                    d.placedSprinklers.add(new GardenModels.PlacedSprinkler(
+                            GardenModels.SprinklerType.values()[tIdx],
+                            (float) so.optDouble("x", 1.0),
+                            (float) so.optDouble("y", 1.0),
+                            endsAt
+                    ));
+                }
+            }
+        }
+
+        JSONArray evArr = state.optJSONArray("activeEvents");
+        int evLen = GardenModels.WorldEventType.values().length;
+        if (evArr != null) {
+            d.activeEvents.clear();
+            for (int i = 0; i < evArr.length(); i++) {
+                JSONObject eo = evArr.optJSONObject(i);
+                if (eo == null) continue;
+                int tIdx = eo.optInt("t", 0);
+                long sAt = eo.optLong("s", System.currentTimeMillis());
+                long eAt = eo.optLong("e", 0L);
+                if (tIdx >= 0 && tIdx < evLen && eAt > System.currentTimeMillis()) {
+                    d.activeEvents.add(new GardenModels.ActiveEvent(
+                            GardenModels.WorldEventType.values()[tIdx], sAt, eAt));
+                }
             }
         }
 
@@ -659,7 +859,8 @@ public final class GardenPersistence {
                                 GardenModels.CropType.values()[tIdx],
                                 kg,
                                 GardenModels.QualityTier.values()[qIdx],
-                                bo.optBoolean("fav", false)
+                                bo.optBoolean("fav", false),
+                                bo.optInt("m", 0)
                         ));
                     }
                 }

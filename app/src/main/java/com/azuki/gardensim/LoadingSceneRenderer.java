@@ -76,7 +76,8 @@ public final class LoadingSceneRenderer {
             float py = gardenY + ((int) (lp.xRatio * 10) % 2) * (plotSize * 0.16f);
 
             // Soil tile under each background plant
-            PixelArtDraw.drawKenneyTile(c, kenney, 0, px, py + plotSize * 0.28f, plotSize, plotSize * 0.85f, p);
+            PixelArtDraw.drawSoilPlot(c, p, px, py + plotSize * 0.28f,
+                    px + plotSize, py + plotSize * 1.13f, false, (int) (lp.xRatio * 10));
 
             // Cycle growth smoothly from 0 -> 1 -> hold ripe -> repeat
             float cycle = (elapsedSec * lp.speed + lp.phaseOffset) % 1.35f;
