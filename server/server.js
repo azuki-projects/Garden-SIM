@@ -189,16 +189,41 @@ function resolveDownloadUrl() {
   return '/app/game.apk';
 }
 
+function parseVersionParts(raw) {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.trim().replace(/^v/i, '');
+  if (!/^\d+(?:\.\d+){0,3}$/.test(clean)) return null;
+  return clean.split('.').map((n) => Number(n));
+}
+
+function compareVersionNames(a, b) {
+  const pa = parseVersionParts(a);
+  const pb = parseVersionParts(b);
+  if (!pa || !pb) return null;
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va < vb) return -1;
+    if (va > vb) return 1;
+  }
+  return 0;
+}
+
 function buildUpdateInfo(req, rawClientCode, rawClientName) {
   const parsed = Number(rawClientCode);
   const hasCode = Number.isFinite(parsed) && parsed > 0;
   const clientVersionCode = hasCode ? Math.floor(parsed) : LATEST_VERSION_CODE;
-  const outdated = hasCode && clientVersionCode < LATEST_VERSION_CODE;
+  const clientVersionName = typeof rawClientName === 'string' ? rawClientName.trim().slice(0, 24) : '';
+  const nameCmp = compareVersionNames(clientVersionName, LATEST_VERSION_NAME);
+  const outdated = nameCmp !== null
+    ? (nameCmp < 0)
+    : (hasCode && clientVersionCode < LATEST_VERSION_CODE);
   return {
     latestVersionCode: LATEST_VERSION_CODE,
     latestVersionName: LATEST_VERSION_NAME,
     clientVersionCode,
-    clientVersionName: typeof rawClientName === 'string' ? rawClientName.trim().slice(0, 24) : '',
+    clientVersionName,
     outdated,
     message: outdated
       ? 'Your game version is outdated. Please update it.'
@@ -209,8 +234,9 @@ function buildUpdateInfo(req, rawClientCode, rawClientName) {
 
 function attachUpdateCheck(req, payload) {
   const hdrCode = req.get('x-app-version-code');
-  if (hdrCode !== undefined && hdrCode !== '') {
-    const info = buildUpdateInfo(req, hdrCode, req.get('x-app-version-name'));
+  const hdrName = req.get('x-app-version-name');
+  if ((hdrCode !== undefined && hdrCode !== '') || (hdrName !== undefined && hdrName !== '')) {
+    const info = buildUpdateInfo(req, hdrCode, hdrName);
     if (info.outdated) {
       payload.appOutdated = true;
       payload.updateInfo = info;
@@ -220,12 +246,20 @@ function attachUpdateCheck(req, payload) {
 }
 
 app.get('/api/version', (req, res) => {
-  const info = buildUpdateInfo(req, req.query.versionCode || req.get('x-app-version-code'), req.query.versionName);
+  const info = buildUpdateInfo(
+    req,
+    req.query.versionCode || req.get('x-app-version-code'),
+    req.query.versionName || req.get('x-app-version-name')
+  );
   return res.json({ ok: true, ...info });
 });
 
 app.get('/api/app/version', (req, res) => {
-  const info = buildUpdateInfo(req, req.query.versionCode || req.get('x-app-version-code'), req.query.versionName);
+  const info = buildUpdateInfo(
+    req,
+    req.query.versionCode || req.get('x-app-version-code'),
+    req.query.versionName || req.get('x-app-version-name')
+  );
   return res.json({ ok: true, ...info });
 });
 

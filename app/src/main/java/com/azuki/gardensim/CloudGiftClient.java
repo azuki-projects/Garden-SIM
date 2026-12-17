@@ -275,12 +275,44 @@ public final class CloudGiftClient {
         });
     }
 
+    private static Integer compareVersionNames(String a, String b) {
+        if (a == null || b == null) return null;
+        String ca = a.trim().replaceFirst("^[vV]", "");
+        String cb = b.trim().replaceFirst("^[vV]", "");
+        if (!ca.matches("\\d+(?:\\.\\d+){0,3}") || !cb.matches("\\d+(?:\\.\\d+){0,3}")) {
+            return null;
+        }
+        String[] pa = ca.split("\\.");
+        String[] pb = cb.split("\\.");
+        int len = Math.max(pa.length, pb.length);
+        for (int i = 0; i < len; i++) {
+            int va = i < pa.length ? Integer.parseInt(pa[i]) : 0;
+            int vb = i < pb.length ? Integer.parseInt(pb[i]) : 0;
+            if (va < vb) return -1;
+            if (va > vb) return 1;
+        }
+        return 0;
+    }
+
     private UpdateInfo parseUpdateInfo(JSONObject res) {
         boolean outdated = res.optBoolean("outdated", false);
         int latestCode = res.optInt("latestVersionCode", BuildConfig.VERSION_CODE);
         String latestName = res.optString("latestVersionName", BuildConfig.VERSION_NAME);
+        if (outdated) {
+            Integer nameCmp = compareVersionNames(BuildConfig.VERSION_NAME, latestName);
+            if (nameCmp != null) {
+                if (nameCmp >= 0) {
+                    outdated = false;
+                }
+            } else if (BuildConfig.VERSION_CODE >= latestCode) {
+                outdated = false;
+            }
+        }
         String msg = res.optString("message",
                 outdated ? "Your game version is outdated. Please update it." : "You are up to date!");
+        if (!outdated) {
+            msg = "You are up to date (v" + BuildConfig.VERSION_NAME + ").";
+        }
         String dl = res.optString("downloadUrl", getBaseUrl() + "/app/game.apk").trim();
         if (dl.startsWith("/")) {
             dl = getBaseUrl() + dl;

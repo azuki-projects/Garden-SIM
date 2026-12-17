@@ -100,6 +100,7 @@ public class GardenGameView extends View {
     private boolean showUpdateModal = false;
     private boolean updateAvailable = false;
     private long lastUpdateCheckMs = 0L;
+    private String dismissedUpdateKey = "";
 
     private int activePanel = GardenPanelRenderer.TAB_GARDEN;
     private int shopSubTab = GardenPanelRenderer.SHOP_SUB_SEEDS;
@@ -208,7 +209,7 @@ public class GardenGameView extends View {
         sound.setSfxVolume(data.sfxVolume);
         sound.setMusicConfig(data.musicEnabled, data.musicAutoReplay, data.musicVolume);
 
-        cloudClient.setAutoOutdatedListener(info -> onUpdateInfoReceived(info, true));
+        cloudClient.setAutoOutdatedListener(info -> onUpdateInfoReceived(info, false));
 
         loadBitmaps(context);
         initAnimals();
@@ -289,6 +290,9 @@ public class GardenGameView extends View {
     public boolean handleBackPressed() {
         if (showUpdateModal) {
             showUpdateModal = false;
+            if (pendingUpdateInfo != null) {
+                dismissedUpdateKey = pendingUpdateInfo.latestVersionName + "#" + pendingUpdateInfo.latestVersionCode;
+            }
             invalidate();
             return true;
         }
@@ -1179,11 +1183,7 @@ public class GardenGameView extends View {
             }
             if (vx >= panelRenderer.updateBtnL && vx <= panelRenderer.updateBtnR) {
                 sound.playClick();
-                if (updateAvailable && pendingUpdateInfo != null) {
-                    showUpdateModal = true;
-                } else {
-                    checkForUpdates(true);
-                }
+                checkForUpdates(true);
                 return;
             }
             if (vx >= panelRenderer.scaleBtnL && vx <= panelRenderer.scaleBtnR) {
@@ -2191,6 +2191,9 @@ public class GardenGameView extends View {
         // <NO> button
         if (pyT >= btnY && pyT <= btnB && pxT >= mx + 16f && pxT <= mx + 16f + halfW) {
             showUpdateModal = false;
+            if (pendingUpdateInfo != null) {
+                dismissedUpdateKey = pendingUpdateInfo.latestVersionName + "#" + pendingUpdateInfo.latestVersionCode;
+            }
             sound.playClick();
             return;
         }
@@ -2228,17 +2231,27 @@ public class GardenGameView extends View {
         });
     }
 
-    private void onUpdateInfoReceived(CloudGiftClient.UpdateInfo info, boolean showPromptOrToast) {
+    private void onUpdateInfoReceived(CloudGiftClient.UpdateInfo info, boolean manual) {
         if (info == null) return;
         pendingUpdateInfo = info;
         updateAvailable = info.outdated;
         if (info.outdated) {
-            showUpdateModal = true;
-            sound.playError();
-        } else if (showPromptOrToast && getWidth() > 0) {
-            spawnPopup(getWidth() * 0.5f, 100f * mainScale(),
-                    "UP TO DATE (v" + BuildConfig.VERSION_NAME + ")", 0xffa8f57b);
-            sound.playPlant();
+            String key = info.latestVersionName + "#" + info.latestVersionCode;
+            if (manual) {
+                dismissedUpdateKey = "";
+            }
+            if (manual || !key.equals(dismissedUpdateKey)) {
+                showUpdateModal = true;
+                sound.playError();
+            }
+        } else {
+            showUpdateModal = false;
+            dismissedUpdateKey = "";
+            if (manual && getWidth() > 0) {
+                spawnPopup(getWidth() * 0.5f, 100f * mainScale(),
+                        "UP TO DATE (v" + BuildConfig.VERSION_NAME + ")", 0xffa8f57b);
+                sound.playPlant();
+            }
         }
         invalidate();
     }
