@@ -178,6 +178,99 @@
       padding: 8px 16px;
     }
 
+    .app-info-card {
+      width: 100%;
+      max-width: 640px;
+      background: var(--panel-inner);
+      border: 3px solid var(--border);
+      box-shadow: inset 2px 2px 0 #3f6641, inset -2px -2px 0 #132014;
+      padding: 16px 18px;
+      text-align: left;
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .app-info-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .app-icon-box {
+      width: 64px;
+      height: 64px;
+      flex-shrink: 0;
+      background: #142215;
+      border: 3px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .app-icon-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      image-rendering: pixelated;
+    }
+
+    .app-icon-fallback {
+      font-family: 'Silkscreen', monospace;
+      font-size: 12px;
+      color: var(--mint);
+    }
+
+    .app-title-wrap {
+      flex: 1;
+      min-width: 180px;
+    }
+
+    .app-name {
+      font-family: 'Silkscreen', monospace;
+      font-size: 19px;
+      color: var(--gold);
+      line-height: 1.25;
+      word-break: break-word;
+    }
+
+    .app-pkg {
+      font-family: monospace;
+      font-size: 13px;
+      color: #a8d99c;
+      margin-top: 3px;
+      word-break: break-all;
+    }
+
+    .app-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px 12px;
+      border-top: 2px solid #2b472d;
+      padding-top: 12px;
+    }
+
+    .app-meta-item {
+      background: #152517;
+      border: 2px solid #2b472d;
+      padding: 7px 10px;
+    }
+
+    .app-meta-label {
+      font-family: 'Silkscreen', monospace;
+      font-size: 10px;
+      color: #9ec989;
+      margin-bottom: 2px;
+    }
+
+    .app-meta-value {
+      font-size: 14px;
+      color: var(--cream);
+      word-break: break-word;
+    }
+
     .grid-2 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -276,21 +369,55 @@
   <div class="container">
     <section class="pixel-box hero">
       <div class="badge-row">
-        <span class="badge" id="apk-version-badge">ANDROID APK • v5.5.0</span>
+        <span class="badge" id="apk-version-badge">CHECKING RELEASE...</span>
         <span class="badge">COZY PIXEL FARM</span>
         <span class="badge" id="server-status-badge">CHECKING CLOUD...</span>
       </div>
       <h1>GARDEN SIMULATOR</h1>
       <p>
-        Plant 36 heirloom pixel crops across 50 fixed farm plots, use the 1M Coins Harvest All stand, stack unlimited crop mutations from
+        Plant 46 heirloom pixel crops across 50 fixed farm plots, use the 1M Coins Harvest All stand, stack unlimited crop mutations from
         simultaneous weather events, place 5 tiered sprinklers anywhere on your plots, and sync via Cloud ID!
       </p>
 
       <div class="download-zone">
-        <a id="download-apk-btn" class="btn-pixel" href="/app/game.apk" download="GardenSim.apk">
-          DOWNLOAD GAME (app/game.apk)
+        <div class="app-info-card" id="app-info-card">
+          <div class="app-info-head">
+            <div class="app-icon-box" id="app-icon-box">
+              <img id="app-icon-img" alt="App Icon" style="display:none;" />
+              <span class="app-icon-fallback" id="app-icon-fallback">APK</span>
+            </div>
+            <div class="app-title-wrap">
+              <div class="app-name" id="info-app-name">Loading...</div>
+              <div class="app-pkg" id="info-package">-</div>
+            </div>
+          </div>
+          <div class="app-meta-grid">
+            <div class="app-meta-item">
+              <div class="app-meta-label">VERSION</div>
+              <div class="app-meta-value" id="info-version">-</div>
+            </div>
+            <div class="app-meta-item">
+              <div class="app-meta-label">SIZE</div>
+              <div class="app-meta-value" id="info-size">-</div>
+            </div>
+            <div class="app-meta-item">
+              <div class="app-meta-label">ANDROID SDK</div>
+              <div class="app-meta-value" id="info-sdk">-</div>
+            </div>
+            <div class="app-meta-item">
+              <div class="app-meta-label">UPDATED</div>
+              <div class="app-meta-value" id="info-updated">-</div>
+            </div>
+            <div class="app-meta-item">
+              <div class="app-meta-label">SHA-256</div>
+              <div class="app-meta-value" id="info-sha">-</div>
+            </div>
+          </div>
+        </div>
+        <a id="download-apk-btn" class="btn-pixel" href="/download" download="download.apk" style="display:none;">
+          DOWNLOAD
         </a>
-        <div class="apk-status" id="apk-status-text">Checking APK package status...</div>
+        <div class="apk-status" id="apk-status-text">Checking app release...</div>
         <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin-top:4px;">
           <a class="btn-pixel btn-wood" href="#features">GAME FEATURES</a>
           <a class="btn-pixel btn-wood" href="#leaderboard">LEADERBOARD</a>
@@ -302,12 +429,12 @@
     <section class="pixel-box" id="features">
       <div class="wood-header">
         <h2 style="font-size:18px; color:var(--gold);">WHAT'S INSIDE GARDEN SIMULATOR</h2>
-        <span id="features-version-tag" style="font-size:14px; color:#ffefc0;">v5.5.0 • Cozy Farming</span>
+        <span id="features-version-tag" style="font-size:14px; color:#ffefc0;">Cozy Farming</span>
       </div>
       <div class="grid-2">
         <div class="feature-card">
-          <h3>36 CROPS &amp; HARVEST ALL STAND</h3>
-          <p>Unlock 36 realistic crops up to Ambrosia Melon, plus tap the new Harvest All market stand (1M coins) on your map to sweep ripe plots in one go.</p>
+          <h3>46 CROPS &amp; HARVEST ALL STAND</h3>
+          <p>Unlock 46 pixel crops up to Infinity Peach, plus tap the Harvest All market stand (1M coins) on your map to sweep ripe plots in one go.</p>
         </div>
         <div class="feature-card">
           <h3>5 PLACEABLE SPRINKLERS</h3>
@@ -378,7 +505,7 @@
     </section>
 
     <footer>
-      Garden Simulator &bull; Place APK at <code>app/game.apk</code> &bull; Built with love for cozy pixel farmers.
+      Garden Simulator &bull; Cozy Pixel Farming &amp; Cloud Leaderboard Portal.
     </footer>
   </div>
 
@@ -390,27 +517,86 @@
       return (bytes / 1024).toFixed(1) + ' KB';
     }
 
+    function sdkToAndroidLabel(sdk) {
+      const map = {
+        21: '5.0', 22: '5.1', 23: '6.0', 24: '7.0', 25: '7.1',
+        26: '8.0', 27: '8.1', 28: '9', 29: '10', 30: '11',
+        31: '12', 32: '12L', 33: '13', 34: '14', 35: '15', 36: '16'
+      };
+      if (!sdk) return '?';
+      return map[sdk] ? ('API ' + sdk + ' (Android ' + map[sdk] + ')') : ('API ' + sdk);
+    }
+
     async function loadDownloadInfo() {
       const statusEl = document.getElementById('apk-status-text');
       const btn = document.getElementById('download-apk-btn');
       const verBadge = document.getElementById('apk-version-badge');
       const featVer = document.getElementById('features-version-tag');
+      const appCard = document.getElementById('app-info-card');
+      const iconImg = document.getElementById('app-icon-img');
+      const iconFallback = document.getElementById('app-icon-fallback');
+
       try {
         const res = await fetch('/api/download-info');
         const info = await res.json();
         if (info.available) {
-          const verTag = info.latestVersionName ? ('v' + info.latestVersionName) : 'v5.5.0';
+          const verTag = info.latestVersionName ? ('v' + info.latestVersionName) : 'Latest';
+          const codePart = info.latestVersionCode ? (' (Code ' + info.latestVersionCode + ')') : '';
           if (verBadge) verBadge.textContent = 'ANDROID APK • ' + verTag;
           if (featVer) featVer.textContent = verTag + ' • Cozy Farming';
-          statusEl.textContent = 'APK Ready (' + verTag + ')! Size: ' + formatBytes(info.sizeBytes) + ' • Route: /app/game.apk';
-          btn.textContent = 'DOWNLOAD GAME APK ' + verTag + ' (' + formatBytes(info.sizeBytes) + ')';
+
+          document.getElementById('info-app-name').textContent = info.appName || 'Android App';
+          document.getElementById('info-package').textContent = info.packageName || 'Unknown package';
+          document.getElementById('info-version').textContent = verTag + codePart;
+          document.getElementById('info-size').textContent = formatBytes(info.sizeBytes);
+
+          const minLabel = info.minSdkVersion ? ('Min ' + sdkToAndroidLabel(info.minSdkVersion)) : 'Min API ?';
+          const targetLabel = info.targetSdkVersion ? ('Target ' + info.targetSdkVersion) : '';
+          document.getElementById('info-sdk').textContent = targetLabel ? (minLabel + ' • ' + targetLabel) : minLabel;
+          document.getElementById('info-updated').textContent = info.updatedAt
+            ? new Date(info.updatedAt).toLocaleString()
+            : '-';
+          const shaEl = document.getElementById('info-sha');
+          if (info.sha256) {
+            shaEl.textContent = info.sha256.slice(0, 16) + '...';
+            shaEl.title = info.sha256;
+          } else {
+            shaEl.textContent = '-';
+          }
+
+          if (info.hasIcon && info.iconUrl) {
+            iconImg.onload = function () {
+              iconImg.style.display = 'block';
+              iconFallback.style.display = 'none';
+            };
+            iconImg.onerror = function () {
+              iconImg.style.display = 'none';
+              iconFallback.style.display = 'inline';
+            };
+            iconImg.src = info.iconUrl;
+          } else {
+            iconImg.style.display = 'none';
+            iconFallback.style.display = 'inline';
+          }
+
+          appCard.style.display = 'flex';
+          btn.href = info.downloadUrl || '/download';
+          btn.setAttribute('download', 'download.apk');
+          btn.textContent = 'DOWNLOAD';
+          btn.style.display = 'inline-flex';
+          statusEl.style.display = 'none';
         } else {
-          if (verBadge) verBadge.textContent = 'ANDROID APK • NOT UPLOADED';
-          statusEl.textContent = 'No APK hosted yet — update checks ignored until game.apk is placed in app/game.apk.';
-          btn.textContent = 'DOWNLOAD GAME (app/game.apk)';
+          appCard.style.display = 'none';
+          btn.style.display = 'none';
+          if (verBadge) verBadge.textContent = 'APP NOT FOUND';
+          statusEl.style.display = 'block';
+          statusEl.textContent = 'App not found';
         }
       } catch (err) {
-        statusEl.textContent = 'Could not verify APK file status.';
+        appCard.style.display = 'none';
+        btn.style.display = 'none';
+        statusEl.style.display = 'block';
+        statusEl.textContent = 'App not found';
       }
     }
 

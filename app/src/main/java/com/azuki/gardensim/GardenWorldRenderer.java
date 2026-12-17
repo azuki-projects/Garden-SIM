@@ -639,7 +639,7 @@ public final class GardenWorldRenderer {
                     ? "MAX PLOTS REACHED (" + GardenModels.MAX_PLOTS + "/50)"
                     : (cost == 0
                     ? "TAP FIXED '+' SLOT TO BUILD (" + data.plots.size() + "/50 - FREE PERMIT!)"
-                    : "TAP FIXED '+' SLOT TO BUILD (" + data.plots.size() + "/50 - " + cost + "G)");
+                    : "TAP FIXED '+' SLOT TO BUILD (" + data.plots.size() + "/50 - " + GardenModels.formatCoins(cost) + " COINS)");
             PixelArtDraw.fillRect(c, p, w * 0.5f - 265f, 78f, w * 0.5f + 265f, 105f, 0xcc18281a);
             PixelArtDraw.drawPixelText(c, p, tip, w * 0.5f, 97f, 12.2f, 0xffd7ff99, true, true);
         } else if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.DECOR) {

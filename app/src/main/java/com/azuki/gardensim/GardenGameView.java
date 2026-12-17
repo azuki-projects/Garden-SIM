@@ -1622,7 +1622,7 @@ public class GardenGameView extends View {
         boolean usedPermit = data.unlockedPlotPermits > 0;
         int cost = usedPermit ? 0 : GardenModels.nextPlotBuildCost(data.plots.size());
         if (!usedPermit && data.coins < cost) {
-            spawnPopup(x, y - 12f, "NEED " + cost + "G TO BUILD PLOT", 0xffff9e82);
+            spawnPopup(x, y - 12f, "NEED " + GardenModels.formatCoins(cost) + " COINS TO BUILD PLOT", 0xffff9e82);
             sound.playError();
             return;
         }
@@ -1642,7 +1642,7 @@ public class GardenGameView extends View {
         float cx = worldRenderer.originX + col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
         float cy = worldRenderer.originY + row * worldRenderer.plotH + worldRenderer.plotH * 0.5f;
         spawnBurst(cx, cy, 0xff9ef06b, 14);
-        spawnPopup(cx, cy - 12f, usedPermit ? "PLOT BUILT! (PERMIT)" : ("PLOT BUILT! -" + cost + "G"), 0xffa6f57d);
+        spawnPopup(cx, cy - 12f, usedPermit ? "PLOT BUILT! (PERMIT)" : ("PLOT BUILT! -" + GardenModels.formatCoins(cost)), 0xffa6f57d);
         sound.playPlant();
     }
 
@@ -2091,7 +2091,7 @@ public class GardenGameView extends View {
                 data.questIndex = (data.questIndex + 1) % GardenModels.QUEST_POOL.length;
                 data.questProgress = 0f;
                 sound.playLevelUp();
-                spawnPopup(w * 0.5f, py + 80f, "ORDER COMPLETE! +" + q.rewardCoins + "G", 0xffffdf66);
+                spawnPopup(w * 0.5f, py + 80f, "ORDER COMPLETE! +" + GardenModels.formatCoins(q.rewardCoins) + " COINS", 0xffffdf66);
             }
             return;
         }
@@ -2349,7 +2349,7 @@ public class GardenGameView extends View {
         persistence.save(data);
         spawnBurst(popX, popY, 0xffffdc54, 12);
         spawnPopup(popX, popY - 20f,
-                String.format(Locale.US, "SOLD %s (%.2f KG)  +%sG",
+                String.format(Locale.US, "SOLD %s (%.2f KG)  +%s",
                         item.type.displayName.toUpperCase(Locale.US), kg, GardenModels.formatCoins(earned)),
                 0xffffe573);
     }
@@ -2384,8 +2384,8 @@ public class GardenGameView extends View {
         spawnBurst(popX, popY, 0xffffdc54, 18);
         String earnedStr = GardenModels.formatCoins(totalEarned);
         String msg = kept.isEmpty()
-                ? String.format(Locale.US, "SOLD ALL %d (%.2f KG)  +%sG", soldCount, totalKg, earnedStr)
-                : String.format(Locale.US, "SOLD %d  +%sG (KEPT %d FAV)", soldCount, earnedStr, kept.size());
+                ? String.format(Locale.US, "SOLD ALL %d (%.2f KG)  +%s", soldCount, totalKg, earnedStr)
+                : String.format(Locale.US, "SOLD %d  +%s (KEPT %d FAV)", soldCount, earnedStr, kept.size());
         spawnPopup(popX, popY - 20f, msg, 0xffffe573);
         if (data.basket.isEmpty()) {
             activePanel = GardenPanelRenderer.TAB_GARDEN;
@@ -2407,7 +2407,7 @@ public class GardenGameView extends View {
             int bonus = 25 * data.level;
             data.coins += bonus;
             sound.playLevelUp();
-            spawnPopup(getWidth() * 0.5f, 110f, "LEVEL UP! LV." + data.level + " (+" + bonus + "G)", 0xffffe566);
+            spawnPopup(getWidth() * 0.5f, 110f, "LEVEL UP! LV." + data.level + " (+" + GardenModels.formatCoins(bonus) + " COINS)", 0xffffe566);
         }
     }
 
@@ -2784,7 +2784,7 @@ public class GardenGameView extends View {
             if (inputDelegate != null) {
                 boolean isCoins = selectedGiftOpt == CloudSocialPanelRenderer.GIFT_OPT_COINS;
                 String initial = isCoins ? GardenModels.formatCoins(giftCoinAmount) : String.valueOf(giftItemQty);
-                inputDelegate.promptInlineText(isCoins ? "Coins (e.g. 500 or 10.09Sx)" : "Amount",
+                inputDelegate.promptInlineText(isCoins ? "Coins (e.g. 500 or 10.09SX)" : "Amount",
                         initial, false, !isCoins, isCoins ? 16 : 10, false, false,
                         toScreenX(px + pw - 212f, w), toScreenY(pickY + 14f, h),
                         toScreenX(px + pw - 118f, w), toScreenY(pickY + 52f, h), val -> {
@@ -2839,7 +2839,7 @@ public class GardenGameView extends View {
             }
             if (giftCoinAmount <= 0.0 || data.coins - alreadyQueuedCoins < giftCoinAmount) {
                 cloudStatus = "Not enough coins (available: "
-                        + GardenModels.formatCoins(Math.max(0.0, data.coins - alreadyQueuedCoins)) + "G)";
+                        + GardenModels.formatCoins(Math.max(0.0, data.coins - alreadyQueuedCoins)) + " COINS)";
                 sound.playError();
                 return null;
             }

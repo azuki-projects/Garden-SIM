@@ -234,7 +234,7 @@ public final class GardenPanelRenderer {
             PixelArtDraw.drawWoodPanel(c, p, statusL, 6, statusR, 74, 3f);
             PixelArtDraw.drawExtraIcon(c, extras, 7, 0, statusL + 6, 13, 20, 20, p);
             String formattedCoins = GardenModels.formatCoins(data.coins);
-            String coinStr = statusW < 135f ? (formattedCoins + "G") : (formattedCoins + " COINS");
+            String coinStr = statusW < 135f ? formattedCoins : (formattedCoins + " COINS");
             PixelArtDraw.drawPixelText(c, p, coinStr, statusL + 29, 30, 13f, 0xffffdc64, true, false);
 
             PixelArtDraw.drawExtraIcon(c, extras, 6, 0, statusL + 6, 41, 20, 20, p);
@@ -570,7 +570,7 @@ public final class GardenPanelRenderer {
             PixelArtDraw.drawPixelText(c, p, "Boosts crop growth speed + Giant Weight luck!",
                     x + 70, listT + 51, 11.2f, 0xffbfe0a8, false, false);
             PixelArtDraw.drawGreenButton(c, p, x + pw - 150, listT + 10, x + pw - 24, listT + rowH - 10, data.coins >= 18);
-            PixelArtDraw.drawPixelText(c, p, "BUY 18G", x + pw - 87, listT + 41, 13f, 0xffffffff, true, true);
+            PixelArtDraw.drawPixelText(c, p, "BUY 18", x + pw - 87, listT + 41, 13f, 0xffffffff, true, true);
 
             float r2 = listT + rowH + 10f;
             PixelArtDraw.drawPixelFrame(c, p, x + 14, r2, x + pw - 14, r2 + rowH,
@@ -583,7 +583,7 @@ public final class GardenPanelRenderer {
             int permitCost = GardenModels.nextPlotBuildCost(data.plots.size());
             PixelArtDraw.drawWoodButton(c, p, x + pw - 150, r2 + 10, x + pw - 24, r2 + rowH - 10,
                     data.coins >= permitCost, data.coins < permitCost);
-            PixelArtDraw.drawPixelText(c, p, "BUY " + permitCost + "G", x + pw - 87, r2 + 41, 13f, 0xffffffff, true, true);
+            PixelArtDraw.drawPixelText(c, p, "BUY " + GardenModels.formatCoins(permitCost), x + pw - 87, r2 + 41, 13f, 0xffffffff, true, true);
             return;
         }
 
@@ -621,12 +621,12 @@ public final class GardenPanelRenderer {
                 String priceKgStr = GardenModels.formatCoins(ct.pricePerKg);
                 String sub = locked
                         ? ("UNLOCKS AT FARM LV." + ct.unlockLevel)
-                        : String.format(Locale.US, "OWN:%d - %.1f-%.1fkg - %sG/kg",
+                        : String.format(Locale.US, "OWN:%d - %.1f-%.1fkg - %s/kg",
                         data.seeds[r], ct.minWeightKg, ct.maxWeightKg, priceKgStr);
                 PixelArtDraw.drawPixelText(c, p, sub, x + 66, iy + rowH * 0.79f, 10.6f,
                         locked ? 0xffffb899 : 0xffbfe0a8, false, false);
 
-                String seedCostStr = GardenModels.formatCoins(ct.seedCost) + "G";
+                String seedCostStr = GardenModels.formatCoins(ct.seedCost);
                 PixelArtDraw.drawWoodButton(c, p, cardR - 172, iy + 5, cardR - 80, iy + rowH - 5,
                         false, locked || data.coins < ct.seedCost);
                 PixelArtDraw.drawPixelText(c, p, seedCostStr, cardR - 126, iy + rowH * 0.65f,
@@ -649,7 +649,7 @@ public final class GardenPanelRenderer {
                 PixelArtDraw.drawPixelText(c, p, sub, x + 66, iy + rowH * 0.79f, 10.5f, 0xffbcecff, false, false);
 
                 PixelArtDraw.drawGreenButton(c, p, cardR - 112, iy + 5, cardR - 6, iy + rowH - 5, data.coins >= st.cost);
-                PixelArtDraw.drawPixelText(c, p, "BUY " + st.cost + "G", cardR - 59, iy + rowH * 0.65f, 12f, 0xffffffff, true, true);
+                PixelArtDraw.drawPixelText(c, p, "BUY " + GardenModels.formatCoins(st.cost), cardR - 59, iy + rowH * 0.65f, 12f, 0xffffffff, true, true);
             } else {
                 GardenModels.DecorType dt = GardenModels.DecorType.values()[r];
                 PixelArtDraw.drawDecorProp(c, kenney, extras, dt, x + 22, iy + (rowH - 36f) * 0.5f, 36, 36, p);
@@ -659,7 +659,7 @@ public final class GardenPanelRenderer {
                         x + 66, iy + rowH * 0.79f, 10.6f, 0xffbfe0a8, false, false);
 
                 PixelArtDraw.drawGreenButton(c, p, cardR - 112, iy + 5, cardR - 6, iy + rowH - 5, data.coins >= dt.cost);
-                PixelArtDraw.drawPixelText(c, p, "BUY " + dt.cost + "G", cardR - 59, iy + rowH * 0.65f, 12.2f, 0xffffffff, true, true);
+                PixelArtDraw.drawPixelText(c, p, "BUY " + GardenModels.formatCoins(dt.cost), cardR - 59, iy + rowH * 0.65f, 12.2f, 0xffffffff, true, true);
             }
         }
         c.restore();
@@ -786,7 +786,7 @@ public final class GardenPanelRenderer {
             PixelArtDraw.drawPixelText(c, p, titleLine, x + 58, iy + rowH * 0.34f, 12.2f,
                     item.favorite ? 0xffffe57a : 0xffffffff, true, false);
 
-            String midLine = String.format(Locale.US, "WT: %.2fkg  |  %s  |  SELL: +%sG",
+            String midLine = String.format(Locale.US, "WT: %.2fkg  |  %s  |  SELL: +%s",
                     item.weightKg, item.quality.tag, valStr);
             PixelArtDraw.drawPixelText(c, p, midLine, x + 58, iy + rowH * 0.62f, 10.2f,
                     item.quality.color, false, false);
@@ -863,7 +863,7 @@ public final class GardenPanelRenderer {
         if (data.plots.size() + data.unlockedPlotPermits < GardenModels.MAX_PLOTS) {
             PixelArtDraw.drawWoodButton(c, p, x + 24, cardB - 58, x + 4 + halfW, cardB - 10,
                     data.coins >= bundleCost, data.coins < bundleCost);
-            PixelArtDraw.drawPixelText(c, p, "+4 PERMITS - " + bundleCost + "G",
+            PixelArtDraw.drawPixelText(c, p, "+4 PERMITS - " + GardenModels.formatCoins(bundleCost),
                     x + 14 + halfW * 0.5f, cardB - 29, 12.2f, 0xffffffff, true, true);
         } else {
             PixelArtDraw.drawPixelText(c, p, "MAX 50 PLOTS!", x + 14 + halfW * 0.5f, cardB - 28, 13f, 0xff9ae570, true, true);
@@ -925,7 +925,7 @@ public final class GardenPanelRenderer {
                                   GardenPersistence.GameData data, float x, float y, float pw, float ph,
                                   float scrollPx) {
         PixelArtDraw.drawPixelText(c, p,
-                String.format(Locale.US, "TOTAL: %.1f KG  |  QUESTS: %d  |  EARNED: %sG",
+                String.format(Locale.US, "TOTAL: %.1f KG  |  QUESTS: %d  |  EARNED: %s",
                         data.totalKgHarvested, data.questsCompleted, GardenModels.formatCoins(data.totalSoldCoins)),
                 x + pw * 0.5f, y + 73, 12f, 0xffd2eab9, false, true);
 

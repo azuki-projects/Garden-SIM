@@ -658,24 +658,24 @@ public final class GardenModels {
     }
 
     private static final String[] SHORT_SUFFIXES = {
-            "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No"
+            "", "K", "M", "B", "T", "QA", "QI", "SX", "SP", "OC", "NO"
     };
     private static final String[] ILLION_UNITS = {
-            "", "U", "D", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No"
+            "", "U", "D", "T", "QA", "QI", "SX", "SP", "OC", "NO"
     };
     private static final String[] ILLION_TENS = {
-            "", "Dc", "Vg", "Tg", "Qag", "Qig", "Sxg", "Spg", "Ocg", "Nog"
+            "", "DC", "VG", "TG", "QAG", "QIG", "SXG", "SPG", "OCG", "NOG"
     };
 
     public static String suffixForTier(int tier) {
         if (tier <= 0) return "";
         if (tier < SHORT_SUFFIXES.length) return SHORT_SUFFIXES[tier];
-        int illionIndex = tier - 1; // 10 = Dc (10^33), 20 = Vg (10^63), ..., 100 = Ce (10^303), 101 = UCe (10^306)
+        int illionIndex = tier - 1; // 10 = DC (10^33), 20 = VG (10^63), ..., 100 = CE (10^303), 101 = UCE (10^306)
         if (illionIndex >= 100) {
             int rem = illionIndex - 100;
-            if (rem == 0) return "Ce";
-            if (rem < ILLION_UNITS.length) return ILLION_UNITS[rem] + "Ce";
-            return "Ce+";
+            if (rem == 0) return "CE";
+            if (rem < ILLION_UNITS.length) return ILLION_UNITS[rem] + "CE";
+            return "CE+";
         }
         int u = illionIndex % 10;
         int t = illionIndex / 10;
@@ -686,8 +686,9 @@ public final class GardenModels {
         if (Double.isNaN(value)) return "0";
         if (value < 0.0) return "-" + formatCoins(-value);
         if (Double.isInfinite(value)) return "MAX";
-        if (value < 1000.0) {
-            return String.valueOf(Math.round(value));
+        long roundedSmall = Math.round(value);
+        if (value < 1000.0 && roundedSmall < 1000L) {
+            return String.valueOf(roundedSmall);
         }
         int tier = (int) Math.floor(Math.log10(value) / 3.0);
         if (tier < 1) tier = 1;

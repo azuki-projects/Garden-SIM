@@ -213,7 +213,7 @@ public final class FarmNotificationHelper {
 
     private static String describeGift(CloudGiftClient.InboxGift g) {
         if ("COINS".equals(g.giftType)) {
-            return GardenModels.formatCoins(g.amount) + "G Coins";
+            return GardenModels.formatCoins(g.amount) + " Coins";
         }
         if ("COMPOST".equals(g.giftType)) {
             return ((int) Math.round(g.amount)) + "x Compost";
