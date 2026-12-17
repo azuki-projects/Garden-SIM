@@ -249,6 +249,18 @@ public class GardenGameView extends View {
             extrasAtlas = BitmapFactory.decodeStream(context.getAssets().open("sprites/garden_extras.png"), null, opts);
         } catch (Exception ignored) {}
         try {
+            Bitmap exoticAtlas = BitmapFactory.decodeStream(context.getAssets().open("sprites/garden_exotic_crops.png"), null, opts);
+            PixelArtDraw.setExoticCropsAtlas(exoticAtlas);
+        } catch (Exception ignored) {}
+        try {
+            Bitmap sprinklersAtlas = BitmapFactory.decodeStream(context.getAssets().open("sprites/garden_sprinklers.png"), null, opts);
+            PixelArtDraw.setSprinklersAtlas(sprinklersAtlas);
+        } catch (Exception ignored) {}
+        try {
+            Bitmap storageBmp = BitmapFactory.decodeStream(context.getAssets().open("sprites/garden_storage.png"), null, opts);
+            PixelArtDraw.setStorageBuildingBitmap(storageBmp);
+        } catch (Exception ignored) {}
+        try {
             loadingBackdrop = BitmapFactory.decodeResource(context.getResources(), R.drawable.img_loading_backdrop, opts);
         } catch (Exception ignored) {}
     }

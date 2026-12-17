@@ -2,6 +2,7 @@ package com.azuki.gardensim;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -23,6 +24,7 @@ public final class GardenWorldRenderer {
     private int grassW = 0, grassH = 0;
     private final Rect grassSrc = new Rect();
     private final Rect grassDst = new Rect();
+    private final DashPathEffect sprinklerRadiusDash = new DashPathEffect(new float[]{6f, 7f}, 0f);
 
     public void computeLayout(int w, int h, float camX, float camY) {
         plotW = Math.max(40f, Math.min(62f, (w - 204f) / 10.7f));
@@ -102,9 +104,9 @@ public final class GardenWorldRenderer {
     }
 
     private void ensureGrassBackdrop(int w, int h) {
-        int scale = 4;
-        int gw = Math.max(64, (w + scale - 1) / scale);
-        int gh = Math.max(48, (h + scale - 1) / scale);
+        int scale = 2;
+        int gw = Math.max(128, (w + scale - 1) / scale);
+        int gh = Math.max(96, (h + scale - 1) / scale);
         if (grassBackdrop != null && grassW == gw && grassH == gh) return;
 
         if (grassBackdrop != null) {
@@ -117,36 +119,49 @@ public final class GardenWorldRenderer {
         Paint bp = new Paint();
         bp.setAntiAlias(false);
 
-        // Base rich lush meadow green
-        bc.drawColor(0xff64983e);
+        // Rich multi-toned sunlit meadow grass base
+        bc.drawColor(0xff5f933a);
 
         Random r = new Random(202604L);
-        int tilePx = 4; // 4x4 micro-grid (16px on screen!)
+        int tilePx = 6;
         for (int ty = 0; ty < gh; ty += tilePx) {
             for (int tx = 0; tx < gw; tx += tilePx) {
-                int roll = r.nextInt(16);
-                if (roll < 3) {
-                    bp.setColor(0xff5b8d37);
+                int roll = r.nextInt(24);
+                if (roll < 4) {
+                    bp.setColor(0xff568634);
                     bc.drawRect(tx, ty, tx + tilePx, ty + tilePx, bp);
-                } else if (roll == 4) {
-                    bp.setColor(0xff6ea444);
+                } else if (roll == 5 || roll == 6) {
+                    bp.setColor(0xff699e41);
                     bc.drawRect(tx, ty, tx + tilePx, ty + tilePx, bp);
+                } else if (roll == 7) {
+                    bp.setColor(0xff507d30);
+                    bc.drawRect(tx + 1, ty + 1, tx + tilePx - 1, ty + tilePx - 1, bp);
                 }
 
-                // Pixel grass blade tufts
-                if (roll == 5 || roll == 6) {
-                    bp.setColor(0xff4c792c);
-                    bc.drawRect(tx + 1, ty + 2, tx + 2, ty + 4, bp);
-                    bc.drawRect(tx + 3, ty + 1, tx + 4, ty + 3, bp);
+                // Detailed pixel grass blades
+                if (roll == 8 || roll == 9 || roll == 10) {
+                    bp.setColor(0xff456e28);
+                    bc.drawRect(tx + 1, ty + 3, tx + 2, ty + 5, bp);
+                    bc.drawRect(tx + 4, ty + 2, tx + 5, ty + 5, bp);
                     bp.setColor(0xff84bd55);
+                    bc.drawRect(tx + 1, ty + 2, tx + 2, ty + 3, bp);
+                    bc.drawRect(tx + 4, ty + 1, tx + 5, ty + 2, bp);
+                } else if (roll == 11) {
+                    // Clover cluster
+                    bp.setColor(0xff447229);
+                    bc.drawRect(tx + 1, ty + 2, tx + 4, ty + 4, bp);
+                    bp.setColor(0xff72b444);
                     bc.drawRect(tx + 1, ty + 1, tx + 2, ty + 2, bp);
-                    bc.drawRect(tx + 3, ty, tx + 4, ty + 1, bp);
-                } else if (roll == 7) {
-                    // Clover / wildflower pixel
-                    bp.setColor(0xff4b782b);
-                    bc.drawRect(tx + 1, ty + 2, tx + 3, ty + 3, bp);
-                    bp.setColor((tx + ty) % 3 == 0 ? 0xffffec85 : 0xfff5f9e0);
-                    bc.drawRect(tx + 1, ty + 1, tx + 2, ty + 2, bp);
+                    bc.drawRect(tx + 3, ty + 1, tx + 4, ty + 2, bp);
+                } else if (roll == 12) {
+                    // Wildflower daisy / buttercup
+                    bp.setColor(0xff3e6924);
+                    bc.drawRect(tx + 2, ty + 3, tx + 3, ty + 5, bp);
+                    bp.setColor((tx + ty) % 3 == 0 ? 0xffffec85 : 0xfff8fae6);
+                    bc.drawRect(tx + 1, ty + 2, tx + 4, ty + 3, bp);
+                    bc.drawRect(tx + 2, ty + 1, tx + 3, ty + 4, bp);
+                    bp.setColor(0xffe69c28);
+                    bc.drawRect(tx + 2, ty + 2, tx + 3, ty + 3, bp);
                 }
             }
         }
@@ -174,13 +189,26 @@ public final class GardenWorldRenderer {
         PixelArtDraw.fillRect(c, p, 0, 0, w, 82, 0x33274018);
         PixelArtDraw.fillRect(c, p, 0, h - 122, w, h, 0x33274018);
 
-        // 2. Fixed 10x5 Garden Plot Enclosure Frame (50 max fixed positions)
-        float bedL = originX - 6f;
-        float bedT = originY - 6f;
-        float bedR = originX + 10f * plotW + 6f;
-        float bedB = originY + 5f * plotH + 6f;
-        PixelArtDraw.fillRect(c, p, bedL, bedT, bedR, bedB, 0x444c772e);
-        PixelArtDraw.strokeRect(c, p, bedL, bedT, bedR, bedB, 0xff49331f, 3f);
+        // 2. Fixed 10x5 Garden Plot Enclosure Frame (Textured timber raised-bed frame)
+        float bedL = originX - 8f;
+        float bedT = originY - 8f;
+        float bedR = originX + 10f * plotW + 8f;
+        float bedB = originY + 5f * plotH + 8f;
+        // Soft ground shadow under raised timber frame
+        PixelArtDraw.fillRect(c, p, bedL + 4f, bedT + 5f, bedR + 5f, bedB + 6f, 0x44101c0e);
+        // Rich dark loam bed interior behind plot slots
+        PixelArtDraw.fillRect(c, p, bedL + 4f, bedT + 4f, bedR - 4f, bedB - 4f, 0xff496e2c);
+        // Wooden raised-bed timber perimeter
+        PixelArtDraw.strokeRect(c, p, bedL, bedT, bedR, bedB, 0xff22140c, 6f);
+        PixelArtDraw.strokeRect(c, p, bedL + 1f, bedT + 1f, bedR - 1f, bedB - 1f, 0xff7c4a26, 3f);
+        PixelArtDraw.fillRect(c, p, bedL + 3f, bedT, bedR - 3f, bedT + 2.5f, 0xffa86a3a);
+        PixelArtDraw.fillRect(c, p, bedL, bedT + 3f, bedL + 2.5f, bedB - 3f, 0xff9b6034);
+        // Four wooden corner post caps
+        float[][] posts = {{bedL, bedT}, {bedR - 9f, bedT}, {bedL, bedB - 9f}, {bedR - 9f, bedB - 9f}};
+        for (float[] pt : posts) {
+            PixelArtDraw.drawPixelFrame(c, p, pt[0] - 1f, pt[1] - 1f, pt[0] + 10f, pt[1] + 10f,
+                    0xff9b6034, 0xff22140c, 0xffcca068, 0xff5a3319, 2f);
+        }
 
         // Fixed 50-plot slots: show subtle locked outline normally, bright '+' slot in BUILD_PLOT mode
         for (int r = GardenModels.GRID_MIN_ROW; r <= GardenModels.GRID_MAX_ROW; r++) {
@@ -199,12 +227,10 @@ public final class GardenWorldRenderer {
         }
 
         // 3. Scenic Farm Buildings (Barn & Storage House)
-        float bldgW = barnR - barnL;
-        float bldgH = barnB - barnT;
         PixelArtDraw.drawBarnBuilding(c, p, barnL, barnT, barnR, barnB);
         PixelArtDraw.drawPixelText(c, p, "BARN", (barnL + barnR) * 0.5f, barnB + 14f, 11f, 0xffffe6a6, true, true);
 
-        PixelArtDraw.drawKenneyRegion(c, kenney, 9, 7, 3, 4, marketL, marketT, bldgW, bldgH, p);
+        PixelArtDraw.drawStorageBuilding(c, kenney, p, marketL, marketT, marketR, marketB);
         PixelArtDraw.drawPixelText(c, p, "STORAGE", (marketL + marketR) * 0.5f, marketB + 14f, 11f, 0xffffe6a6, true, true);
 
         // 4. Placed Props & Decorations (collision-protected & moveable!)
@@ -318,38 +344,55 @@ public final class GardenWorldRenderer {
             }
         }
 
-        // 6b. Placed Sprinklers (Radius circles + Sprites + Remaining Timers)
+        // 6b. Placed Sprinklers (Ultra-transparent adaptive radius rings + Sprites + Timers)
         if (data.placedSprinklers != null && !data.placedSprinklers.isEmpty()) {
-            RectF oval = new RectF();
+            int activeSprinklerCount = 0;
             for (GardenModels.PlacedSprinkler sp : data.placedSprinklers) {
-                if (now >= sp.endsAtMs) continue;
-                float sx = originX + sp.gridX * plotW;
-                float sy = originY + sp.gridY * plotH;
-                float rx = sp.type.radiusPlots * plotW;
-                float ry = sp.type.radiusPlots * plotH;
-                oval.set(sx - rx, sy - ry, sx + rx, sy + ry);
-
-                p.setStyle(Paint.Style.FILL);
-                p.setColor((sp.type.primaryColor & 0x00FFFFFF) | 0x16000000);
-                c.drawOval(oval, p);
-
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(2f);
-                p.setColor((sp.type.accentColor & 0x00FFFFFF) | 0x88000000);
-                c.drawOval(oval, p);
-                p.setStyle(Paint.Style.FILL);
+                if (now < sp.endsAtMs) activeSprinklerCount++;
             }
+            if (activeSprinklerCount > 0) {
+                boolean placingSprinkler = activeSlot != null && activeSlot.kind == GardenModels.InvKind.SPRINKLER;
+                int fillAlpha = (placingSprinkler && activeSprinklerCount <= 3) ? 0x07 : 0x00;
+                int strokeAlpha = placingSprinkler
+                        ? Math.max(32, Math.min(92, 160 / activeSprinklerCount))
+                        : Math.max(14, Math.min(46, 80 / activeSprinklerCount));
 
-            float spSz = Math.min(plotW, plotH) * 0.54f;
-            for (GardenModels.PlacedSprinkler sp : data.placedSprinklers) {
-                if (now >= sp.endsAtMs) continue;
-                float sx = originX + sp.gridX * plotW;
-                float sy = originY + sp.gridY * plotH;
-                PixelArtDraw.drawSprinklerSprite(c, p, sp.type, sx - spSz * 0.5f, sy - spSz * 0.5f, spSz, spSz, elapsedSec);
+                RectF oval = new RectF();
+                for (GardenModels.PlacedSprinkler sp : data.placedSprinklers) {
+                    if (now >= sp.endsAtMs) continue;
+                    float sx = originX + sp.gridX * plotW;
+                    float sy = originY + sp.gridY * plotH;
+                    float rx = sp.type.radiusPlots * plotW;
+                    float ry = sp.type.radiusPlots * plotH;
+                    oval.set(sx - rx, sy - ry, sx + rx, sy + ry);
 
-                String rem = sp.formatRemaining(now);
-                PixelArtDraw.fillRect(c, p, sx - 17f, sy + spSz * 0.34f, sx + 17f, sy + spSz * 0.34f + 12f, 0xcc122229);
-                PixelArtDraw.drawPixelText(c, p, rem, sx, sy + spSz * 0.34f + 9.5f, 8.0f, sp.type.accentColor, true, true);
+                    if (fillAlpha > 0) {
+                        p.setStyle(Paint.Style.FILL);
+                        p.setPathEffect(null);
+                        p.setColor((sp.type.primaryColor & 0x00FFFFFF) | (fillAlpha << 24));
+                        c.drawOval(oval, p);
+                    }
+
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(placingSprinkler ? 1.6f : 1.2f);
+                    p.setPathEffect(sprinklerRadiusDash);
+                    p.setColor((sp.type.accentColor & 0x00FFFFFF) | (strokeAlpha << 24));
+                    c.drawOval(oval, p);
+                }
+                p.setPathEffect(null);
+                p.setStyle(Paint.Style.FILL);
+
+                float spSz = Math.min(plotW, plotH) * 0.50f;
+                for (GardenModels.PlacedSprinkler sp : data.placedSprinklers) {
+                    if (now >= sp.endsAtMs) continue;
+                    float sx = originX + sp.gridX * plotW;
+                    float sy = originY + sp.gridY * plotH;
+                    PixelArtDraw.drawSprinklerSprite(c, p, sp.type, sx - spSz * 0.5f, sy - spSz * 0.5f, spSz, spSz, elapsedSec);
+
+                    String rem = sp.formatRemaining(now);
+                    PixelArtDraw.fillRect(c, p, sx - 16f, sy + spSz * 0.34f, sx + 16f, sy + spSz * 0.34f + 11f, 0x88122229);
+                    PixelArtDraw.drawPixelText(c, p, rem, sx, sy + spSz * 0.34f + 9f, 7.6f, sp.type.accentColor, true, true);
+                }
             }
         }
 

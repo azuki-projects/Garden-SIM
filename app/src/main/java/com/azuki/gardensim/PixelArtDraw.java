@@ -18,8 +18,23 @@ public final class PixelArtDraw {
     private static Bitmap barnBitmap;
     private static final Bitmap[] soilDryBitmaps = new Bitmap[SOIL_VARIANTS];
     private static final Bitmap[] soilWetBitmaps = new Bitmap[SOIL_VARIANTS];
+    private static Bitmap exoticCropsAtlas;
+    private static Bitmap sprinklersAtlas;
+    private static Bitmap storageBuildingBitmap;
 
     private PixelArtDraw() {}
+
+    public static void setExoticCropsAtlas(Bitmap atlas) {
+        exoticCropsAtlas = atlas;
+    }
+
+    public static void setSprinklersAtlas(Bitmap atlas) {
+        sprinklersAtlas = atlas;
+    }
+
+    public static void setStorageBuildingBitmap(Bitmap bmp) {
+        storageBuildingBitmap = bmp;
+    }
 
     public static void drawKenneyTile(Canvas c, Bitmap atlas, int tileId, float x, float y, float w, float h, Paint paint) {
         if (atlas == null || tileId < 0) return;
@@ -64,6 +79,18 @@ public final class PixelArtDraw {
                                      int stage, float x, float y, float w, float h, Paint paint) {
         // stage: 0=sprout, 1=mid, 2=ripe, 3=item, 4=pouch
         if (type.customArtId >= 0) {
+            if (exoticCropsAtlas != null && type.customArtId < 14) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xFFFFFFFF);
+                paint.setAlpha(255);
+                int col = Math.max(0, Math.min(4, stage));
+                int sx = col * 32;
+                int sy = type.customArtId * 32;
+                SRC.set(sx, sy, sx + 32, sy + 32);
+                DST.set((int) x, (int) y, (int) (x + w), (int) (y + h));
+                c.drawBitmap(exoticCropsAtlas, SRC, DST, paint);
+                return;
+            }
             drawCustomCropStage(c, paint, type.customArtId, stage, x, y, w, h);
             return;
         }
@@ -500,6 +527,19 @@ public final class PixelArtDraw {
         SRC.set(0, 0, BARN_W, BARN_H);
         DST.set((int) l, (int) t, (int) r, (int) b);
         c.drawBitmap(bmp, SRC, DST, paint);
+    }
+
+    public static void drawStorageBuilding(Canvas c, Bitmap kenneyFallback, Paint paint, float l, float t, float r, float b) {
+        if (storageBuildingBitmap != null) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFFFFFFF);
+            paint.setAlpha(255);
+            SRC.set(0, 0, storageBuildingBitmap.getWidth(), storageBuildingBitmap.getHeight());
+            DST.set((int) l, (int) t, (int) r, (int) b);
+            c.drawBitmap(storageBuildingBitmap, SRC, DST, paint);
+            return;
+        }
+        drawKenneyRegion(c, kenneyFallback, 9, 7, 3, 4, l, t, r - l, b - t, paint);
     }
 
     public static void drawSoilPlot(Canvas c, Paint paint, float l, float t, float r, float b,
@@ -1004,101 +1044,119 @@ public final class PixelArtDraw {
         float v = h / 16f;
         float phase = elapsedSec * 3.2f + seed * 0.67f;
 
-        // 1. WET: crisp blue water droplets + soft sheen
+        // 1. WET: organic tapered water beads with specular white dot
         if (GardenModels.MutationType.has(clean, GardenModels.MutationType.WET)) {
-            fillRect(c, p, x + u * 2f, y + v * 4f, x + u * 3.4f, y + v * 6.2f, 0xd04cc4ff);
-            fillRect(c, p, x + u * 11.5f, y + v * 6f, x + u * 13f, y + v * 8.2f, 0xd07ee0ff);
-            fillRect(c, p, x + u * 6.5f, y + v * 11.5f, x + u * 8f, y + v * 13.5f, 0xd0c2f0ff);
+            float[][] drops = {{2.2f, 4.4f}, {11.8f, 6.2f}, {6.6f, 11.4f}};
+            for (float[] d : drops) {
+                fillRect(c, p, x + u * (d[0] + 0.4f), y + v * (d[1] - 0.8f), x + u * (d[0] + 1.0f), y + v * d[1], 0xd84cc4ff);
+                fillRect(c, p, x + u * d[0], y + v * d[1], x + u * (d[0] + 1.4f), y + v * (d[1] + 1.5f), 0xe0329ee6);
+                fillRect(c, p, x + u * (d[0] + 0.3f), y + v * (d[1] + 0.2f), x + u * (d[0] + 0.8f), y + v * (d[1] + 0.7f), 0xe8e8fbff);
+            }
         }
 
-        // 2. CHILLED: frost ice crystals & snowy rim
+        // 2. CHILLED: frost ice crystal stars & corner rime
         if (GardenModels.MutationType.has(clean, GardenModels.MutationType.CHILLED)) {
-            strokeRect(c, p, x + u * 1f, y + v * 1f, x + w - u * 1f, y + h - v * 1f, 0x8899f2ff, Math.max(1f, u * 0.8f));
-            fillRect(c, p, x + u * 1.5f, y + v * 2f, x + u * 3.5f, y + v * 4f, 0xdce8fcff);
-            fillRect(c, p, x + u * 12f, y + v * 11f, x + u * 14.5f, y + v * 13f, 0xdc7ae8ff);
-            fillRect(c, p, x + u * 8f, y + v * 1f, x + u * 9.5f, y + v * 2.5f, 0xe8ffffff);
+            float[][] frost = {{2.2f, 2.6f}, {12.4f, 11.4f}, {8.2f, 1.8f}};
+            for (float[] f : frost) {
+                fillRect(c, p, x + u * (f[0] - 0.8f), y + v * f[1], x + u * (f[0] + 1.4f), y + v * (f[1] + 0.7f), 0xe08ceeff);
+                fillRect(c, p, x + u * f[0], y + v * (f[1] - 0.8f), x + u * (f[0] + 0.7f), y + v * (f[1] + 1.4f), 0xe8e8fcff);
+            }
         }
 
-        // 3. SUNLIT: warm golden sun rays + sunlit rim
+        // 3. SUNLIT: warm golden sunbeams & soft shimmer motes
         if (GardenModels.MutationType.has(clean, GardenModels.MutationType.SUNLIT)) {
-            fillRect(c, p, x + u * 2f, y + v * 1f, x + u * 14f, y + v * 2.4f, 0x55ffd64a);
             float pulse = (float) (0.65 + 0.35 * Math.sin(phase * 1.3f));
-            int alpha = (int) (180 * pulse);
-            fillRect(c, p, x + u * 12.5f, y + v * 1.5f, x + u * 14.5f, y + v * 3.5f, (alpha << 24) | 0xfff6b3);
-            fillRect(c, p, x + u * 3f, y + v * 3f, x + u * 4.5f, y + v * 4.5f, (alpha << 24) | 0xffd64a);
+            int alpha = (int) (190 * pulse);
+            fillRect(c, p, x + u * 3f, y + v * 0.8f, x + u * 13f, y + v * 1.8f, 0x44ffe270);
+            fillRect(c, p, x + u * 12.2f, y + v * 1.8f, x + u * 13.8f, y + v * 2.6f, (alpha << 24) | 0xfff6b3);
+            fillRect(c, p, x + u * 12.6f, y + v * 1.4f, x + u * 13.4f, y + v * 3.0f, (alpha << 24) | 0xffffff);
+            fillRect(c, p, x + u * 2.6f, y + v * 3.2f, x + u * 3.8f, y + v * 4.2f, (alpha << 24) | 0xffd64a);
         }
 
-        // 4. HONEYGLAZED: glossy golden-amber drips & sheen
+        // 4. HONEYGLAZED: glossy rounded amber honey drips
         if (GardenModels.MutationType.has(clean, GardenModels.MutationType.HONEYGLAZED)) {
-            fillRect(c, p, x + u * 4f, y + v * 5f, x + u * 6f, y + v * 9.5f, 0xdcffaa2b);
-            fillRect(c, p, x + u * 4.3f, y + v * 5.4f, x + u * 5.4f, y + v * 7.2f, 0xe8ffe599);
-            fillRect(c, p, x + u * 10f, y + v * 8f, x + u * 11.8f, y + v * 12f, 0xdcff981a);
+            fillRect(c, p, x + u * 4.2f, y + v * 5.2f, x + u * 5.6f, y + v * 8.4f, 0xe0f29918);
+            fillRect(c, p, x + u * 3.9f, y + v * 7.8f, x + u * 5.9f, y + v * 9.6f, 0xe8ffb838);
+            fillRect(c, p, x + u * 4.3f, y + v * 8.1f, x + u * 5.0f, y + v * 8.9f, 0xf0fff2b2);
+            fillRect(c, p, x + u * 10.2f, y + v * 8.2f, x + u * 11.4f, y + v * 11.4f, 0xe0eb8c14);
         }
 
-        // 5. STARSTRUCK: violet nebula glow & 4-point pixel stars
+        // 5. STARSTRUCK: violet nebula glow & twinkling 4-point pixel stars
         if (GardenModels.MutationType.has(clean, GardenModels.MutationType.STARSTRUCK)) {
             float blink = (float) (0.55 + 0.45 * Math.sin(phase * 1.7f));
-            int col = ((int) (230 * blink) << 24) | 0xfff5a6;
-            fillRect(c, p, x + u * 2.5f, y + v * 2.5f, x + u * 5.5f, y + v * 3.5f, col);
-            fillRect(c, p, x + u * 3.5f, y + v * 1.5f, x + u * 4.5f, y + v * 4.5f, col);
-            fillRect(c, p, x + u * 11f, y + v * 11.5f, x + u * 14f, y + v * 12.5f, 0xdcb894ff);
-            fillRect(c, p, x + u * 12f, y + v * 10.5f, x + u * 13f, y + v * 13.5f, 0xdcb894ff);
+            int col = ((int) (235 * blink) << 24) | 0xfff5a6;
+            fillRect(c, p, x + u * 2.5f, y + v * 2.6f, x + u * 5.1f, y + v * 3.3f, col);
+            fillRect(c, p, x + u * 3.4f, y + v * 1.6f, x + u * 4.2f, y + v * 4.3f, col);
+            fillRect(c, p, x + u * 11.2f, y + v * 11.6f, x + u * 13.8f, y + v * 12.3f, 0xdcb894ff);
+            fillRect(c, p, x + u * 12.1f, y + v * 10.6f, x + u * 12.9f, y + v * 13.3f, 0xdce8d6ff);
         }
 
-        // 6. BLOODLIT: crimson embers & ruby aura
+        // 6. BLOODLIT: rising crimson ember sparks & ruby rim glints
         if (GardenModels.MutationType.has(clean, GardenModels.MutationType.BLOODLIT)) {
-            strokeRect(c, p, x + u * 1.4f, y + v * 1.4f, x + w - u * 1.4f, y + h - v * 1.4f, 0x99ff384c, Math.max(1f, u * 0.85f));
             float drift = elapsedSec == 0f ? 0f : ((elapsedSec * 4f + seed) % 3f);
-            fillRect(c, p, x + u * 2f, y + v * (11f - drift), x + u * 3.6f, y + v * (12.6f - drift), 0xe8ff5c6c);
-            fillRect(c, p, x + u * 12.4f, y + v * (6f - drift * 0.7f), x + u * 14f, y + v * (7.6f - drift * 0.7f), 0xe8ffa6b0);
+            fillRect(c, p, x + u * 2.0f, y + v * (11.2f - drift), x + u * 3.2f, y + v * (12.4f - drift), 0xe8ff475a);
+            fillRect(c, p, x + u * 2.2f, y + v * (11.4f - drift), x + u * 2.8f, y + v * (12.0f - drift), 0xf0ffd6dc);
+            fillRect(c, p, x + u * 12.4f, y + v * (6.2f - drift * 0.7f), x + u * 13.6f, y + v * (7.4f - drift * 0.7f), 0xe8ff5c6c);
         }
 
-        // 7. SHOCKED: jagged electric cyan-yellow lightning sparks
+        // 7. SHOCKED: stepped jagged lightning bolts
         if (GardenModels.MutationType.has(clean, GardenModels.MutationType.SHOCKED)) {
             boolean flip = elapsedSec > 0f && (((int) (elapsedSec * 8f + seed)) % 2 == 1);
             int zCol = flip ? 0xffffff7a : 0xff52f2ff;
-            fillRect(c, p, x + u * 9f, y + v * 1.5f, x + u * 12f, y + v * 2.8f, zCol);
-            fillRect(c, p, x + u * 10f, y + v * 2.8f, x + u * 13.5f, y + v * 4.2f, zCol);
-            fillRect(c, p, x + u * 9.2f, y + v * 4.2f, x + u * 11.4f, y + v * 6.0f, 0xffffffff);
-            fillRect(c, p, x + u * 1.8f, y + v * 9.5f, x + u * 4.4f, y + v * 10.8f, zCol);
+            fillRect(c, p, x + u * 10.4f, y + v * 1.2f, x + u * 12.0f, y + v * 2.4f, zCol);
+            fillRect(c, p, x + u * 9.6f, y + v * 2.4f, x + u * 11.4f, y + v * 3.5f, 0xffffffff);
+            fillRect(c, p, x + u * 10.6f, y + v * 3.5f, x + u * 12.6f, y + v * 4.5f, zCol);
+            fillRect(c, p, x + u * 9.8f, y + v * 4.5f, x + u * 11.2f, y + v * 5.8f, zCol);
+            fillRect(c, p, x + u * 2.0f, y + v * 9.6f, x + u * 3.6f, y + v * 10.6f, zCol);
         }
 
-        // 8. AURORA: emerald-teal-violet shimmering curtains
+        // 8. AURORA: emerald-teal-violet shimmering ribbons
         if (GardenModels.MutationType.has(clean, GardenModels.MutationType.AURORA)) {
             float sway = (float) Math.sin(phase * 1.1f) * u * 1.2f;
-            fillRect(c, p, x + u * 2f + sway, y + v * 1.2f, x + u * 9f + sway, y + v * 2.6f, 0xaa54ffad);
-            fillRect(c, p, x + u * 6f - sway, y + v * 2.4f, x + u * 13.5f - sway, y + v * 3.8f, 0xaab085ff);
-            fillRect(c, p, x + u * 2.5f, y + v * 13f, x + u * 12.5f, y + v * 14.3f, 0x8854ffad);
+            fillRect(c, p, x + u * 2.2f + sway, y + v * 1.4f, x + u * 8.4f + sway, y + v * 2.4f, 0xa854ffad);
+            fillRect(c, p, x + u * 6.4f - sway, y + v * 2.4f, x + u * 13.0f - sway, y + v * 3.4f, 0xa8b085ff);
         }
 
-        // 9. PRISMATIC: cycling rainbow spectrum pixels
+        // 9. PRISMATIC: cycling rainbow spectrum diamond glints
         if (GardenModels.MutationType.has(clean, GardenModels.MutationType.PRISMATIC)) {
             int[] prismCols = {0xffff5c8a, 0xffffb84d, 0xffffff66, 0xff6bff8e, 0xff66e0ff, 0xffb885ff};
             int shift = elapsedSec == 0f ? 0 : ((int) (elapsedSec * 6f + seed));
             for (int i = 0; i < 6; i++) {
                 int cIdx = Math.abs(i + shift) % prismCols.length;
-                float px = x + u * (1.8f + (i % 3) * 5.2f);
-                float py = y + v * (i < 3 ? 3.2f : 12.0f);
-                fillRect(c, p, px, py, px + u * 2.0f, py + v * 1.8f, prismCols[cIdx]);
+                float px = x + u * (2.0f + (i % 3) * 5.0f);
+                float py = y + v * (i < 3 ? 3.2f : 12.2f);
+                fillRect(c, p, px, py, px + u * 1.4f, py + v * 1.4f, prismCols[cIdx]);
             }
         }
 
-        // 10. CELESTIAL: radiant golden halo & orbiting star crown
+        // 10. CELESTIAL: radiant golden halo & orbiting star motes
         if (GardenModels.MutationType.has(clean, GardenModels.MutationType.CELESTIAL)) {
-            strokeRect(c, p, x + u * 3f, y + v * 0.4f, x + u * 13f, y + v * 3.2f, 0xf0fff078, Math.max(1.4f, u * 0.9f));
-            fillRect(c, p, x + u * 7f, y + v * 0.2f, x + u * 9f, y + v * 2.0f, 0xffffffff);
+            fillRect(c, p, x + u * 4.0f, y + v * 0.6f, x + u * 12.0f, y + v * 1.4f, 0xe8fff078);
+            fillRect(c, p, x + u * 7.2f, y + v * 0.2f, x + u * 8.8f, y + v * 1.8f, 0xffffffff);
             float orb = (float) Math.sin(phase * 1.6f) * u * 1.8f;
-            fillRect(c, p, x + u * 1.2f, y + v * 6.5f + orb, x + u * 3.0f, y + v * 8.3f + orb, 0xfffff078);
-            fillRect(c, p, x + u * 13.0f, y + v * 6.5f - orb, x + u * 14.8f, y + v * 8.3f - orb, 0xfffff078);
+            fillRect(c, p, x + u * 1.2f, y + v * 6.5f + orb, x + u * 2.6f, y + v * 7.9f + orb, 0xfffff078);
+            fillRect(c, p, x + u * 13.4f, y + v * 6.5f - orb, x + u * 14.8f, y + v * 7.9f - orb, 0xfffff078);
         }
     }
 
     /**
-     * Renders one of the 5 tiered Garden Sprinklers in crisp pixel art.
+     * Renders one of the 5 tiered Garden Sprinklers using bundled 32x32 pixel-art asset (or fallback).
      */
     public static void drawSprinklerSprite(Canvas c, Paint p, GardenModels.SprinklerType type,
                                            float x, float y, float w, float h, float elapsedSec) {
         if (type == null || w <= 2f || h <= 2f) return;
+        if (sprinklersAtlas != null) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xFFFFFFFF);
+            p.setAlpha(255);
+            int frame = (elapsedSec > 0f && (((int) (elapsedSec * 7f)) % 2 == 1)) ? 1 : 0;
+            int sx = frame * 32;
+            int sy = type.ordinal() * 32;
+            SRC.set(sx, sy, sx + 32, sy + 32);
+            DST.set((int) x, (int) y, (int) (x + w), (int) (y + h));
+            c.drawBitmap(sprinklersAtlas, SRC, DST, p);
+            return;
+        }
         float u = w / 16f;
         float v = h / 16f;
 

@@ -16,8 +16,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 const PORT = Number(process.env.PORT || 3000);
 const MONGO_URI = (process.env.URI || process.env.MONGODB_URI || '').trim();
 const DB_NAME = (process.env.MONGODB_DB_NAME || 'garden_sim').trim();
-const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 9)));
-const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.3.0').trim();
+const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 10)));
+const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.4.0').trim();
 const UPDATE_DOWNLOAD_URL = (process.env.UPDATE_DOWNLOAD_URL || '').trim();
 
 const CLOUD_ID_RE = /^GDN-[A-Z0-9]{6}$/;
