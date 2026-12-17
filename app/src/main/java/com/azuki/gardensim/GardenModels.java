@@ -9,6 +9,7 @@ public final class GardenModels {
     public static final int START_PLOTS = 12;
     public static final int MAX_PLOTS = 50;
     public static final int MAX_STORAGE = 100;
+    public static final double HARVEST_ALL_COST = 1_000_000.0;
     public static final int GRID_MIN_COL = 0;
     public static final int GRID_MAX_COL = 9;
     public static final int GRID_MIN_ROW = 0;
@@ -55,7 +56,17 @@ public final class GardenModels {
         SUNBURST_CITRUS("Sunburst Citrus", 1980, 620_000L, 2.60f, 7.80f, 880, 15, 10),
         EMERALD_FIG("Emerald Fig", 2600, 700_000L, 1.40f, 4.20f, 2150, 16, 11),
         PHOENIX_PEPPER("Phoenix Pepper", 3400, 790_000L, 0.80f, 2.40f, 4950, 17, 12),
-        CELESTIAL_LOTUS("Celestial Lotus", 4500, 900_000L, 3.50f, 10.50f, 1520, 18, 13);
+        CELESTIAL_LOTUS("Celestial Lotus", 4500, 900_000L, 3.50f, 10.50f, 1520, 18, 13),
+        YUZU("Yuzu", 5900, 980_000L, 0.90f, 2.70f, 7600, 19, 14),
+        LYCHEE("Lychee", 7600, 1_060_000L, 0.50f, 1.60f, 17500, 20, 15),
+        KIWI("Kiwi", 9800, 1_140_000L, 0.65f, 2.10f, 16800, 21, 16),
+        POMEGRANATE("Pomegranate", 12800, 1_220_000L, 1.30f, 4.00f, 11500, 22, 17),
+        PASSIONFRUIT("Passionfruit", 16500, 1_300_000L, 0.70f, 2.30f, 26500, 23, 18),
+        PERSIMMON("Persimmon", 21500, 1_380_000L, 1.10f, 3.50f, 23200, 24, 19),
+        CLOUDBERRY("Cloudberry", 28000, 1_460_000L, 0.35f, 1.10f, 98000, 25, 20),
+        BLACKBERRY("Blackberry", 36500, 1_540_000L, 0.45f, 1.45f, 96000, 26, 21),
+        BLOOD_ORANGE("Blood Orange", 47500, 1_620_000L, 1.60f, 5.00f, 36500, 27, 22),
+        AMBROSIA_MELON("Ambrosia Melon", 62000, 1_720_000L, 4.50f, 14.00f, 17800, 28, 23);
 
         public final String displayName;
         public final int seedCost;

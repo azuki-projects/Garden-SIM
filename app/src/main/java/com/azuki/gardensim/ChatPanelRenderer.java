@@ -2,6 +2,7 @@ package com.azuki.gardensim;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Typeface;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -29,7 +30,7 @@ public final class ChatPanelRenderer {
         PixelArtDraw.drawWoodPanel(c, p, x, y, x + pw, y + ph, 4f);
         PixelArtDraw.fillRect(c, p, x + 8, y + 8, x + pw - 8, y + 52, 0xff70472c);
         PixelArtDraw.drawChatIcon(c, p, x + 14, y + 14, 28f);
-        PixelArtDraw.drawPixelText(c, p, "GLOBAL FARM CHAT", x + 48, y + 36, 16f, 0xffffe8a4, true, false);
+        PixelArtDraw.drawNormalText(c, p, "GLOBAL FARM CHAT", x + 48, y + 36, 17.5f, 0xffffe8a4, true, false);
 
         GardenPanelRenderer.drawPopupHeaderControls(c, p, x + pw, y, ps);
 
@@ -38,12 +39,12 @@ public final class ChatPanelRenderer {
         float topH = 38f;
         PixelArtDraw.drawPixelFrame(c, p, x + 14, topY, x + pw - 130, topY + topH,
                 0xff223824, 0xff121e14, 0xff466f47, 0xff182819, 2f);
-        PixelArtDraw.drawPixelText(c, p,
+        PixelArtDraw.drawNormalText(c, p,
                 "NAME: " + data.displayName + " (" + data.cloudId + ") [EDIT]",
-                x + 22, topY + 24, 12f, 0xffffe599, true, false);
+                x + 22, topY + 24, 13.5f, 0xffffe599, true, false);
 
         PixelArtDraw.drawGreenButton(c, p, x + pw - 124, topY, x + pw - 14, topY + topH, !busy);
-        PixelArtDraw.drawPixelText(c, p, "REFRESH", x + pw - 69, topY + 24, 12f, 0xffffffff, true, true);
+        PixelArtDraw.drawNormalText(c, p, "REFRESH", x + pw - 69, topY + 24, 13.5f, 0xffffffff, true, true);
 
         // Chat message feed
         float listT = topY + topH + 6f;
@@ -54,10 +55,10 @@ public final class ChatPanelRenderer {
             PixelArtDraw.drawPixelFrame(c, p, x + 14, listT, x + pw - 14, listB,
                     0xff1e3220, 0xff111d13, 0xff446a45, 0xff162618, 2f);
             PixelArtDraw.drawChatIcon(c, p, x + pw * 0.5f - 22f, listT + 30f, 44f);
-            PixelArtDraw.drawPixelText(c, p, "NO GLOBAL MESSAGES YET",
-                    x + pw * 0.5f, listT + 100f, 16f, 0xffffe8a4, true, true);
-            PixelArtDraw.drawPixelText(c, p, "Tap below to chat! (5s cooldown)",
-                    x + pw * 0.5f, listT + 128f, 13f, 0xffc6e0b8, false, true);
+            PixelArtDraw.drawNormalText(c, p, "NO GLOBAL MESSAGES YET",
+                    x + pw * 0.5f, listT + 100f, 17f, 0xffffe8a4, true, true);
+            PixelArtDraw.drawNormalText(c, p, "Tap below to chat! (5s cooldown)",
+                    x + pw * 0.5f, listT + 128f, 14.5f, 0xffc6e0b8, false, true);
         } else {
             int maxVis = 3;
             int total = messages.size();
@@ -80,27 +81,27 @@ public final class ChatPanelRenderer {
 
                 String timeStr = TIME_FMT.format(new Date(m.createdAtMs));
                 String header = (isMe ? "[YOU] " : "") + m.senderDisplayName + " (Lv." + m.senderLevel + ")";
-                PixelArtDraw.drawPixelText(c, p, header, x + 22, iy + 20f,
-                        13f, isMe ? 0xffffe57a : 0xff9ef07a, true, false);
-                PixelArtDraw.drawPixelText(c, p, timeStr, x + pw - 82, iy + 20f,
-                        11.5f, 0xffa8c89e, false, true);
+                PixelArtDraw.drawNormalText(c, p, header, x + 22, iy + 20f,
+                        14f, isMe ? 0xffffe57a : 0xff9ef07a, true, false);
+                PixelArtDraw.drawNormalText(c, p, timeStr, x + pw - 82, iy + 20f,
+                        12.5f, 0xffa8c89e, false, true);
 
                 String body = m.message == null ? "" : m.message;
-                String[] lines = wrapTwoLines(p, body, pw - 92f, 14.5f);
-                PixelArtDraw.drawPixelText(c, p, lines[0], x + 22, iy + 39f,
-                        14.5f, 0xffffffff, false, false);
+                String[] lines = wrapTwoLines(p, body, pw - 92f, 15.5f);
+                PixelArtDraw.drawNormalText(c, p, lines[0], x + 22, iy + 40f,
+                        15.5f, 0xffffffff, false, false);
                 if (lines[1] != null && !lines[1].isEmpty()) {
-                    PixelArtDraw.drawPixelText(c, p, lines[1], x + 22, iy + 56f,
-                            14.5f, 0xffffffff, false, false);
+                    PixelArtDraw.drawNormalText(c, p, lines[1], x + 22, iy + 58f,
+                            15.5f, 0xffffffff, false, false);
                 }
             }
 
             PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listT, x + pw - 14, listT + 58, start > 0, start == 0);
-            PixelArtDraw.drawPixelText(c, p, "UP", x + pw - 32, listT + 35, 11.5f, 0xffffffff, true, true);
+            PixelArtDraw.drawNormalText(c, p, "UP", x + pw - 32, listT + 35, 12.5f, 0xffffffff, true, true);
 
             boolean canDown = start < maxScroll;
             PixelArtDraw.drawWoodButton(c, p, x + pw - 50, listB - 58, x + pw - 14, listB, canDown, !canDown);
-            PixelArtDraw.drawPixelText(c, p, "DN", x + pw - 32, listB - 23, 11.5f, 0xffffffff, true, true);
+            PixelArtDraw.drawNormalText(c, p, "DN", x + pw - 32, listB - 23, 12.5f, 0xffffffff, true, true);
         }
 
         // Compose Bar: [TAP TO TYPE MESSAGE...] [SEND / WAIT Xs]
@@ -109,8 +110,10 @@ public final class ChatPanelRenderer {
                 0xff162417, 0xff0d150e, 0xff5a8a5b, 0xff172719, 2f);
         boolean hasDraft = chatDraft != null && !chatDraft.trim().isEmpty();
         String draftShown = hasDraft ? chatDraft.trim() : "TAP TO TYPE MESSAGE...";
-        p.setTypeface(PixelFontHelper.getBodyFont());
-        p.setTextSize(13.5f);
+        boolean prevAA = p.isAntiAlias();
+        p.setAntiAlias(true);
+        p.setTypeface(Typeface.SANS_SERIF);
+        p.setTextSize(14.5f);
         float maxDraftW = (pw - 138f) - 32f;
         while (draftShown.length() > 6 && p.measureText(draftShown) > maxDraftW) {
             if (hasDraft) {
@@ -119,8 +122,9 @@ public final class ChatPanelRenderer {
                 draftShown = draftShown.substring(0, draftShown.length() - 4) + "...";
             }
         }
-        PixelArtDraw.drawPixelText(c, p, draftShown, x + 22, inputY + 26f,
-                13.5f, hasDraft ? 0xffffffff : 0xff9ec796, false, false);
+        p.setAntiAlias(prevAA);
+        PixelArtDraw.drawNormalText(c, p, draftShown, x + 22, inputY + 26f,
+                14.5f, hasDraft ? 0xffffffff : 0xff9ec796, false, false);
 
         boolean cooling = cooldownRemainingMs > 0L;
         int waitSec = (int) Math.ceil(cooldownRemainingMs / 1000.0);
@@ -130,8 +134,8 @@ public final class ChatPanelRenderer {
         } else {
             PixelArtDraw.drawGreenButton(c, p, x + pw - 132, inputY, x + pw - 14, inputY + inputH, true);
         }
-        PixelArtDraw.drawPixelText(c, p, btnText, x + pw - 73, inputY + 26f,
-                13.5f, (cooling || busy) ? 0xffffd888 : 0xffffffff, true, true);
+        PixelArtDraw.drawNormalText(c, p, btnText, x + pw - 73, inputY + 26f,
+                14.5f, (cooling || busy) ? 0xffffd888 : 0xffffffff, true, true);
 
         // Bottom Status Bar
         PixelArtDraw.fillRect(c, p, x + 12, y + ph - 31, x + pw - 12, y + ph - 9, 0xaa172619);
@@ -145,18 +149,24 @@ public final class ChatPanelRenderer {
         } else {
             msg = "GLOBAL CHAT READY - CAN CHAT EVERY 5 SECONDS";
         }
-        PixelArtDraw.drawPixelText(c, p, msg, x + pw * 0.5f, y + ph - 14, 11.5f,
+        PixelArtDraw.drawNormalText(c, p, msg, x + pw * 0.5f, y + ph - 14, 12.5f,
                 cooling ? 0xffffdc7a : 0xffd5efc0, false, true);
 
         c.restore();
     }
 
     private static String[] wrapTwoLines(Paint p, String text, float maxWidth, float textSize) {
-        p.setTypeface(PixelFontHelper.getBodyFont());
+        boolean prevAA = p.isAntiAlias();
+        p.setAntiAlias(true);
+        p.setTypeface(Typeface.SANS_SERIF);
         p.setTextSize(textSize);
-        if (text == null) return new String[]{"", null};
+        if (text == null) {
+            p.setAntiAlias(prevAA);
+            return new String[]{"", null};
+        }
         String s = text.trim();
         if (s.isEmpty() || p.measureText(s) <= maxWidth) {
+            p.setAntiAlias(prevAA);
             return new String[]{s, null};
         }
         int split = s.length();
@@ -175,6 +185,7 @@ public final class ChatPanelRenderer {
             }
             rest = rest.trim() + "...";
         }
+        p.setAntiAlias(prevAA);
         return new String[]{line1, rest};
     }
 }

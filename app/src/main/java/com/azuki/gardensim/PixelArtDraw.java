@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 
 public final class PixelArtDraw {
     private static final Rect SRC = new Rect();
@@ -21,6 +22,7 @@ public final class PixelArtDraw {
     private static Bitmap exoticCropsAtlas;
     private static Bitmap sprinklersAtlas;
     private static Bitmap storageBuildingBitmap;
+    private static Bitmap harvestStandBitmap;
 
     private PixelArtDraw() {}
 
@@ -34,6 +36,10 @@ public final class PixelArtDraw {
 
     public static void setStorageBuildingBitmap(Bitmap bmp) {
         storageBuildingBitmap = bmp;
+    }
+
+    public static void setHarvestStandBitmap(Bitmap bmp) {
+        harvestStandBitmap = bmp;
     }
 
     public static void drawKenneyTile(Canvas c, Bitmap atlas, int tileId, float x, float y, float w, float h, Paint paint) {
@@ -79,7 +85,7 @@ public final class PixelArtDraw {
                                      int stage, float x, float y, float w, float h, Paint paint) {
         // stage: 0=sprout, 1=mid, 2=ripe, 3=item, 4=pouch
         if (type.customArtId >= 0) {
-            if (exoticCropsAtlas != null && type.customArtId < 14) {
+            if (exoticCropsAtlas != null && type.customArtId < 24) {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(0xFFFFFFFF);
                 paint.setAlpha(255);
@@ -449,6 +455,23 @@ public final class PixelArtDraw {
         p.setTextAlign(Paint.Align.LEFT);
     }
 
+    public static void drawNormalText(Canvas c, Paint p, String text, float x, float y, float size,
+                                      int color, boolean bold, boolean center) {
+        boolean prevAA = p.isAntiAlias();
+        p.setAntiAlias(true);
+        p.setTypeface(bold ? Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) : Typeface.SANS_SERIF);
+        p.setTextSize(size);
+        p.setFakeBoldText(false);
+        p.setTextAlign(center ? Paint.Align.CENTER : Paint.Align.LEFT);
+        float shadowOff = Math.max(1.2f, size * 0.07f);
+        p.setColor(0xaa111711);
+        c.drawText(text, x + shadowOff, y + shadowOff, p);
+        p.setColor(color);
+        c.drawText(text, x, y, p);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setAntiAlias(prevAA);
+    }
+
     public static void drawEnvelopeIcon(Canvas c, Paint p, float x, float y, float w, float h) {
         float px = Math.max(2f, w / 12f);
         drawPixelFrame(c, p, x, y + px * 2, x + w, y + h - px, 0xfff5e4be, 0xff2b1c12, 0xfffff6de, 0xffcfa975, px * 0.75f);
@@ -540,6 +563,20 @@ public final class PixelArtDraw {
             return;
         }
         drawKenneyRegion(c, kenneyFallback, 9, 7, 3, 4, l, t, r - l, b - t, paint);
+    }
+
+    public static void drawHarvestStand(Canvas c, Paint paint, float l, float t, float r, float b) {
+        if (harvestStandBitmap != null) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFFFFFFF);
+            paint.setAlpha(255);
+            SRC.set(0, 0, harvestStandBitmap.getWidth(), harvestStandBitmap.getHeight());
+            DST.set((int) l, (int) t, (int) r, (int) b);
+            c.drawBitmap(harvestStandBitmap, SRC, DST, paint);
+            return;
+        }
+        drawWoodPanel(c, paint, l, t, r, b, 3f);
+        drawPixelText(c, paint, "1M", (l + r) * 0.5f, (t + b) * 0.55f, 15f, 0xffffe582, true, true);
     }
 
     public static void drawSoilPlot(Canvas c, Paint paint, float l, float t, float r, float b,

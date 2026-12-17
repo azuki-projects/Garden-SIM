@@ -276,14 +276,14 @@
   <div class="container">
     <section class="pixel-box hero">
       <div class="badge-row">
-        <span class="badge">ANDROID APK • v5.4.0</span>
+        <span class="badge" id="apk-version-badge">ANDROID APK • v5.5.0</span>
         <span class="badge">COZY PIXEL FARM</span>
         <span class="badge" id="server-status-badge">CHECKING CLOUD...</span>
       </div>
       <h1>GARDEN SIMULATOR</h1>
       <p>
-        Plant 26 heirloom pixel crops across 50 fixed farm plots, stack unlimited crop mutations from
-        simultaneous weather events, place 5 tiered sprinklers anywhere on your plots for giant harvests, and sync via Cloud ID!
+        Plant 36 heirloom pixel crops across 50 fixed farm plots, use the 1M Coins Harvest All stand, stack unlimited crop mutations from
+        simultaneous weather events, place 5 tiered sprinklers anywhere on your plots, and sync via Cloud ID!
       </p>
 
       <div class="download-zone">
@@ -302,24 +302,24 @@
     <section class="pixel-box" id="features">
       <div class="wood-header">
         <h2 style="font-size:18px; color:var(--gold);">WHAT'S INSIDE GARDEN SIMULATOR</h2>
-        <span style="font-size:14px; color:#ffefc0;">v5.4.0 • Cozy Farming</span>
+        <span id="features-version-tag" style="font-size:14px; color:#ffefc0;">v5.5.0 • Cozy Farming</span>
       </div>
       <div class="grid-2">
         <div class="feature-card">
-          <h3>10 MUTATIONS &amp; MULTI-EVENTS</h3>
-          <p>Multiple weather &amp; cosmic events run together with live countdown timers, rolling luck to grant crops up to all 10 stackable value multipliers while growing on plots.</p>
+          <h3>36 CROPS &amp; HARVEST ALL STAND</h3>
+          <p>Unlock 36 realistic crops up to Ambrosia Melon, plus tap the new Harvest All market stand (1M coins) on your map to sweep ripe plots in one go.</p>
         </div>
         <div class="feature-card">
           <h3>5 PLACEABLE SPRINKLERS</h3>
-          <p>Buy 5 sprinkler tiers in the Shop and tap anywhere on the plot grid to place them with visible radius rings &amp; timers. Stack multiple sprinklers for fast-growing giant crops!</p>
+          <p>Buy 5 sprinkler tiers in the Shop and tap anywhere on the plot grid to place them with transparent radius rings &amp; timers for fast-growing giant crops.</p>
         </div>
         <div class="feature-card">
-          <h3>100 STORAGE &amp; FAV CROPS</h3>
-          <p>Inspect every crop's weight (kg), sell price, and glowing mutation badges in Storage, star favorites to lock them safe, or Sell All in one tap.</p>
+          <h3>10 MUTATIONS &amp; 100 STORAGE</h3>
+          <p>Stack simultaneous weather events to grant up to all 10 multipliers, inspect every crop's weight &amp; value in Storage, or lock favorites safe.</p>
         </div>
         <div class="feature-card">
-          <h3>CHAT, FRIENDS &amp; CLOUD GIFTS</h3>
-          <p>Send mutated crops &amp; bundles to friends, get Android gift/friend notifications, play bundled or custom music tracks, and climb the global weight leaderboard.</p>
+          <h3>READABLE CHAT, FRIENDS &amp; GIFTS</h3>
+          <p>Chat clearly with clean readable fonts in Global Chat and Friend DMs, send gift bundles, and climb the live MongoDB weight leaderboard.</p>
         </div>
       </div>
     </section>
@@ -393,14 +393,20 @@
     async function loadDownloadInfo() {
       const statusEl = document.getElementById('apk-status-text');
       const btn = document.getElementById('download-apk-btn');
+      const verBadge = document.getElementById('apk-version-badge');
+      const featVer = document.getElementById('features-version-tag');
       try {
         const res = await fetch('/api/download-info');
         const info = await res.json();
         if (info.available) {
-          statusEl.textContent = 'APK Ready! Size: ' + formatBytes(info.sizeBytes) + ' • Route: /app/game.apk';
-          btn.textContent = 'DOWNLOAD GAME APK (' + formatBytes(info.sizeBytes) + ')';
+          const verTag = info.latestVersionName ? ('v' + info.latestVersionName) : 'v5.5.0';
+          if (verBadge) verBadge.textContent = 'ANDROID APK • ' + verTag;
+          if (featVer) featVer.textContent = verTag + ' • Cozy Farming';
+          statusEl.textContent = 'APK Ready (' + verTag + ')! Size: ' + formatBytes(info.sizeBytes) + ' • Route: /app/game.apk';
+          btn.textContent = 'DOWNLOAD GAME APK ' + verTag + ' (' + formatBytes(info.sizeBytes) + ')';
         } else {
-          statusEl.textContent = 'APK not uploaded yet — place game.apk in app/game.apk (or server/app/game.apk) to enable download.';
+          if (verBadge) verBadge.textContent = 'ANDROID APK • NOT UPLOADED';
+          statusEl.textContent = 'No APK hosted yet — update checks ignored until game.apk is placed in app/game.apk.';
           btn.textContent = 'DOWNLOAD GAME (app/game.apk)';
         }
       } catch (err) {

@@ -139,7 +139,7 @@ public final class LoadingSceneRenderer {
         PixelArtDraw.drawPixelText(c, p, "GARDEN SIMULATOR", w * 0.5f, ty + titleH * 0.50f,
                 titleTextSize, 0xffffe89e, true, true);
         PixelArtDraw.drawPixelText(c, p, "COZY PIXEL FARM  •  WEIGHT & HARVEST EDITION", w * 0.5f, ty + titleH * 0.78f,
-                Math.max(11f, titleTextSize * 0.42f), 0xffc6e8a9, false, true);
+                Math.max(12.5f, titleTextSize * 0.45f), 0xffc6e8a9, false, true);
 
         // 5. Loading Bar + Dynamic Fading Text OR Enter / Credits Buttons
         float barW = Math.min(w * 0.64f, 440f);
@@ -213,7 +213,7 @@ public final class LoadingSceneRenderer {
         PixelArtDraw.fillRect(c, p, fx, fy, fx + footW, fy + footH, 0xcc18281a);
         PixelArtDraw.strokeRect(c, p, fx, fy, fx + footW, fy + footH, 0xff496e46, 2f);
         PixelArtDraw.drawPixelText(c, p, "A GAME BY AZUKI DAN  •  SPRITES: KENNEY TINY FARM (CC0)",
-                w * 0.5f, fy + 20f, 11.5f, 0xffe4efc8, false, true);
+                w * 0.5f, fy + 20f, 12.8f, 0xffe4efc8, false, true);
 
         // 7. Credits Modal (if open)
         if (showCreditsModal) {
@@ -261,16 +261,16 @@ public final class LoadingSceneRenderer {
         PixelArtDraw.drawExtraIcon(c, extras, 6, 0, mx + mw - 66, my + 68, 42, 42, p);
 
         float cy = my + 86f;
-        PixelArtDraw.drawPixelText(c, p, "CREATED & DESIGNED BY", w * 0.5f, cy, 11.5f, 0xffb7d89d, false, true);
-        PixelArtDraw.drawPixelText(c, p, "AZUKI DAN", w * 0.5f, cy + 23f, 18f, 0xffffdf7a, true, true);
+        PixelArtDraw.drawPixelText(c, p, "CREATED & DESIGNED BY", w * 0.5f, cy, 12.5f, 0xffb7d89d, false, true);
+        PixelArtDraw.drawPixelText(c, p, "AZUKI DAN", w * 0.5f, cy + 23f, 19f, 0xffffdf7a, true, true);
 
-        PixelArtDraw.drawPixelText(c, p, "PIXEL ART TILESHEET", w * 0.5f, cy + 54f, 11.5f, 0xffb7d89d, false, true);
-        PixelArtDraw.drawPixelText(c, p, "Kenney Tiny Farm (CC0 1.0 Public Domain)", w * 0.5f, cy + 73f, 13f, 0xffffffff, false, true);
+        PixelArtDraw.drawPixelText(c, p, "PIXEL ART TILESHEET", w * 0.5f, cy + 54f, 12.5f, 0xffb7d89d, false, true);
+        PixelArtDraw.drawPixelText(c, p, "Kenney Tiny Farm (CC0 1.0 Public Domain)", w * 0.5f, cy + 73f, 14f, 0xffffffff, false, true);
 
-        PixelArtDraw.drawPixelText(c, p, "TYPOGRAPHY, AUDIO & CLOUD", w * 0.5f, cy + 104f, 11.5f, 0xffb7d89d, false, true);
-        PixelArtDraw.drawPixelText(c, p, "Silkscreen & Pixelify Sans • Node.js & MongoDB", w * 0.5f, cy + 123f, 12.5f, 0xffffffff, false, true);
+        PixelArtDraw.drawPixelText(c, p, "TYPOGRAPHY, AUDIO & CLOUD", w * 0.5f, cy + 104f, 12.5f, 0xffb7d89d, false, true);
+        PixelArtDraw.drawPixelText(c, p, "Silkscreen & Pixelify Sans • Node.js & MongoDB", w * 0.5f, cy + 123f, 13.5f, 0xffffffff, false, true);
 
-        PixelArtDraw.drawPixelText(c, p, "Thank you for growing with us!", w * 0.5f, my + mh - 24f, 13f, 0xffd7f3b4, false, true);
+        PixelArtDraw.drawPixelText(c, p, "Thank you for growing with us!", w * 0.5f, my + mh - 24f, 14f, 0xffd7f3b4, false, true);
         c.restore();
     }
 

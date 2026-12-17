@@ -96,7 +96,7 @@ public final class GardenPersistence {
             placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.SUNFLOWER, -0.78f, -0.62f));
             placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.WATER_BARREL, 10.12f, -0.55f));
             placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.HAY_BALE, -0.80f, 4.30f));
-            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.FLOWER_PATCH, 10.12f, 4.25f));
+            placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.FLOWER_PATCH, 10.20f, 5.15f));
             placedProps.add(new GardenModels.DecorProp(GardenModels.DecorType.PINE_TREE, -1.75f, -0.72f));
 
             rebuildDynamicInv(this);
@@ -142,7 +142,7 @@ public final class GardenPersistence {
             d.unlockedPlotPermits = maxAdditional;
         }
 
-        // Push any legacy placedProps out of the 10x5 plot rectangle ([-0.65..10.02] x [-0.65..5.02])
+        // Push any legacy placedProps out of the 10x5 plot rectangle ([-0.65..10.02] x [-0.65..5.02]) or Harvest Stand zone
         for (int i = 0; i < d.placedProps.size(); i++) {
             GardenModels.DecorProp prop = d.placedProps.get(i);
             if (prop.gridX > -0.65f && prop.gridX < 10.02f && prop.gridY > -0.65f && prop.gridY < 5.02f) {
@@ -151,6 +151,9 @@ public final class GardenPersistence {
                 } else {
                     prop.gridX = 10.12f;
                 }
+            }
+            if (prop.gridX >= 9.95f && prop.gridX <= 12.15f && prop.gridY >= 2.25f && prop.gridY <= 4.95f) {
+                prop.gridY = 5.15f;
             }
         }
     }

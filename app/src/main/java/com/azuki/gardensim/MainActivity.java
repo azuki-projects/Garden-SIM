@@ -267,7 +267,7 @@ public class MainActivity extends Activity {
 
     private void showInlineTextInput(String hint, String initialValue,
                                      boolean uppercase, boolean numericOnly,
-                                     int maxLength, boolean imeSend,
+                                     int maxLength, boolean imeSend, boolean normalFont,
                                      float screenL, float screenT, float screenR, float screenB,
                                      GardenGameView.TextResultCallback callback) {
         if (rootContainer == null || inlineInputField == null) return;
@@ -295,9 +295,9 @@ public class MainActivity extends Activity {
 
         int hPad = Math.max(8, Math.round(8f * density));
         inlineInputField.setPadding(hPad, 0, hPad, 0);
-        float textPx = Math.max(12f * density * 0.85f, Math.min(22f * density, boxH * 0.44f));
+        float textPx = Math.max(14f * density * 0.9f, Math.min(24f * density, boxH * 0.48f));
         inlineInputField.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx);
-        inlineInputField.setTypeface(PixelFontHelper.getBodyFont());
+        inlineInputField.setTypeface(normalFont ? android.graphics.Typeface.SANS_SERIF : PixelFontHelper.getBodyFont());
 
         int limit = Math.max(1, maxLength);
         if (numericOnly) {

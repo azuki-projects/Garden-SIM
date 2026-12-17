@@ -19,6 +19,7 @@ public final class GardenWorldRenderer {
 
     public float barnL, barnT, barnR, barnB;
     public float marketL, marketT, marketR, marketB;
+    public float standL, standT, standR, standB;
 
     private Bitmap grassBackdrop;
     private int grassW = 0, grassH = 0;
@@ -43,6 +44,13 @@ public final class GardenWorldRenderer {
         marketT = originY + 0.12f * plotH;
         marketR = marketL + bldgW;
         marketB = marketT + bldgH;
+
+        float standW = 76f;
+        float standH = 84f;
+        standL = marketL + 4f;
+        standT = marketB + 28f;
+        standR = standL + standW;
+        standB = standT + standH;
     }
 
     public float propSizeGridW() {
@@ -75,6 +83,13 @@ public final class GardenWorldRenderer {
         float mR = (marketR - originX) / Math.max(1f, plotW) + 0.08f;
         float mB = (marketB - originY) / Math.max(1f, plotH) + 0.16f;
         if (rectsOverlap(gx, gy, gr, gb, mL, mT, mR, mB)) return true;
+
+        // 2b. Harvest All Stand collision box
+        float sL = (standL - originX) / Math.max(1f, plotW) - 0.08f;
+        float sT = (standT - originY) / Math.max(1f, plotH) - 0.08f;
+        float sR = (standR - originX) / Math.max(1f, plotW) + 0.08f;
+        float sB = (standB - originY) / Math.max(1f, plotH) + 0.28f;
+        if (rectsOverlap(gx, gy, gr, gb, sL, sT, sR, sB)) return true;
 
         // 3. Fixed 10x5 Garden Plot Zone (max 50 plots at col 0..9, row 0..4)
         if (blockPlots) {
@@ -226,12 +241,16 @@ public final class GardenWorldRenderer {
             }
         }
 
-        // 3. Scenic Farm Buildings (Barn & Storage House)
+        // 3. Scenic Farm Buildings (Barn, Storage House & Harvest All Stand)
         PixelArtDraw.drawBarnBuilding(c, p, barnL, barnT, barnR, barnB);
-        PixelArtDraw.drawPixelText(c, p, "BARN", (barnL + barnR) * 0.5f, barnB + 14f, 11f, 0xffffe6a6, true, true);
+        PixelArtDraw.drawPixelText(c, p, "BARN", (barnL + barnR) * 0.5f, barnB + 15f, 13f, 0xffffe6a6, true, true);
 
         PixelArtDraw.drawStorageBuilding(c, kenney, p, marketL, marketT, marketR, marketB);
-        PixelArtDraw.drawPixelText(c, p, "STORAGE", (marketL + marketR) * 0.5f, marketB + 14f, 11f, 0xffffe6a6, true, true);
+        PixelArtDraw.drawPixelText(c, p, "STORAGE", (marketL + marketR) * 0.5f, marketB + 15f, 13f, 0xffffe6a6, true, true);
+
+        PixelArtDraw.drawHarvestStand(c, p, standL, standT, standR, standB);
+        PixelArtDraw.drawPixelText(c, p, "HARVEST ALL", (standL + standR) * 0.5f, standB + 15f, 12f, 0xffffea82, true, true);
+        PixelArtDraw.drawPixelText(c, p, "1M COINS", (standL + standR) * 0.5f, standB + 30f, 11.5f, 0xff94f56b, true, true);
 
         // 4. Placed Props & Decorations (collision-protected & moveable!)
         float propSize = Math.min(plotW, plotH) * 0.68f;
@@ -253,9 +272,9 @@ public final class GardenWorldRenderer {
             float bob = (float) Math.abs(Math.sin(elapsedSec * 4.5f + a.bobPhase)) * 3f;
             PixelArtDraw.drawKenneyTile(c, kenney, a.spriteId, ax - 18f, ay - 18f - bob, 36f, 36f, p);
             if (now < a.bubbleUntil) {
-                PixelArtDraw.drawPixelFrame(c, p, ax - 26f, ay - 46f, ax + 26f, ay - 22f,
+                PixelArtDraw.drawPixelFrame(c, p, ax - 30f, ay - 48f, ax + 30f, ay - 22f,
                         0xfffffae8, 0xff281e19, 0xffffffff, 0xffd7cbb3, 2f);
-                PixelArtDraw.drawPixelText(c, p, a.soundBubble, ax, ay - 29f, 10f, 0xff3b271a, true, true);
+                PixelArtDraw.drawPixelText(c, p, a.soundBubble, ax, ay - 30f, 12f, 0xff3b271a, true, true);
             }
         }
 
@@ -290,9 +309,9 @@ public final class GardenWorldRenderer {
             if (plot.hasWeed) {
                 PixelArtDraw.drawKenneyTile(c, kenney, 80, x + plotW * 0.22f, y + plotH * 0.18f,
                         plotW * 0.56f, plotH * 0.56f, p);
-                PixelArtDraw.drawPixelText(c, p, "WEED", x + plotW * 0.5f, y + plotH - 6f, 8.5f, 0xffffdf99, true, true);
+                PixelArtDraw.drawPixelText(c, p, "WEED", x + plotW * 0.5f, y + plotH - 5f, 10.5f, 0xffffdf99, true, true);
             } else if (plot.isEmpty()) {
-                PixelArtDraw.drawPixelText(c, p, "+", x + plotW * 0.5f, y + plotH * 0.58f, 18f, 0xbbffe0a6, true, true);
+                PixelArtDraw.drawPixelText(c, p, "+", x + plotW * 0.5f, y + plotH * 0.58f, 19f, 0xbbffe0a6, true, true);
             } else {
                 GardenModels.CropType ct = GardenModels.CropType.values()[plot.cropIndex];
                 int stage;
@@ -322,13 +341,13 @@ public final class GardenWorldRenderer {
                     int mCount = GardenModels.MutationType.count(plot.mutationsMask);
                     double mMult = GardenModels.MutationType.computeMultiplier(plot.mutationsMask);
                     String badge = mCount + "M " + GardenModels.MutationType.formatMultiplier(mMult);
-                    PixelArtDraw.fillRect(c, p, x + 3f, y + 3f, x + Math.min(plotW - 4f, 44f), y + 14f, 0xcc181224);
-                    PixelArtDraw.drawPixelText(c, p, badge, x + 5f, y + 11.5f, 7.2f, 0xffffea78, true, false);
+                    PixelArtDraw.fillRect(c, p, x + 3f, y + 3f, x + Math.min(plotW - 4f, 54f), y + 16f, 0xcc181224);
+                    PixelArtDraw.drawPixelText(c, p, badge, x + 5f, y + 13f, 9.2f, 0xffffea78, true, false);
                 }
 
                 if (plot.isRipe()) {
                     int tagColor = (((int) (elapsedSec * 4f + i)) % 2 == 0) ? 0xffffe566 : 0xffffffff;
-                    PixelArtDraw.drawPixelText(c, p, "RIPE!", x + plotW * 0.5f, y + plotH - 5f, 9.5f, tagColor, true, true);
+                    PixelArtDraw.drawPixelText(c, p, "RIPE!", x + plotW * 0.5f, y + plotH - 4f, 11.5f, tagColor, true, true);
                 } else {
                     float barW = plotW - 18f;
                     float bx = x + 9f;
@@ -390,8 +409,8 @@ public final class GardenWorldRenderer {
                     PixelArtDraw.drawSprinklerSprite(c, p, sp.type, sx - spSz * 0.5f, sy - spSz * 0.5f, spSz, spSz, elapsedSec);
 
                     String rem = sp.formatRemaining(now);
-                    PixelArtDraw.fillRect(c, p, sx - 16f, sy + spSz * 0.34f, sx + 16f, sy + spSz * 0.34f + 11f, 0x88122229);
-                    PixelArtDraw.drawPixelText(c, p, rem, sx, sy + spSz * 0.34f + 9f, 7.6f, sp.type.accentColor, true, true);
+                    PixelArtDraw.fillRect(c, p, sx - 20f, sy + spSz * 0.34f, sx + 20f, sy + spSz * 0.34f + 14f, 0x99122229);
+                    PixelArtDraw.drawPixelText(c, p, rem, sx, sy + spSz * 0.34f + 11f, 9.8f, sp.type.accentColor, true, true);
                 }
             }
         }
@@ -498,7 +517,7 @@ public final class GardenWorldRenderer {
         }
         for (GardenModels.FloatingText ft : popups) {
             int alpha = (int) Math.max(0, Math.min(255, (ft.life / ft.maxLife) * 255f));
-            float textSz = 13.5f * Math.max(0.75f, Math.min(1.30f, data.popupUiScale));
+            float textSz = 15.5f * Math.max(0.75f, Math.min(1.30f, data.popupUiScale));
             PixelArtDraw.drawPixelTextAlpha(c, p, ft.text, ft.x, ft.y, textSz, ft.color, alpha, true, true);
         }
 
@@ -510,19 +529,19 @@ public final class GardenWorldRenderer {
                     : (cost == 0
                     ? "TAP FIXED '+' SLOT TO BUILD (" + data.plots.size() + "/50 - FREE PERMIT!)"
                     : "TAP FIXED '+' SLOT TO BUILD (" + data.plots.size() + "/50 - " + cost + "G)");
-            PixelArtDraw.fillRect(c, p, w * 0.5f - 245f, 78f, w * 0.5f + 245f, 102f, 0xcc18281a);
-            PixelArtDraw.drawPixelText(c, p, tip, w * 0.5f, 94f, 10.5f, 0xffd7ff99, true, true);
+            PixelArtDraw.fillRect(c, p, w * 0.5f - 265f, 78f, w * 0.5f + 265f, 105f, 0xcc18281a);
+            PixelArtDraw.drawPixelText(c, p, tip, w * 0.5f, 97f, 12.2f, 0xffd7ff99, true, true);
         } else if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.DECOR) {
             GardenModels.DecorType dt = GardenModels.DecorType.values()[activeSlot.itemIndex];
-            PixelArtDraw.fillRect(c, p, w * 0.5f - 210f, 78f, w * 0.5f + 210f, 102f, 0xcc18281a);
+            PixelArtDraw.fillRect(c, p, w * 0.5f - 235f, 78f, w * 0.5f + 235f, 105f, 0xcc18281a);
             PixelArtDraw.drawPixelText(c, p, "TAP GRASS TO PLACE: " + dt.displayName.toUpperCase(Locale.US),
-                    w * 0.5f, 94f, 10.5f, 0xffffe58a, true, true);
+                    w * 0.5f, 97f, 12.2f, 0xffffe58a, true, true);
         } else if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.SPRINKLER) {
             GardenModels.SprinklerType st = GardenModels.SprinklerType.values()[activeSlot.itemIndex];
-            PixelArtDraw.fillRect(c, p, w * 0.5f - 245f, 78f, w * 0.5f + 245f, 102f, 0xcc12242d);
+            PixelArtDraw.fillRect(c, p, w * 0.5f - 270f, 78f, w * 0.5f + 270f, 105f, 0xcc12242d);
             PixelArtDraw.drawPixelText(c, p,
                     String.format(Locale.US, "TAP ANYWHERE ON PLOTS TO PLACE: %s (R:%.1f)", st.displayName.toUpperCase(Locale.US), st.radiusPlots),
-                    w * 0.5f, 94f, 10.0f, 0xff8ef2ff, true, true);
+                    w * 0.5f, 97f, 11.8f, 0xff8ef2ff, true, true);
         }
     }
 
@@ -570,6 +589,10 @@ public final class GardenWorldRenderer {
 
     public boolean hitTestMarket(float x, float y) {
         return x >= marketL && x <= marketR && y >= marketT && y <= marketB;
+    }
+
+    public boolean hitTestHarvestStand(float x, float y) {
+        return x >= standL - 4f && x <= standR + 4f && y >= standT - 4f && y <= standB + 32f;
     }
 
     public boolean hitTestPlotBed(float x, float y) {

@@ -3,6 +3,7 @@ require('dotenv').config();
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const express = require('express');
 const cors = require('cors');
 const { MongoClient, ObjectId } = require('mongodb');
@@ -16,8 +17,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 const PORT = Number(process.env.PORT || 3000);
 const MONGO_URI = (process.env.URI || process.env.MONGODB_URI || '').trim();
 const DB_NAME = (process.env.MONGODB_DB_NAME || 'garden_sim').trim();
-const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 10)));
-const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.4.0').trim();
+const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 11)));
+const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.5.0').trim();
 const UPDATE_DOWNLOAD_URL = (process.env.UPDATE_DOWNLOAD_URL || '').trim();
 
 const CLOUD_ID_RE = /^GDN-[A-Z0-9]{6}$/;
@@ -144,25 +145,229 @@ function resolveApkPath() {
   return null;
 }
 
+let cachedApkVersion = {
+  key: '',
+  versionCode: null,
+  versionName: '',
+  parsedFromApk: false,
+};
+
+function extractManifestFromApk(apkBuf) {
+  const minEocd = Math.max(0, apkBuf.length - 65558);
+  let eocdOffset = -1;
+  for (let i = apkBuf.length - 22; i >= minEocd; i--) {
+    if (apkBuf.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) return null;
+
+  const cdEntries = apkBuf.readUInt16LE(eocdOffset + 10);
+  const cdOffset = apkBuf.readUInt32LE(eocdOffset + 16);
+  let ptr = cdOffset;
+
+  for (let idx = 0; idx < cdEntries && ptr + 46 <= apkBuf.length; idx++) {
+    if (apkBuf.readUInt32LE(ptr) !== 0x02014b50) break;
+    const method = apkBuf.readUInt16LE(ptr + 10);
+    const compSize = apkBuf.readUInt32LE(ptr + 20);
+    const nameLen = apkBuf.readUInt16LE(ptr + 28);
+    const extraLen = apkBuf.readUInt16LE(ptr + 30);
+    const commentLen = apkBuf.readUInt16LE(ptr + 32);
+    const localHeaderOffset = apkBuf.readUInt32LE(ptr + 42);
+    const fileName = apkBuf.toString('utf8', ptr + 46, ptr + 46 + nameLen);
+    ptr += 46 + nameLen + extraLen + commentLen;
+
+    if (fileName === 'AndroidManifest.xml') {
+      if (localHeaderOffset + 30 > apkBuf.length || apkBuf.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
+        return null;
+      }
+      const lhNameLen = apkBuf.readUInt16LE(localHeaderOffset + 26);
+      const lhExtraLen = apkBuf.readUInt16LE(localHeaderOffset + 28);
+      const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen;
+      if (dataStart + compSize > apkBuf.length) return null;
+      const slice = apkBuf.subarray(dataStart, dataStart + compSize);
+      if (method === 0) return slice;
+      if (method === 8) return zlib.inflateRawSync(slice);
+      return null;
+    }
+  }
+  return null;
+}
+
+function parseAxmlManifestVersion(axmlBuf) {
+  if (!axmlBuf || axmlBuf.length < 16) return null;
+  if (axmlBuf.readUInt16LE(0) !== 0x0003) return null;
+  const rootHeaderSize = axmlBuf.readUInt16LE(2);
+  let pos = rootHeaderSize;
+  const strings = [];
+  let versionCode = null;
+  let versionName = '';
+
+  while (pos + 8 <= axmlBuf.length) {
+    const type = axmlBuf.readUInt16LE(pos);
+    const headerSize = axmlBuf.readUInt16LE(pos + 2);
+    const chunkSize = axmlBuf.readUInt32LE(pos + 4);
+    if (chunkSize < 8 || pos + chunkSize > axmlBuf.length) break;
+
+    if (type === 0x0001 && pos + 28 <= axmlBuf.length) {
+      const stringCount = axmlBuf.readUInt32LE(pos + 8);
+      const flags = axmlBuf.readUInt32LE(pos + 16);
+      const isUtf8 = (flags & (1 << 8)) !== 0;
+      const stringsStart = axmlBuf.readUInt32LE(pos + 20);
+      const offsetsBase = pos + headerSize;
+
+      for (let i = 0; i < stringCount && offsetsBase + (i + 1) * 4 <= pos + chunkSize; i++) {
+        let sOff = pos + stringsStart + axmlBuf.readUInt32LE(offsetsBase + i * 4);
+        if (sOff >= pos + chunkSize) {
+          strings.push('');
+          continue;
+        }
+        if (isUtf8) {
+          // Skip UTF-16 character length varint
+          if (sOff < axmlBuf.length && (axmlBuf[sOff++] & 0x80) !== 0) {
+            sOff++;
+          }
+          if (sOff >= axmlBuf.length) {
+            strings.push('');
+            continue;
+          }
+          let byteLen = axmlBuf[sOff++];
+          if ((byteLen & 0x80) !== 0 && sOff < axmlBuf.length) {
+            byteLen = ((byteLen & 0x7f) << 8) | axmlBuf[sOff++];
+          }
+          const end = Math.min(axmlBuf.length, sOff + byteLen);
+          strings.push(axmlBuf.toString('utf8', sOff, end));
+        } else {
+          if (sOff + 2 > axmlBuf.length) {
+            strings.push('');
+            continue;
+          }
+          let charLen = axmlBuf.readUInt16LE(sOff);
+          sOff += 2;
+          if ((charLen & 0x8000) !== 0 && sOff + 2 <= axmlBuf.length) {
+            charLen = ((charLen & 0x7fff) << 16) | axmlBuf.readUInt16LE(sOff);
+            sOff += 2;
+          }
+          const end = Math.min(axmlBuf.length, sOff + charLen * 2);
+          strings.push(axmlBuf.toString('utf16le', sOff, end));
+        }
+      }
+    } else if (type === 0x0102 && pos + headerSize + 14 <= axmlBuf.length) {
+      const attrExt = pos + headerSize;
+      const elemNameIdx = axmlBuf.readInt32LE(attrExt + 4);
+      const elemName = elemNameIdx >= 0 && elemNameIdx < strings.length ? strings[elemNameIdx] : '';
+
+      if (elemName === 'manifest') {
+        const attrStart = axmlBuf.readUInt16LE(attrExt + 8);
+        const attrSize = axmlBuf.readUInt16LE(attrExt + 10) || 20;
+        const attrCount = axmlBuf.readUInt16LE(attrExt + 12);
+        const attrsBase = attrExt + attrStart;
+
+        for (let k = 0; k < attrCount && attrsBase + (k + 1) * attrSize <= pos + chunkSize; k++) {
+          const a = attrsBase + k * attrSize;
+          const attrNameIdx = axmlBuf.readInt32LE(a + 4);
+          const rawStrIdx = axmlBuf.readInt32LE(a + 8);
+          const dataType = axmlBuf[a + 15];
+          const data = axmlBuf.readInt32LE(a + 16);
+          const attrName = attrNameIdx >= 0 && attrNameIdx < strings.length ? strings[attrNameIdx] : '';
+
+          if (attrName === 'versionCode' && (dataType === 0x10 || dataType === 0x11)) {
+            const code = data >>> 0;
+            if (code > 0) versionCode = code;
+          } else if (attrName === 'versionName') {
+            if (dataType === 0x03 && data >= 0 && data < strings.length) {
+              versionName = strings[data].trim();
+            } else if (rawStrIdx >= 0 && rawStrIdx < strings.length) {
+              versionName = strings[rawStrIdx].trim();
+            }
+          }
+        }
+        break;
+      }
+    }
+
+    pos += chunkSize;
+  }
+
+  return { versionCode, versionName };
+}
+
+function parseApkManifestVersion(apkPath) {
+  const apkBuf = fs.readFileSync(apkPath);
+  const manifestBuf = extractManifestFromApk(apkBuf);
+  if (!manifestBuf) return null;
+  return parseAxmlManifestVersion(manifestBuf);
+}
+
+function getReleaseState() {
+  const found = resolveApkPath();
+  if (!found) {
+    return {
+      hasApk: false,
+      apkPath: null,
+      apkStat: null,
+      versionCode: 0,
+      versionName: '',
+      source: 'none',
+    };
+  }
+
+  const cacheKey = `${found.path}:${found.stat.mtimeMs}:${found.stat.size}`;
+  if (cachedApkVersion.key !== cacheKey) {
+    let parsed = null;
+    try {
+      parsed = parseApkManifestVersion(found.path);
+    } catch (err) {
+      console.warn('Failed to parse APK manifest version:', err.message);
+    }
+    const hasParsed = Boolean(parsed && (parsed.versionCode || parsed.versionName));
+    cachedApkVersion = {
+      key: cacheKey,
+      versionCode: parsed && parsed.versionCode ? parsed.versionCode : LATEST_VERSION_CODE,
+      versionName: parsed && parsed.versionName ? parsed.versionName : LATEST_VERSION_NAME,
+      parsedFromApk: hasParsed,
+    };
+    console.log(
+      `[APK Release] ${found.path} -> v${cachedApkVersion.versionName} (code ${cachedApkVersion.versionCode}, source=${hasParsed ? 'apk' : 'fallback'})`
+    );
+  }
+
+  return {
+    hasApk: true,
+    apkPath: found.path,
+    apkStat: found.stat,
+    versionCode: cachedApkVersion.versionCode,
+    versionName: cachedApkVersion.versionName,
+    source: cachedApkVersion.parsedFromApk ? 'apk' : 'fallback',
+  };
+}
+
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
 app.get('/api/download-info', (req, res) => {
-  const found = resolveApkPath();
-  if (!found) {
+  const release = getReleaseState();
+  if (!release.hasApk) {
     return res.json({
       available: false,
       sizeBytes: 0,
       updatedAt: null,
       expectedPath: 'app/game.apk',
+      latestVersionCode: 0,
+      latestVersionName: '',
+      versionSource: 'none',
     });
   }
   return res.json({
     available: true,
-    sizeBytes: found.stat.size,
-    updatedAt: found.stat.mtime.toISOString(),
+    sizeBytes: release.apkStat.size,
+    updatedAt: release.apkStat.mtime.toISOString(),
     expectedPath: 'app/game.apk',
+    latestVersionCode: release.versionCode,
+    latestVersionName: release.versionName,
+    versionSource: release.source,
   });
 });
 
@@ -211,28 +416,48 @@ function compareVersionNames(a, b) {
 }
 
 function buildUpdateInfo(req, rawClientCode, rawClientName) {
+  const release = getReleaseState();
   const parsed = Number(rawClientCode);
   const hasCode = Number.isFinite(parsed) && parsed > 0;
-  const clientVersionCode = hasCode ? Math.floor(parsed) : LATEST_VERSION_CODE;
   const clientVersionName = typeof rawClientName === 'string' ? rawClientName.trim().slice(0, 24) : '';
-  const nameCmp = compareVersionNames(clientVersionName, LATEST_VERSION_NAME);
+
+  if (!release.hasApk) {
+    return {
+      hasApk: false,
+      latestVersionCode: 0,
+      latestVersionName: '',
+      clientVersionCode: hasCode ? Math.floor(parsed) : 0,
+      clientVersionName,
+      outdated: false,
+      message: 'No APK release on server; update check ignored.',
+      downloadUrl: resolveDownloadUrl(),
+    };
+  }
+
+  const clientVersionCode = hasCode ? Math.floor(parsed) : release.versionCode;
+  const nameCmp = compareVersionNames(clientVersionName, release.versionName);
   const outdated = nameCmp !== null
     ? (nameCmp < 0)
-    : (hasCode && clientVersionCode < LATEST_VERSION_CODE);
+    : (hasCode && clientVersionCode < release.versionCode);
   return {
-    latestVersionCode: LATEST_VERSION_CODE,
-    latestVersionName: LATEST_VERSION_NAME,
+    hasApk: true,
+    latestVersionCode: release.versionCode,
+    latestVersionName: release.versionName,
     clientVersionCode,
     clientVersionName,
     outdated,
     message: outdated
       ? 'Your game version is outdated. Please update it.'
-      : `You are up to date (v${LATEST_VERSION_NAME}).`,
+      : `You are up to date (v${release.versionName}).`,
     downloadUrl: resolveDownloadUrl(),
   };
 }
 
 function attachUpdateCheck(req, payload) {
+  const release = getReleaseState();
+  if (!release.hasApk) {
+    return payload;
+  }
   const hdrCode = req.get('x-app-version-code');
   const hdrName = req.get('x-app-version-name');
   if ((hdrCode !== undefined && hdrCode !== '') || (hdrName !== undefined && hdrName !== '')) {
@@ -264,12 +489,15 @@ app.get('/api/app/version', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
+  const release = getReleaseState();
   res.json({
     ok: Boolean(playersCol && giftsCol && friendsCol && chatCol && dmCol),
     service: 'garden-sim-mongodb',
     database: DB_NAME,
-    latestVersionCode: LATEST_VERSION_CODE,
-    latestVersionName: LATEST_VERSION_NAME,
+    hasApk: release.hasApk,
+    latestVersionCode: release.versionCode,
+    latestVersionName: release.versionName,
+    versionSource: release.source,
   });
 });
 
@@ -479,7 +707,7 @@ app.post('/api/gifts/send', requireDb, async (req, res) => {
         ? Math.min(1e300, Math.floor(rawAmount))
         : Math.max(1, Math.min(9999, Math.floor(rawAmount)));
 
-      const cropIndex = Math.max(0, Math.min(25, Math.floor(Number(raw.cropIndex || 0))));
+      const cropIndex = Math.max(0, Math.min(35, Math.floor(Number(raw.cropIndex || 0))));
       const rawWeight = Number(raw.weightKg ?? 0.5);
       const weightKg = Number.isFinite(rawWeight)
         ? Math.max(0.1, Math.min(500, Math.round(rawWeight * 100) / 100))

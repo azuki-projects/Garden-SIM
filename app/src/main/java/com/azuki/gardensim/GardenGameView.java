@@ -23,7 +23,7 @@ import java.util.Random;
 public class GardenGameView extends View {
     public interface CloudInputDelegate {
         void promptInlineText(String hint, String initialValue, boolean uppercase, boolean numericOnly,
-                              int maxLength, boolean imeSend,
+                              int maxLength, boolean imeSend, boolean normalFont,
                               float screenL, float screenT, float screenR, float screenB,
                               TextResultCallback callback);
     }
@@ -259,6 +259,10 @@ public class GardenGameView extends View {
         try {
             Bitmap storageBmp = BitmapFactory.decodeStream(context.getAssets().open("sprites/garden_storage.png"), null, opts);
             PixelArtDraw.setStorageBuildingBitmap(storageBmp);
+        } catch (Exception ignored) {}
+        try {
+            Bitmap standBmp = BitmapFactory.decodeStream(context.getAssets().open("sprites/garden_harvest_stand.png"), null, opts);
+            PixelArtDraw.setHarvestStandBitmap(standBmp);
         } catch (Exception ignored) {}
         try {
             loadingBackdrop = BitmapFactory.decodeResource(context.getResources(), R.drawable.img_loading_backdrop, opts);
@@ -1351,6 +1355,12 @@ public class GardenGameView extends View {
             sound.playClick();
             return;
         }
+        if (worldRenderer.hitTestHarvestStand(x, y)) {
+            farmer.targetX = ((worldRenderer.standL + worldRenderer.standR) * 0.5f - worldRenderer.originX) / worldRenderer.plotW;
+            farmer.targetY = (worldRenderer.standB - worldRenderer.originY) / worldRenderer.plotH + 0.35f;
+            triggerHarvestAllStand();
+            return;
+        }
 
         int propIdx = worldRenderer.hitTestPropIndex(data.placedProps, x, y);
         if (propIdx >= 0 && activeTool == GardenModels.Tool.CLEAR) {
@@ -1599,6 +1609,89 @@ public class GardenGameView extends View {
             int pct = (int) (p.progress * 100f);
             spawnPopup(px, py - 10f, pct + "% GROWN", 0xffeef7df);
             sound.playClick();
+        }
+    }
+
+    private void triggerHarvestAllStand() {
+        float popX = (worldRenderer.standL + worldRenderer.standR) * 0.5f;
+        float popY = worldRenderer.standT - 8f;
+
+        int ripeCount = 0;
+        for (GardenModels.PlotState pl : data.plots) {
+            if (!pl.isEmpty() && !pl.hasWeed && pl.isRipe()) {
+                ripeCount++;
+            }
+        }
+        if (ripeCount == 0) {
+            spawnPopup(popX, popY, "NO RIPE CROPS TO HARVEST!", 0xffffc988);
+            sound.playError();
+            return;
+        }
+        if (data.basket.size() >= GardenModels.MAX_STORAGE) {
+            spawnPopup(popX, popY, "STORAGE FULL! (" + GardenModels.MAX_STORAGE + "/" + GardenModels.MAX_STORAGE + ")", 0xffff7e6b);
+            sound.playError();
+            return;
+        }
+        if (data.coins < GardenModels.HARVEST_ALL_COST) {
+            spawnPopup(popX, popY, "NEED " + GardenModels.formatCoins(GardenModels.HARVEST_ALL_COST) + " COINS!", 0xffff8d73);
+            sound.playError();
+            return;
+        }
+
+        data.coins -= GardenModels.HARVEST_ALL_COST;
+        long nowMs = System.currentTimeMillis();
+        GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
+        boolean autoWaterEv = GardenModels.hasAutoWaterEvent(data.activeEvents, weather);
+
+        int harvested = 0;
+        boolean storageReachedCap = false;
+        for (GardenModels.PlotState pl : data.plots) {
+            if (pl.isEmpty() || pl.hasWeed || !pl.isRipe()) continue;
+            if (data.basket.size() >= GardenModels.MAX_STORAGE) {
+                storageReachedCap = true;
+                break;
+            }
+            GardenModels.CropType ct = GardenModels.CropType.values()[pl.cropIndex];
+            GardenModels.SprinklerEffect spFx = GardenModels.computePlotSprinklerEffect(
+                    data.placedSprinklers, pl.col, pl.row, nowMs);
+            GardenModels.HarvestItem item = GardenModels.rollHarvest(
+                    ct, pl.watered, pl.fertilized, pl.mutationsMask, spFx, data.activeEvents, weather, rng);
+            data.basket.add(item);
+
+            data.totalKgHarvested += item.weightKg;
+            data.harvestCounts[ct.ordinal()]++;
+            if (item.weightKg > data.bestWeightKg[ct.ordinal()]) {
+                data.bestWeightKg[ct.ordinal()] = item.weightKg;
+            }
+
+            boolean autoWater = autoWaterEv || spFx.count > 0;
+            pl.cropIndex = -1;
+            pl.progress = 0f;
+            pl.watered = autoWater;
+            pl.fertilized = false;
+            pl.mutationsMask = 0;
+
+            addXp(item.quality == GardenModels.QualityTier.GIANT ? 24 : 10);
+            advanceQuest(0, ct.ordinal(), 1f);
+            if (item.quality == GardenModels.QualityTier.PLUMP || item.quality == GardenModels.QualityTier.GIANT) {
+                advanceQuest(2, -1, 1f);
+            }
+
+            float px = worldRenderer.originX + pl.col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
+            float py = worldRenderer.originY + pl.row * worldRenderer.plotH + worldRenderer.plotH * 0.4f;
+            spawnBurst(px, py, item.quality == GardenModels.QualityTier.GIANT ? 0xffffde59 : 0xff9ef06b, 8);
+            harvested++;
+        }
+
+        if (harvested > 0) {
+            spawnBurst(popX, worldRenderer.standT + 28f, 0xffffe57a, 18);
+            String msg = "HARVESTED " + harvested + " CROP(S)! -1M";
+            if (storageReachedCap) {
+                msg += " (STORAGE " + GardenModels.MAX_STORAGE + "/" + GardenModels.MAX_STORAGE + "!)";
+            }
+            spawnPopup(getWidth() * 0.5f, 108f * mainScale(), msg, 0xffa6f77b);
+            sound.playGiant();
+            persistence.save(data);
         }
     }
 
@@ -2373,7 +2466,7 @@ public class GardenGameView extends View {
                         float boxR = toScreenX(x >= px + pw - 148 ? (px + pw - 18f) : (px + pw - 248f), w);
                         float boxB = toScreenY(bodyT + 40f, h);
                         inputDelegate.promptInlineText("e.g. GDN-A7B9C2", recipientCloudId, true, false,
-                                12, false, boxL, boxT, boxR, boxB, val -> {
+                                12, false, false, boxL, boxT, boxR, boxB, val -> {
                             String cleaned = val == null ? "" : val.trim().toUpperCase(Locale.US);
                             if (!cleaned.isEmpty()) {
                                 recipientCloudId = cleaned;
@@ -2437,7 +2530,7 @@ public class GardenGameView extends View {
                     sound.playClick();
                 } else if (x >= px + pw - 92 && x <= px + pw - 18) {
                     if (inputDelegate != null) {
-                        inputDelegate.promptInlineText("Short gift note...", giftNote, false, false, 80, false,
+                        inputDelegate.promptInlineText("Short gift note...", giftNote, false, false, 80, false, true,
                                 toScreenX(px + 14f, w), toScreenY(bundleY + 2f, h),
                                 toScreenX(px + pw - 18f, w), toScreenY(bundleY + 38f, h), val -> {
                             if (val != null && !val.trim().isEmpty()) {
@@ -2468,7 +2561,7 @@ public class GardenGameView extends View {
             float nameY = bodyT + 68f;
             if (y >= nameY && y <= nameY + 60f && x >= px + 14 && x <= px + pw - 14 && !cloudBusy) {
                 if (inputDelegate != null) {
-                    inputDelegate.promptInlineText("Enter display name", data.displayName, false, false, 20, false,
+                    inputDelegate.promptInlineText("Enter display name", data.displayName, false, false, 20, false, false,
                             toScreenX(px + 18f, w), toScreenY(nameY + 22f, h),
                             toScreenX(px + pw - 144f, w), toScreenY(nameY + 54f, h), val -> {
                         String cleaned = val == null ? "" : val.trim();
@@ -2548,7 +2641,7 @@ public class GardenGameView extends View {
                 boolean isCoins = selectedGiftOpt == CloudSocialPanelRenderer.GIFT_OPT_COINS;
                 String initial = isCoins ? GardenModels.formatCoins(giftCoinAmount) : String.valueOf(giftItemQty);
                 inputDelegate.promptInlineText(isCoins ? "Coins (e.g. 500 or 10.09Sx)" : "Amount",
-                        initial, false, !isCoins, isCoins ? 16 : 10, false,
+                        initial, false, !isCoins, isCoins ? 16 : 10, false, false,
                         toScreenX(px + pw - 212f, w), toScreenY(pickY + 14f, h),
                         toScreenX(px + pw - 118f, w), toScreenY(pickY + 52f, h), val -> {
                     try {
@@ -2799,7 +2892,7 @@ public class GardenGameView extends View {
 
     private void promptAndSendDm(float px, float pw, float inputY, int w, int h) {
         if (inputDelegate == null || activeDmFriend == null) return;
-        inputDelegate.promptInlineText("Message " + activeDmFriend.displayName + "...", dmDraft, false, false, 180, true,
+        inputDelegate.promptInlineText("Message " + activeDmFriend.displayName + "...", dmDraft, false, false, 180, true, true,
                 toScreenX(px + 14f, w), toScreenY(inputY, h),
                 toScreenX(px + pw - 138f, w), toScreenY(inputY + 42f, h), val -> {
             if (val == null) return;
@@ -3136,7 +3229,7 @@ public class GardenGameView extends View {
         if (y >= bodyT && y <= bodyT + 40f && !cloudBusy) {
             if (x >= px + 14 && x <= px + pw - 238) {
                 if (inputDelegate != null) {
-                    inputDelegate.promptInlineText("Name or GDN-...", friendSearchQuery, false, false, 24, true,
+                    inputDelegate.promptInlineText("Name or GDN-...", friendSearchQuery, false, false, 24, true, false,
                             toScreenX(px + 14f, w), toScreenY(bodyT, h),
                             toScreenX(px + pw - 238f, w), toScreenY(bodyT + 38f, h), val -> {
                         friendSearchQuery = val == null ? "" : val.trim();
@@ -3148,7 +3241,7 @@ public class GardenGameView extends View {
             }
             if (x >= px + pw - 234 && x <= px + pw - 114) {
                 if (inputDelegate != null) {
-                    inputDelegate.promptInlineText("Friend Cloud ID (e.g. GDN-A7B9C2)", "", true, false, 12, true,
+                    inputDelegate.promptInlineText("Friend Cloud ID (e.g. GDN-A7B9C2)", "", true, false, 12, true, false,
                             toScreenX(px + 14f, w), toScreenY(bodyT, h),
                             toScreenX(px + pw - 114f, w), toScreenY(bodyT + 38f, h), val -> {
                         String target = val == null ? "" : val.trim().toUpperCase(Locale.US);
@@ -3334,7 +3427,7 @@ public class GardenGameView extends View {
 
     private void promptAndSendChat(float px, float pw, float inputY, int w, int h) {
         if (inputDelegate == null) return;
-        inputDelegate.promptInlineText("Type message (5s cooldown)...", chatDraft, false, false, 140, true,
+        inputDelegate.promptInlineText("Type message (5s cooldown)...", chatDraft, false, false, 140, true, true,
                 toScreenX(px + 14f, w), toScreenY(inputY, h),
                 toScreenX(px + pw - 138f, w), toScreenY(inputY + 42f, h), val -> {
             if (val == null) return;
@@ -3411,7 +3504,7 @@ public class GardenGameView extends View {
         float topH = 38f;
         if (y >= topY && y <= topY + topH) {
             if (x >= px + 14 && x <= px + pw - 130 && inputDelegate != null) {
-                inputDelegate.promptInlineText("Your farmer name", data.displayName, false, false, 20, false,
+                inputDelegate.promptInlineText("Your farmer name", data.displayName, false, false, 20, false, false,
                         toScreenX(px + 14f, w), toScreenY(topY, h),
                         toScreenX(px + pw - 130f, w), toScreenY(topY + topH, h), val -> {
                     String clean = val == null ? "" : val.trim();
