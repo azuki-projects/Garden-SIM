@@ -12,6 +12,7 @@ public final class AdminPanelRenderer {
     public static final int SUB_SEND_COINS = 1;
     public static final int SUB_LIMITED_SEEDS = 2;
     public static final int SUB_PLAYERS_EVENTS = 3;
+    public static final int SUB_ADMIN_ABUSE = 4;
 
     public float panelX(int w) { return (w - panelW(w)) * 0.5f; }
     public float panelY(int h) { return (h - panelH(h)) * 0.5f - 8f; }
@@ -37,7 +38,13 @@ public final class AdminPanelRenderer {
         }
         if (subTab == SUB_PLAYERS_EVENTS) {
             float viewH = (ph - 26f) - 174f;
-            int count = eventsSubMode ? GardenModels.WorldEventType.values().length : playerCount;
+            int count = eventsSubMode ? GardenModels.getRegularEvents().size() : playerCount;
+            float contentH = count * 54f;
+            return Math.max(0f, contentH - viewH);
+        }
+        if (subTab == SUB_ADMIN_ABUSE) {
+            float viewH = (ph - 24f) - 216f;
+            int count = GardenModels.getLimitedAdminEvents().size();
             float contentH = count * 54f;
             return Math.max(0f, contentH - viewH);
         }
@@ -51,8 +58,10 @@ public final class AdminPanelRenderer {
         float maxS = computeMaxScroll(w, h, subTab, showAllSeeds, eventsSubMode, playerCount);
         if (maxS <= 0.5f) return false;
         float px = panelX(w), py = panelY(h), pw = panelW(w), ph = panelH(h);
-        float listT = (subTab == SUB_CUSTOM_CROP) ? (py + 248f) : (py + 174f);
-        float listB = (subTab == SUB_CUSTOM_CROP) ? (py + ph - 62f) : (py + ph - 26f);
+        float listT = (subTab == SUB_CUSTOM_CROP) ? (py + 248f)
+                : (subTab == SUB_ADMIN_ABUSE ? (py + 216f) : (py + 174f));
+        float listB = (subTab == SUB_CUSTOM_CROP) ? (py + ph - 62f)
+                : (subTab == SUB_ADMIN_ABUSE ? (py + ph - 24f) : (py + ph - 26f));
         out[0] = px; out[1] = py; out[2] = pw; out[3] = ph;
         out[4] = listT; out[5] = listB; out[6] = maxS;
         return true;
@@ -62,9 +71,10 @@ public final class AdminPanelRenderer {
                      GardenPersistence.GameData data, int w, int h,
                      boolean adminUnlocked, int subTab, float scrollPx,
                      String recipientId, int cropIdx, float weightKg, int qualityIdx,
-                     int mutationsMask, double coinGiftAmount, int seedQty,
+                     long mutationsMask, double coinGiftAmount, int seedQty,
                      boolean showAllSeeds, boolean eventsSubMode,
                      List<CloudGiftClient.AdminPlayerSummary> players,
+                     String broadcastSender, String broadcastDraft, int abuseDurationSec,
                      String adminStatus, boolean adminBusy) {
         PixelArtDraw.fillRect(c, p, 0, 0, w, h, 0x8a0b120e);
         float ps = Math.max(0.75f, Math.min(1.30f, data.popupUiScale));
@@ -85,17 +95,18 @@ public final class AdminPanelRenderer {
             return;
         }
 
-        // 1. Sub-tabs
-        String[] tabs = {"CROP GIFT", "COINS", "LIMITED SEEDS", "PLAYERS/EVENT"};
-        float tabY = py + 56f, tabH = 34f, tabW = (pw - 40f) / 4f;
-        for (int i = 0; i < 4; i++) {
+        // 1. Sub-tabs (5 tabs)
+        String[] tabs = {"CROP GIFT", "COINS", "SEEDS", "PLAYERS", "ABUSE"};
+        float tabY = py + 56f, tabH = 34f, tabW = (pw - 44f) / 5f;
+        for (int i = 0; i < tabs.length; i++) {
             float tx = px + 14f + i * (tabW + 4f);
             if (subTab == i) {
                 PixelArtDraw.drawWoodButton(c, p, tx, tabY, tx + tabW, tabY + tabH, true, false);
             } else {
                 PixelArtDraw.drawGreenButton(c, p, tx, tabY, tx + tabW, tabY + tabH, false);
             }
-            PixelArtDraw.drawPixelText(c, p, tabs[i], tx + tabW * 0.5f, tabY + 22f, 10.6f, 0xfffff2ff, true, true);
+            PixelArtDraw.drawPixelText(c, p, tabs[i], tx + tabW * 0.5f, tabY + 22f, 10.2f,
+                    i == SUB_ADMIN_ABUSE ? 0xffffc8ff : 0xfffff2ff, true, true);
         }
 
         // 2. Recipient & Lock Bar
@@ -123,8 +134,10 @@ public final class AdminPanelRenderer {
             drawSendCoinsTab(c, p, px, py, pw, coinGiftAmount, adminBusy);
         } else if (subTab == SUB_LIMITED_SEEDS) {
             drawLimitedSeedsTab(c, p, kenney, extras, px, py, pw, ph, scrollPx, seedQty, showAllSeeds, adminBusy);
-        } else {
+        } else if (subTab == SUB_PLAYERS_EVENTS) {
             drawPlayersEventsTab(c, p, extras, px, py, pw, ph, scrollPx, eventsSubMode, players, adminBusy);
+        } else {
+            drawAdminAbuseTab(c, p, data, px, py, pw, ph, scrollPx, broadcastSender, broadcastDraft, abuseDurationSec, adminBusy);
         }
 
         // Bottom status strip
@@ -162,7 +175,7 @@ public final class AdminPanelRenderer {
     private void drawCustomCropTab(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
                                    GardenPersistence.GameData data, float px, float py, float pw, float ph,
                                    float scrollPx, int cropIdx, float weightKg, int qualityIdx,
-                                   int mutationsMask, boolean busy) {
+                                   long mutationsMask, boolean busy) {
         GardenModels.CropType[] crops = GardenModels.CropType.values();
         int safeIdx = Math.max(0, Math.min(crops.length - 1, cropIdx));
         GardenModels.CropType ct = crops[safeIdx];
@@ -176,7 +189,7 @@ public final class AdminPanelRenderer {
                 ct.isLimited ? 0xff362247 : 0xff223824, 0xff121e14,
                 ct.isLimited ? 0xffd97aff : 0xff5a8f54, 0xff172719, 2f);
         PixelArtDraw.drawCropStage(c, kenney, extras, ct, 3, px + 62f, r1T + 6f, 30f, 30f, p);
-        if (mutationsMask != 0) {
+        if (mutationsMask != 0L) {
             PixelArtDraw.drawMutationOverlay(c, p, mutationsMask, px + 62f, r1T + 6f, 30f, 30f, 0f, 1);
         }
         String cName = (safeIdx + 1) + "/" + crops.length + " " + ct.displayName.toUpperCase(Locale.US)
@@ -213,11 +226,11 @@ public final class AdminPanelRenderer {
         int mCount = GardenModels.MutationType.count(mutationsMask);
         double mMult = GardenModels.MutationType.computeMultiplier(mutationsMask);
         PixelArtDraw.drawPixelText(c, p,
-                "MUTATIONS: " + mCount + "/30 (" + GardenModels.MutationType.formatMultiplier(mMult) + ")",
-                px + 16f, r3T + 19f, 11.4f, 0xff94f3ff, true, false);
+                "MUTATIONS: " + mCount + "/35 (" + GardenModels.MutationType.formatMultiplier(mMult) + ")",
+                px + 16f, r3T + 19f, 11.2f, 0xff94f3ff, true, false);
 
         PixelArtDraw.drawWoodButton(c, p, px + pw - 196f, r3T, px + pw - 134f, r3B, true, false);
-        PixelArtDraw.drawPixelText(c, p, "OP 10", px + pw - 165f, r3T + 19f, 10f, 0xffffe599, true, true);
+        PixelArtDraw.drawPixelText(c, p, "OP+LIM", px + pw - 165f, r3T + 19f, 9.8f, 0xffffe599, true, true);
         PixelArtDraw.drawWoodButton(c, p, px + pw - 128f, r3T, px + pw - 74f, r3B, false, false);
         PixelArtDraw.drawPixelText(c, p, "ALL", px + pw - 101f, r3T + 19f, 10f, 0xffffffff, true, true);
         PixelArtDraw.drawWoodButton(c, p, px + pw - 68f, r3T, px + pw - 14f, r3B, false, false);
@@ -371,8 +384,8 @@ public final class AdminPanelRenderer {
 
         float listT = py + 174f, listB = py + ph - 26f;
         float rowH = 48f, step = 54f;
-        GardenModels.WorldEventType[] evs = GardenModels.WorldEventType.values();
-        int count = eventsSubMode ? evs.length : players.size();
+        List<GardenModels.WorldEventType> evs = GardenModels.getRegularEvents();
+        int count = eventsSubMode ? evs.size() : players.size();
         float contentH = count * step;
         float viewH = listB - listT;
         float maxScroll = Math.max(0f, contentH - viewH);
@@ -392,8 +405,8 @@ public final class AdminPanelRenderer {
             if (iy + rowH < listT - 2f || iy > listB + 2f) continue;
 
             if (eventsSubMode) {
-                int evIdx = evs.length - 1 - i; // Show Genesis & newest OP events first!
-                GardenModels.WorldEventType et = evs[evIdx];
+                int evIdx = evs.size() - 1 - i; // Show Genesis & newest OP events first!
+                GardenModels.WorldEventType et = evs.get(evIdx);
                 PixelArtDraw.drawPixelFrame(c, p, px + 14f, iy, cardR, iy + rowH,
                         0xff22362a, 0xff121e14, et.mutation.primaryColor, 0xff18261e, 2f);
                 PixelArtDraw.drawMutationIcon(c, p, et.mutation, px + 22f, iy + 8f, 32f, 0f);
@@ -418,6 +431,82 @@ public final class AdminPanelRenderer {
                 PixelArtDraw.drawGreenButton(c, p, cardR - 92f, iy + 6f, cardR - 6f, iy + rowH - 6f, true);
                 PixelArtDraw.drawPixelText(c, p, "SELECT", cardR - 49f, iy + 29f, 11.2f, 0xffffffff, true, true);
             }
+        }
+        c.restore();
+
+        PixelArtDraw.drawScrollBarLine(c, p, px + pw - 23f, listT, px + pw - 15f, listB,
+                scroll, maxScroll, viewH, contentH);
+    }
+
+    private void drawAdminAbuseTab(Canvas c, Paint p, GardenPersistence.GameData data,
+                                   float px, float py, float pw, float ph, float scrollPx,
+                                   String broadcastSender, String broadcastDraft, int abuseDurationSec,
+                                   boolean busy) {
+        // Row 1: Compact On-Screen Global Chat ("Dan: <message>")
+        float r1T = py + 132f, r1B = r1T + 36f;
+        String sender = (broadcastSender == null || broadcastSender.trim().isEmpty()) ? "Dan" : broadcastSender.trim();
+        PixelArtDraw.drawWoodButton(c, p, px + 14f, r1T, px + 114f, r1B, false, false);
+        PixelArtDraw.drawPixelText(c, p, "AS: " + sender, px + 64f, r1T + 22f, 10.6f, 0xffffea88, true, true);
+
+        PixelArtDraw.drawPixelFrame(c, p, px + 118f, r1T, px + pw - 88f, r1B,
+                0xff1c1428, 0xff0d0914, 0xffc87cff, 0xff161020, 2f);
+        String msgShow = (broadcastDraft == null || broadcastDraft.trim().isEmpty())
+                ? "TAP TO TYPE ON-SCREEN CHAT..."
+                : (sender + ": " + broadcastDraft.trim());
+        PixelArtDraw.drawPixelText(c, p, msgShow, px + 126f, r1T + 22f, 10.6f,
+                (broadcastDraft == null || broadcastDraft.trim().isEmpty()) ? 0xffb8a8d0 : 0xfff8f0ff,
+                false, false);
+
+        PixelArtDraw.drawGreenButton(c, p, px + pw - 82f, r1T, px + pw - 14f, r1B, !busy);
+        PixelArtDraw.drawPixelText(c, p, "SEND", px + pw - 48f, r1T + 22f, 11.0f, 0xffffffff, true, true);
+
+        // Row 2: Timer Presets + Custom + END ALL EVENTS
+        float r2T = py + 174f, r2B = r2T + 34f;
+        int[] presetSecs = {30, 60, 180, 300};
+        String[] presetLbl = {"30s", "1m", "3m", "5m"};
+        float btnW = 48f;
+        for (int i = 0; i < 4; i++) {
+            float bx = px + 14f + i * (btnW + 4f);
+            boolean sel = abuseDurationSec == presetSecs[i];
+            PixelArtDraw.drawWoodButton(c, p, bx, r2T, bx + btnW, r2B, sel, false);
+            PixelArtDraw.drawPixelText(c, p, presetLbl[i], bx + btnW * 0.5f, r2T + 21f, 10.4f,
+                    sel ? 0xffffea78 : 0xffffffff, true, true);
+        }
+        float customL = px + 14f + 4 * (btnW + 4f);
+        float endL = px + pw - 148f;
+        PixelArtDraw.drawWoodButton(c, p, customL, r2T, endL - 6f, r2B, false, false);
+        PixelArtDraw.drawPixelText(c, p, "TIME: " + abuseDurationSec + "s",
+                (customL + endL - 6f) * 0.5f, r2T + 21f, 10.4f, 0xff9ee8ff, true, true);
+
+        PixelArtDraw.drawWoodButton(c, p, endL, r2T, px + pw - 14f, r2B, true, busy);
+        PixelArtDraw.drawPixelText(c, p, "END ALL (" + data.activeEvents.size() + ")",
+                (endL + px + pw - 14f) * 0.5f, r2T + 21f, 10.6f, 0xffff8888, true, true);
+
+        // Scrollable 5 Limited Admin-Abuse Plot Events
+        float listT = py + 216f, listB = py + ph - 24f;
+        float rowH = 48f, step = 54f;
+        List<GardenModels.WorldEventType> limEvs = GardenModels.getLimitedAdminEvents();
+        float contentH = limEvs.size() * step;
+        float viewH = listB - listT;
+        float maxScroll = Math.max(0f, contentH - viewH);
+        float scroll = Math.max(0f, Math.min(maxScroll, scrollPx));
+        float cardR = px + pw - 32f;
+
+        c.save();
+        c.clipRect(px + 12f, listT, px + pw - 26f, listB);
+        for (int i = 0; i < limEvs.size(); i++) {
+            float iy = listT + i * step - scroll;
+            if (iy + rowH < listT - 2f || iy > listB + 2f) continue;
+            GardenModels.WorldEventType et = limEvs.get(i);
+            PixelArtDraw.drawPixelFrame(c, p, px + 14f, iy, cardR, iy + rowH,
+                    0xff2e1938, 0xff140a1a, et.mutation.primaryColor, 0xff22102b, 2f);
+            PixelArtDraw.drawMutationIcon(c, p, et.mutation, px + 22f, iy + 8f, 32f, 0f);
+            PixelArtDraw.drawPixelText(c, p,
+                    "[LIMITED] " + et.label + " (" + GardenModels.MutationType.formatMultiplier(et.mutation.multiplier) + ")",
+                    px + 62f, iy + 20f, 11.4f, et.mutation.primaryColor, true, false);
+            PixelArtDraw.drawPixelText(c, p, et.effectText, px + 62f, iy + 38f, 9.8f, 0xffe8d2ff, false, false);
+            PixelArtDraw.drawGreenButton(c, p, cardR - 92f, iy + 6f, cardR - 6f, iy + rowH - 6f, !busy);
+            PixelArtDraw.drawPixelText(c, p, "SPAWN", cardR - 49f, iy + 29f, 11.2f, 0xffffffff, true, true);
         }
         c.restore();
 

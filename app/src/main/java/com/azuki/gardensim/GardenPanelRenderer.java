@@ -42,6 +42,7 @@ public final class GardenPanelRenderer {
     public float toolStripTopY = 0f;
     public float hotbarStartX = 0f;
     public float hotbarSlotW = 54f;
+    public float lockBtnL, lockBtnT, lockBtnR, lockBtnB;
 
     public float panelX(int w) { return (w - panelW(w)) * 0.5f; }
     public float panelY(int h) { return (h - panelH(h)) * 0.5f - 6f; }
@@ -300,17 +301,24 @@ public final class GardenPanelRenderer {
             }
 
             hotbarStartX = sx + 12f + tools.length * (toolW + 3f);
-            float availHotbar = (sx + dockW - 8f) - hotbarStartX;
-            int maxSlots = Math.max(3, Math.min(5, (int) (availHotbar / 54f)));
-            hotbarSlotW = Math.min(62f, (availHotbar - (maxSlots - 1) * 4f) / maxSlots);
+            float lockW = 50f;
+            lockBtnL = sx + dockW - lockW - 6f;
+            lockBtnT = toolStripTopY + 5f;
+            lockBtnR = sx + dockW - 6f;
+            lockBtnB = navTopY - 8f;
+
+            float availHotbar = (lockBtnL - 6f) - hotbarStartX;
+            int maxSlots = Math.max(3, Math.min(5, (int) (availHotbar / 48f)));
+            hotbarSlotW = Math.min(58f, (availHotbar - (maxSlots - 1) * 4f) / maxSlots);
 
             for (int i = 0; i < maxSlots; i++) {
                 float hx = hotbarStartX + i * (hotbarSlotW + 4f);
                 GardenModels.InvSlot slot = i < data.dynamicInv.size() ? data.dynamicInv.get(i) : null;
                 boolean isSel = slot != null && activeSlot != null && activeSlot.matches(slot.kind, slot.itemIndex);
+                int borderHi = data.hotbarLocked ? (isSel ? 0xffffd859 : 0xff9e7d34) : (isSel ? 0xffadf278 : 0xff416342);
                 PixelArtDraw.drawPixelFrame(c, p, hx, toolStripTopY + 5, hx + hotbarSlotW, navTopY - 8,
                         isSel ? 0xff5a8742 : 0xff213623, 0xff111d13,
-                        isSel ? 0xffadf278 : 0xff416342, 0xff162618, 2f);
+                        borderHi, 0xff162618, 2f);
                 if (slot != null) {
                     drawInvSlotIcon(c, p, kenney, extras, slot, hx + (hotbarSlotW - 28f) * 0.5f, toolStripTopY + 8f, 28f);
                     int count = GardenPersistence.getCountForSlot(data, slot);
@@ -318,7 +326,47 @@ public final class GardenPanelRenderer {
                             10.8f, 0xffffe582, true, true);
                 }
             }
+
+            PixelArtDraw.drawWoodButton(c, p, lockBtnL, lockBtnT, lockBtnR, lockBtnB, data.hotbarLocked, false);
+            PixelArtDraw.drawPadlockIcon(c, p, (lockBtnL + lockBtnR) * 0.5f - 9f, lockBtnT + 5f, 18f, data.hotbarLocked);
+            PixelArtDraw.drawPixelText(c, p, data.hotbarLocked ? "LOCKED" : "LOCK",
+                    (lockBtnL + lockBtnR) * 0.5f, lockBtnB - 5f, 9.2f,
+                    data.hotbarLocked ? 0xffffe878 : 0xffdbe8cf, true, true);
         }
+        c.restore();
+    }
+
+    public void drawAdminBroadcastBanner(Canvas c, Paint p, GardenPersistence.GameData data,
+                                         int w, String sender, String message, long expiresAtMs) {
+        if (message == null || message.trim().isEmpty()) return;
+        if (expiresAtMs <= System.currentTimeMillis()) return;
+        float ms = Math.max(0.75f, Math.min(1.30f, data.mainUiScale));
+        float vw = w / ms;
+        c.save();
+        c.scale(ms, ms, 0f, 0f);
+
+        String who = (sender == null || sender.trim().isEmpty()) ? "Dan" : sender.trim();
+        String msgClean = message.trim();
+        float maxTotalW = Math.min(440f, vw - 52f);
+        float nameW = PixelArtDraw.measureRichLineWidth(p, who + ":", 12.2f, true);
+        float maxMsgW = Math.max(60f, maxTotalW - nameW - 6f);
+        String msgPart = msgClean;
+        if (PixelArtDraw.measureRichLineWidth(p, msgPart, 12.2f, false) > maxMsgW) {
+            while (msgPart.length() > 6 && PixelArtDraw.measureRichLineWidth(p, msgPart + "...", 12.2f, false) > maxMsgW) {
+                msgPart = msgPart.substring(0, msgPart.length() - 1);
+            }
+            msgPart = msgPart + "...";
+        }
+        float msgW = PixelArtDraw.measureRichLineWidth(p, msgPart, 12.2f, false);
+        float pillW = Math.min(vw - 24f, Math.max(120f, nameW + 6f + msgW + 26f));
+        float px = (vw - pillW) * 0.5f;
+        float py = 74f;
+        float ph = 24f;
+        PixelArtDraw.fillRect(c, p, px, py, px + pillW, py + ph, 0xd81b1326);
+        PixelArtDraw.strokeRect(c, p, px, py, px + pillW, py + ph, 0xffd185ff, 1.8f);
+        float startX = px + 12f;
+        PixelArtDraw.drawPixelText(c, p, who + ":", startX, py + 16.5f, 12.2f, 0xffffd866, true, false);
+        PixelArtDraw.drawPixelText(c, p, msgPart, startX + nameW + 6f, py + 16.5f, 12.2f, 0xfff8f2ff, false, false);
         c.restore();
     }
 
@@ -677,9 +725,13 @@ public final class GardenPanelRenderer {
     private void drawDynamicBagPanel(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
                                      GardenPersistence.GameData data, float x, float y, float pw, float ph,
                                      int draggingInvIdx, float dragX, float dragY) {
+        String hint = data.hotbarLocked
+                ? "BOTTOM BAR LOCKED - UNLOCK ON DOCK TO REORDER"
+                : "DRAG ANY ITEM TO REORDER HOTBAR  -  TAP TO EQUIP";
         PixelArtDraw.drawPixelText(c, p,
-                "DRAG ANY ITEM TO REORDER HOTBAR  -  TAP TO EQUIP",
-                x + pw * 0.5f, y + 74, 12f, 0xffd2eab9, false, true);
+                hint,
+                x + pw * 0.5f, y + 74, 12f,
+                data.hotbarLocked ? 0xffffdc72 : 0xffd2eab9, data.hotbarLocked, true);
 
         int cols = 5;
         int rows = 3;

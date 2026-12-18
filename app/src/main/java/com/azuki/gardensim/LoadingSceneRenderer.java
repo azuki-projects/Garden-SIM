@@ -288,16 +288,16 @@ public final class LoadingSceneRenderer {
                 closeWhatsNewT + 24f, 15f, 0xffffffff, true, true);
 
         float cy = my + 82f;
-        PixelArtDraw.drawPixelText(c, p, "1. 10 New OP Crops & 5 Super OP Limited Seeds", mx + 24, cy, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Grow Eternity Melon to Paradise Lotus + 5 Admin-only Limited Seeds up to Genesis Peach!",
+        PixelArtDraw.drawPixelText(c, p, "1. Bottom Bar Crop Lock", mx + 24, cy, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Tap the dock LOCK button to lock your crop & hotbar while planting!",
                 mx + 24, cy + 20f, 12.0f, 0xfff2f6ea, false, false);
 
-        PixelArtDraw.drawPixelText(c, p, "2. 10 New OP Mutations & 10 Cosmic World Events", mx + 24, cy + 56f, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Supernova (15x) up to Genesis (750x) with animated PNG overlays & sky effects!",
+        PixelArtDraw.drawPixelText(c, p, "2. Compact On-Screen Admin Chat", mx + 24, cy + 56f, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Live admin messages (e.g. Dan: <msg>) appear cleanly on screen!",
                 mx + 24, cy + 76f, 12.0f, 0xfff2f6ea, false, false);
 
-        PixelArtDraw.drawPixelText(c, p, "3. Server-Password Admin Panel & Gift Console", mx + 24, cy + 112f, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Gift customized weight + mutated crops, coins, limited seeds, & spawn OP events!",
+        PixelArtDraw.drawPixelText(c, p, "3. Admin Abuse: 5 Plot Events & Limited Mutations", mx + 24, cy + 112f, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Plot-anchored Super Thunder, Tornado, Solar, Meteor & Void Vortex (up to 5000x)!",
                 mx + 24, cy + 132f, 12.0f, 0xfff2f6ea, false, false);
 
         PixelArtDraw.drawPixelText(c, p, "Tap anywhere to close", w * 0.5f, my + mh - 24f,

@@ -504,7 +504,7 @@ public final class CloudSocialPanelRenderer {
     }
 
     private void drawGiftIcon(Canvas c, Paint p, Bitmap kenney, Bitmap extras,
-                              String giftType, int cropIndex, int mutationsMask, float x, float y, float sz) {
+                              String giftType, int cropIndex, long mutationsMask, float x, float y, float sz) {
         if ("COINS".equals(giftType)) {
             PixelArtDraw.drawExtraIcon(c, extras, 7, 0, x, y, sz, sz, p);
         } else if ("COMPOST".equals(giftType)) {

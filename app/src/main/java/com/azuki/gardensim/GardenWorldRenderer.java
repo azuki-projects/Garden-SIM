@@ -184,6 +184,7 @@ public final class GardenWorldRenderer {
                      int draggingPropIdx,
                      GardenModels.FarmerState farmer,
                      List<GardenModels.AnimalEntity> animals,
+                     List<GardenModels.WorldPhenomenon> phenomena,
                      List<GardenModels.Particle> particles,
                      List<GardenModels.FloatingText> popups) {
 
@@ -410,10 +411,14 @@ public final class GardenWorldRenderer {
                     PixelArtDraw.fillRect(c, p, sx - 20f, sy + spSz * 0.34f, sx + 20f, sy + spSz * 0.34f + 14f, 0x99122229);
                     PixelArtDraw.drawPixelText(c, p, rem, sx, sy + spSz * 0.34f + 11f, 9.8f, sp.type.accentColor, true, true);
                 }
+                p.setAlpha(255);
             }
         }
 
-        // 7. Multi-Event / Weather Atmosphere (realistic anti-aliased effects for all 20 events)
+        // 6c. Plot-Anchored Admin Abuse Phenomena (Tornadoes, Super Thunder, Meteors, Solar, Void Rift)
+        drawWorldPhenomena(c, p, phenomena, elapsedSec);
+
+        // 7. Multi-Event / Weather Atmosphere (realistic anti-aliased effects)
         if (data.activeEvents != null && !data.activeEvents.isEmpty()) {
             boolean prevAA = p.isAntiAlias();
             p.setAntiAlias(true);
@@ -737,6 +742,211 @@ public final class GardenWorldRenderer {
                     String.format(Locale.US, "TAP ANYWHERE ON PLOTS TO PLACE: %s (R:%.1f)", st.displayName.toUpperCase(Locale.US), st.radiusPlots),
                     w * 0.5f, 97f, 11.8f, 0xff8ef2ff, true, true);
         }
+    }
+
+    private void drawWorldPhenomena(Canvas c, Paint p, List<GardenModels.WorldPhenomenon> phenomena, float elapsedSec) {
+        if (phenomena == null || phenomena.isEmpty()) return;
+        boolean prevAA = p.isAntiAlias();
+        p.setAntiAlias(true);
+        RectF oval = new RectF();
+        long nowMs = System.currentTimeMillis();
+
+        for (GardenModels.WorldPhenomenon ph : phenomena) {
+            if (nowMs >= ph.expiresAtMs) continue;
+            float sx = originX + ph.gridX * plotW;
+            float sy = originY + ph.gridY * plotH;
+            float rx = Math.max(24f, ph.type.radiusPlots * plotW);
+            float ry = Math.max(20f, ph.type.radiusPlots * plotH);
+            float phase = elapsedSec * 3.4f + ph.seed * 0.71f;
+
+            // Ground aura / mutation radius ring anchored to plot coordinates
+            oval.set(sx - rx, sy - ry, sx + rx, sy + ry);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor((ph.type.mutation.primaryColor & 0x00FFFFFF) | 0x16000000);
+            c.drawOval(oval, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.0f);
+            p.setPathEffect(sprinklerRadiusDash);
+            p.setColor((ph.type.mutation.primaryColor & 0x00FFFFFF) | 0x88000000);
+            c.drawOval(oval, p);
+            p.setPathEffect(null);
+
+            if (ph.type == GardenModels.WorldEventType.ADMIN_TORNADO) {
+                // Realistic multi-layered tornado funnel anchored to plot ground (sx, sy)
+                p.setStyle(Paint.Style.FILL);
+                oval.set(sx - plotW * 0.72f, sy - plotH * 0.25f, sx + plotW * 0.72f, sy + plotH * 0.30f);
+                p.setColor(0x551b2630);
+                c.drawOval(oval, p);
+
+                // Ground swirling dust skirt
+                for (int d = 0; d < 3; d++) {
+                    float dw = plotW * (0.45f + d * 0.24f) + (float) Math.sin(phase * 1.9f + d) * 6f;
+                    float dh = plotH * (0.14f + d * 0.06f);
+                    oval.set(sx - dw, sy - dh * 0.5f, sx + dw, sy + dh * 0.7f);
+                    p.setColor(d == 0 ? 0x888ea2b0 : 0x44b8ccd8);
+                    c.drawOval(oval, p);
+                }
+
+                // Stacked funnel cloud cones rising upward into world sky
+                int layers = 13;
+                float topH = plotH * 3.15f;
+                for (int l = 0; l < layers; l++) {
+                    float t = l / (float) (layers - 1);
+                    float ly = sy - t * topH;
+                    float sway = (float) Math.sin(phase * 1.35f - t * 3.2f) * (10f + t * 18f);
+                    float lx = sx + sway;
+                    float lw = (plotW * 0.17f) + (float) Math.pow(t, 1.45) * (plotW * 1.05f);
+                    float lh = Math.max(8f, lw * 0.36f);
+                    int alpha = (int) (135 - t * 30);
+                    int ringCol = (l % 2 == 0) ? 0x728fa4 : 0x5c7385;
+                    oval.set(lx - lw, ly - lh, lx + lw, ly + lh);
+                    p.setColor((alpha << 24) | ringCol);
+                    c.drawOval(oval, p);
+
+                    // Bright inner wind rim highlight
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(1.5f);
+                    p.setColor(((alpha / 2) << 24) | 0xd6eefc);
+                    c.drawOval(oval, p);
+                    p.setStyle(Paint.Style.FILL);
+                }
+
+                // Storm supercell anvil cloud above funnel tip
+                float topSway = (float) Math.sin(phase * 1.35f - 3.2f) * 28f;
+                oval.set(sx + topSway - plotW * 1.65f, sy - topH - plotH * 0.45f,
+                        sx + topSway + plotW * 1.65f, sy - topH + plotH * 0.35f);
+                p.setColor(0xb824323f);
+                c.drawOval(oval, p);
+
+                // Swirling debris & leaves orbiting funnel waist in 3D ellipse
+                for (int m = 0; m < 16; m++) {
+                    float mt = (m / 16f);
+                    float my = sy - mt * topH * 0.85f;
+                    float ang = elapsedSec * (5.2f - mt * 2.1f) + m * 1.1f;
+                    float orbR = plotW * (0.28f + mt * 0.72f);
+                    float mx = sx + (float) Math.sin(phase * 1.35f - mt * 3.0f) * (10f + mt * 16f)
+                            + (float) Math.cos(ang) * orbR;
+                    my += (float) Math.sin(ang) * orbR * 0.25f;
+                    p.setColor(m % 3 == 0 ? 0xd888d46e : (m % 3 == 1 ? 0xd8d8f6ff : 0xcc9e7b52));
+                    c.drawCircle(mx, my, 2.3f + (1f - mt) * 1.6f, p);
+                }
+            } else if (ph.type == GardenModels.WorldEventType.ADMIN_SUPER_THUNDER) {
+                // Forked high-voltage super thunder bolt striking plot (sx, sy)
+                float pulse = (float) Math.abs(Math.sin(elapsedSec * 7.5f + ph.seed));
+                float skyY = sy - plotH * 3.6f;
+                float curX = sx + (float) Math.sin(ph.seed * 2.1f) * plotW * 0.28f;
+                float curY = skyY;
+                p.setStyle(Paint.Style.STROKE);
+                int segs = 7;
+                for (int s = 1; s <= segs; s++) {
+                    float t = s / (float) segs;
+                    float nx = sx + (s == segs ? 0f : (float) Math.sin(elapsedSec * 18f + s * 2.3f + ph.seed) * 14f * (1f - t));
+                    float ny = skyY + t * (sy - skyY);
+                    p.setStrokeWidth(7.5f);
+                    p.setColor(((int) (80 + 110 * pulse) << 24) | 0x42d9ff);
+                    c.drawLine(curX, curY, nx, ny, p);
+                    p.setStrokeWidth(3.0f);
+                    p.setColor(((int) (170 + 85 * pulse) << 24) | 0xffffe8);
+                    c.drawLine(curX, curY, nx, ny, p);
+                    if (s == 3 || s == 5) {
+                        float fx = nx + (s == 3 ? -26f : 28f);
+                        float fy = ny + 26f;
+                        p.setStrokeWidth(2.4f);
+                        p.setColor(0xb872f4ff);
+                        c.drawLine(nx, ny, fx, fy, p);
+                    }
+                    curX = nx;
+                    curY = ny;
+                }
+                // Electric ground shockwave rings
+                float shock = (elapsedSec * 1.4f + ph.seed * 0.2f) % 1.0f;
+                oval.set(sx - rx * shock, sy - ry * shock, sx + rx * shock, sy + ry * shock);
+                p.setStrokeWidth(2.8f);
+                p.setColor(((int) ((1f - shock) * 210f) << 24) | 0x8ef8ff);
+                c.drawOval(oval, p);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xdcffffff);
+                c.drawCircle(sx, sy, 6f + 4f * pulse, p);
+            } else if (ph.type == GardenModels.WorldEventType.ADMIN_SOLAR_ERUPTION) {
+                // Radiant solar plasma beam & fiery heat waves on plot (sx, sy)
+                p.setStyle(Paint.Style.FILL);
+                float wPulse = 1f + 0.16f * (float) Math.sin(phase * 2.2f);
+                float colW = plotW * 0.55f * wPulse;
+                oval.set(sx - colW, sy - plotH * 3.3f, sx + colW, sy + plotH * 0.2f);
+                p.setColor(0x3aff7722);
+                c.drawOval(oval, p);
+                oval.set(sx - colW * 0.45f, sy - plotH * 3.1f, sx + colW * 0.45f, sy + plotH * 0.12f);
+                p.setColor(0x7effeb7a);
+                c.drawOval(oval, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(2.5f);
+                for (int r = 0; r < 2; r++) {
+                    float rt = (elapsedSec * 0.9f + r * 0.5f) % 1.0f;
+                    oval.set(sx - rx * rt, sy - ry * rt, sx + rx * rt, sy + ry * rt);
+                    p.setColor(((int) ((1f - rt) * 200f) << 24) | 0xff9838);
+                    c.drawOval(oval, p);
+                }
+            } else if (ph.type == GardenModels.WorldEventType.ADMIN_METEOR_IMPACT) {
+                // Flaming meteor impacting plot (sx, sy) + glowing lava crater
+                float cycle = (elapsedSec * 0.72f + ph.seed * 0.31f) % 1.0f;
+                p.setStyle(Paint.Style.FILL);
+                // Glowing impact crater at (sx, sy)
+                oval.set(sx - plotW * 0.55f, sy - plotH * 0.26f, sx + plotW * 0.55f, sy + plotH * 0.26f);
+                p.setColor(0x883a1912);
+                c.drawOval(oval, p);
+                oval.inset(plotW * 0.14f, plotH * 0.08f);
+                p.setColor(0xccff6e24);
+                c.drawOval(oval, p);
+
+                if (cycle < 0.48f) {
+                    float ft = cycle / 0.48f;
+                    float mx = sx - (1f - ft) * plotW * 2.4f;
+                    float my = sy - (1f - ft) * plotH * 3.6f;
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(8f);
+                    p.setColor(0xaaff7028);
+                    c.drawLine(mx - 42f, my - 64f, mx, my, p);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(0xffff5226);
+                    c.drawCircle(mx, my, 12f, p);
+                    p.setColor(0xffffea88);
+                    c.drawCircle(mx, my, 6.5f, p);
+                } else {
+                    float st = (cycle - 0.48f) / 0.52f;
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(3.2f);
+                    oval.set(sx - rx * st, sy - ry * st, sx + rx * st, sy + ry * st);
+                    p.setColor(((int) ((1f - st) * 230f) << 24) | 0xff8838);
+                    c.drawOval(oval, p);
+                }
+            } else if (ph.type == GardenModels.WorldEventType.ADMIN_VOID_VORTEX) {
+                // Dark abyssal rift & swirling magenta accretion rings anchored at plot (sx, sy)
+                p.setStyle(Paint.Style.FILL);
+                float liftY = sy - plotH * 0.35f;
+                oval.set(sx - plotW * 0.72f, liftY - plotH * 0.48f, sx + plotW * 0.72f, liftY + plotH * 0.48f);
+                p.setColor(0xcc180828);
+                c.drawOval(oval, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(3.0f);
+                p.setColor(0xd8c85cff);
+                c.drawOval(oval, p);
+
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xee07020c);
+                c.drawCircle(sx, liftY, Math.min(plotW, plotH) * 0.28f, p);
+
+                for (int k = 0; k < 14; k++) {
+                    float ang = elapsedSec * 3.6f + k * (float) (Math.PI * 2.0 / 14.0);
+                    float dist = (0.35f + 0.55f * ((k % 3) / 2f)) * plotW;
+                    float kx = sx + (float) Math.cos(ang) * dist;
+                    float ky = liftY + (float) Math.sin(ang) * dist * 0.58f;
+                    p.setColor(k % 2 == 0 ? 0xe0e894ff : 0xe078e8ff);
+                    c.drawCircle(kx, ky, 2.7f, p);
+                }
+            }
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setAntiAlias(prevAA);
     }
 
     public static GardenModels.PlotState findPlotAt(List<GardenModels.PlotState> plots, int col, int row) {

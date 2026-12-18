@@ -273,7 +273,9 @@ public final class GardenModels {
         }
     }
 
-    public static final int MUTATION_MASK_ALL = 0x3FFFFFFF;
+    public static final long MUTATION_MASK_ALL = 0x7FFFFFFFFL;
+    public static final long MUTATION_MASK_OP = 0x3FF00000L;
+    public static final long MUTATION_MASK_LIMITED = 0x7C0000000L;
 
     public enum MutationType {
         WET("Wet", "WET", 1.5f, 0xff4cc4ff, 0xffc2f0ff),
@@ -296,7 +298,7 @@ public final class GardenModels {
         METEORIC("Meteoric", "METEOR", 7.0f, 0xffff8e42, 0xfffff2a6),
         SOLARFLARE("Solarflare", "SOLAR", 9.0f, 0xffffc42e, 0xffffffff),
         VOIDBORN("Voidborn", "VOID", 10.0f, 0xffb45cff, 0xffe8c2ff),
-        // 10 New OP Mutations (ordinals 20..29)
+        // 10 OP Mutations (ordinals 20..29)
         SUPERNOVA("Supernova", "NOVA", 15.0f, 0xffff7a2e, 0xfffffae0),
         QUANTUM("Quantum", "QTM", 22.0f, 0xff36f0ff, 0xffb58eff),
         ASTRAL_CORE("Astral Core", "ASTRAL", 35.0f, 0xffa890ff, 0xfff5e8ff),
@@ -306,40 +308,52 @@ public final class GardenModels {
         DIVINE_GRACE("Divine Grace", "DIVINE", 160.0f, 0xfffff08a, 0xffffffff),
         OMEGA_SURGE("Omega Surge", "OMEGA", 250.0f, 0xff3de8ff, 0xffff5cd6),
         INFINITE("Infinite", "INF", 400.0f, 0xff7affea, 0xfffff280),
-        GENESIS("Genesis", "GEN", 750.0f, 0xffff77cc, 0xffffffb8);
+        GENESIS("Genesis", "GEN", 750.0f, 0xffff77cc, 0xffffffb8),
+        // 5 Admin-Exclusive Limited Mutations (ordinals 30..34)
+        SUPERCHARGED("Supercharged", "SUPR", 1200.0f, 0xff6eeeff, 0xfffff088, true),
+        CYCLONIC("Cyclonic", "CYCL", 1500.0f, 0xffa6e8ff, 0xffffffff, true),
+        SOLAR_BLAZED("Solar Blazed", "BLAZE", 2000.0f, 0xffff8833, 0xfffff599, true),
+        METEOR_STRUCK("Meteor Struck", "MSTRK", 3000.0f, 0xffff5e2e, 0xffffd866, true),
+        ABYSSAL_RIFT("Abyssal Rift", "ABYSS", 5000.0f, 0xffc85cff, 0xffffa6ff, true);
 
         public final String displayName;
         public final String shortTag;
         public final float multiplier;
         public final int primaryColor;
         public final int secondaryColor;
+        public final boolean isLimited;
 
         MutationType(String displayName, String shortTag, float multiplier, int primaryColor, int secondaryColor) {
+            this(displayName, shortTag, multiplier, primaryColor, secondaryColor, false);
+        }
+
+        MutationType(String displayName, String shortTag, float multiplier, int primaryColor, int secondaryColor, boolean isLimited) {
             this.displayName = displayName;
             this.shortTag = shortTag;
             this.multiplier = multiplier;
             this.primaryColor = primaryColor;
             this.secondaryColor = secondaryColor;
+            this.isLimited = isLimited;
         }
 
-        public int bit() {
-            return 1 << ordinal();
+        public long bit() {
+            return 1L << ordinal();
         }
 
-        public static boolean has(int mask, MutationType type) {
-            return (mask & type.bit()) != 0;
+        public static boolean has(long mask, MutationType type) {
+            return (mask & type.bit()) != 0L;
         }
 
-        public static int count(int mask) {
-            return Integer.bitCount(mask & MUTATION_MASK_ALL);
+        public static int count(long mask) {
+            return Long.bitCount(mask & MUTATION_MASK_ALL);
         }
 
-        public static double computeMultiplier(int mask) {
-            int clean = mask & MUTATION_MASK_ALL;
-            if (clean == 0) return 1.0;
+        public static double computeMultiplier(long mask) {
+            long clean = mask & MUTATION_MASK_ALL;
+            if (clean == 0L) return 1.0;
             double mult = 1.0;
             for (MutationType m : values()) {
-                if ((clean & m.bit()) != 0) {
+                if ((clean & m.bit()) != 0L) {
                     mult *= m.multiplier;
                 }
             }
@@ -354,14 +368,14 @@ public final class GardenModels {
             return String.format(java.util.Locale.US, "x%.1f", mult);
         }
 
-        public static String formatTags(int mask, int maxShown) {
-            int clean = mask & MUTATION_MASK_ALL;
-            if (clean == 0) return "";
+        public static String formatTags(long mask, int maxShown) {
+            long clean = mask & MUTATION_MASK_ALL;
+            if (clean == 0L) return "";
             StringBuilder sb = new StringBuilder();
             int shown = 0;
             int total = count(clean);
             for (MutationType m : values()) {
-                if ((clean & m.bit()) != 0) {
+                if ((clean & m.bit()) != 0L) {
                     if (shown < maxShown) {
                         if (sb.length() > 0) sb.append(", ");
                         sb.append(m.displayName);
@@ -437,7 +451,18 @@ public final class GardenModels {
         INFINITY_AURORA("INFINITY SKY", "Prism vortex 2.75x grow +180% sell | Infinite (400x)", 2.75f, 2.80f, 38_000L,
                 MutationType.INFINITE, 0.10f, 5600L, false, 3, 0x2629695e),
         GENESIS_OVERDRIVE("GENESIS DAWN", "OP Cosmic bloom 3.2x grow +250% sell | Genesis (750x)", 3.20f, 3.50f, 36_000L,
-                MutationType.GENESIS, 0.10f, 5500L, true, 3, 0x2eff70c4);
+                MutationType.GENESIS, 0.10f, 5500L, true, 3, 0x2eff70c4),
+        // 5 Admin-Exclusive Limited Plot Events (ordinals 30..34)
+        ADMIN_SUPER_THUNDER("SUPER THUNDER", "Plot lightning strikes R:1.65 | Supercharged (1200x)", 3.50f, 2.50f, 90_000L,
+                MutationType.SUPERCHARGED, 0.85f, 2400L, true, 1, 0x2a183b66, true, 1.65f),
+        ADMIN_TORNADO("TORNADO", "Storm funnel roams plots R:1.45 | Cyclonic (1500x)", 3.40f, 2.80f, 90_000L,
+                MutationType.CYCLONIC, 0.80f, 1800L, false, 1, 0x22263847, true, 1.45f),
+        ADMIN_SOLAR_ERUPTION("SOLAR ERUPTION", "Plot sun-plasma pillars R:1.75 | Solar Blazed (2000x)", 3.80f, 3.20f, 90_000L,
+                MutationType.SOLAR_BLAZED, 0.82f, 2200L, false, 2, 0x28ff6b1a, true, 1.75f),
+        ADMIN_METEOR_IMPACT("METEOR IMPACT", "Plot meteor craters R:1.85 | Meteor Struck (3000x)", 3.60f, 3.60f, 90_000L,
+                MutationType.METEOR_STRUCK, 0.86f, 2500L, false, 3, 0x2e4a1c12, true, 1.85f),
+        ADMIN_VOID_VORTEX("VOID VORTEX", "Plot abyssal rift R:1.80 | Abyssal Rift (5000x)", 4.20f, 4.50f, 90_000L,
+                MutationType.ABYSSAL_RIFT, 0.88f, 2100L, true, 3, 0x36240c42, true, 1.80f);
 
         public final String label;
         public final String effectText;
@@ -450,10 +475,20 @@ public final class GardenModels {
         public final boolean autoWaters;
         public final int iconCol;
         public final int tintColor;
+        public final boolean isLimited;
+        public final float radiusPlots;
 
         WorldEventType(String label, String effectText, float growMultiplier, float sellMultiplier,
                        long durationMs, MutationType mutation, float mutationChance,
                        long mutateIntervalMs, boolean autoWaters, int iconCol, int tintColor) {
+            this(label, effectText, growMultiplier, sellMultiplier, durationMs, mutation,
+                    mutationChance, mutateIntervalMs, autoWaters, iconCol, tintColor, false, 0f);
+        }
+
+        WorldEventType(String label, String effectText, float growMultiplier, float sellMultiplier,
+                       long durationMs, MutationType mutation, float mutationChance,
+                       long mutateIntervalMs, boolean autoWaters, int iconCol, int tintColor,
+                       boolean isLimited, float radiusPlots) {
             this.label = label;
             this.effectText = effectText;
             this.growMultiplier = growMultiplier;
@@ -465,6 +500,49 @@ public final class GardenModels {
             this.autoWaters = autoWaters;
             this.iconCol = iconCol;
             this.tintColor = tintColor;
+            this.isLimited = isLimited;
+            this.radiusPlots = radiusPlots;
+        }
+    }
+
+    public static List<WorldEventType> getRegularEvents() {
+        List<WorldEventType> out = new ArrayList<>();
+        for (WorldEventType t : WorldEventType.values()) {
+            if (!t.isLimited) out.add(t);
+        }
+        return out;
+    }
+
+    public static List<WorldEventType> getLimitedAdminEvents() {
+        List<WorldEventType> out = new ArrayList<>();
+        for (WorldEventType t : WorldEventType.values()) {
+            if (t.isLimited) out.add(t);
+        }
+        return out;
+    }
+
+    public static final class WorldPhenomenon {
+        public final WorldEventType type;
+        public float gridX; // Plot-grid X coordinate (0..10), anchored to farm world
+        public float gridY; // Plot-grid Y coordinate (0..5), anchored to farm world
+        public float vx;
+        public float vy;
+        public final long createdAtMs;
+        public long expiresAtMs;
+        public long nextTickAtMs;
+        public final int seed;
+
+        public WorldPhenomenon(WorldEventType type, float gridX, float gridY, float vx, float vy,
+                               long createdAtMs, long expiresAtMs, long nextTickAtMs, int seed) {
+            this.type = type;
+            this.gridX = gridX;
+            this.gridY = gridY;
+            this.vx = vx;
+            this.vy = vy;
+            this.createdAtMs = createdAtMs;
+            this.expiresAtMs = expiresAtMs;
+            this.nextTickAtMs = nextTickAtMs;
+            this.seed = seed;
         }
     }
 
@@ -671,7 +749,7 @@ public final class GardenModels {
         public boolean watered = false;
         public boolean fertilized = false;
         public boolean hasWeed = false;
-        public int mutationsMask = 0;
+        public long mutationsMask = 0L;
 
         public PlotState(int col, int row) {
             this.col = col;
@@ -692,17 +770,17 @@ public final class GardenModels {
         public final float weightKg;
         public final QualityTier quality;
         public boolean favorite;
-        public final int mutationsMask;
+        public final long mutationsMask;
 
         public HarvestItem(CropType type, float weightKg, QualityTier quality) {
-            this(type, weightKg, quality, false, 0);
+            this(type, weightKg, quality, false, 0L);
         }
 
         public HarvestItem(CropType type, float weightKg, QualityTier quality, boolean favorite) {
-            this(type, weightKg, quality, favorite, 0);
+            this(type, weightKg, quality, favorite, 0L);
         }
 
-        public HarvestItem(CropType type, float weightKg, QualityTier quality, boolean favorite, int mutationsMask) {
+        public HarvestItem(CropType type, float weightKg, QualityTier quality, boolean favorite, long mutationsMask) {
             this.type = type;
             this.weightKg = weightKg;
             this.quality = quality;
@@ -922,11 +1000,11 @@ public final class GardenModels {
 
     public static HarvestItem rollHarvest(CropType type, boolean watered, boolean fertilized,
                                           WeatherType weather, Random rng) {
-        return rollHarvest(type, watered, fertilized, 0, null, null, weather, rng);
+        return rollHarvest(type, watered, fertilized, 0L, null, null, weather, rng);
     }
 
     public static HarvestItem rollHarvest(CropType type, boolean watered, boolean fertilized,
-                                          int mutationsMask, SprinklerEffect sprinklerFx,
+                                          long mutationsMask, SprinklerEffect sprinklerFx,
                                           List<ActiveEvent> activeEvents, WeatherType fallbackWeather, Random rng) {
         float t = rng.nextFloat();
         float bonus = 0f;
@@ -942,7 +1020,9 @@ public final class GardenModels {
                         || ev.type == WorldEventType.ASTRAL_CONVERGENCE
                         || ev.type == WorldEventType.SINGULARITY_WELL
                         || ev.type == WorldEventType.INFINITY_AURORA
-                        || ev.type == WorldEventType.GENESIS_OVERDRIVE) {
+                        || ev.type == WorldEventType.GENESIS_OVERDRIVE
+                        || ev.type == WorldEventType.ADMIN_METEOR_IMPACT
+                        || ev.type == WorldEventType.ADMIN_VOID_VORTEX) {
                     hasStarfall = true;
                 }
             }

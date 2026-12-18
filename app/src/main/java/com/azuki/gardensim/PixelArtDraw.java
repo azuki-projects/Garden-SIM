@@ -1115,24 +1115,28 @@ public final class PixelArtDraw {
             int frame = (elapsedSec > 0f && (((int) (elapsedSec * 4f)) % 2 == 1)) ? 1 : 0;
             int sx = frame * 32;
             int sy = mut.ordinal() * 32;
-            SRC.set(sx, sy, sx + 32, sy + 32);
-            DST.set((int) x, (int) y, (int) (x + sz), (int) (y + sz));
-            c.drawBitmap(mutationsAtlas, SRC, DST, p);
+            if (sy + 32 <= mutationsAtlas.getHeight()) {
+                SRC.set(sx, sy, sx + 32, sy + 32);
+                DST.set((int) x, (int) y, (int) (x + sz), (int) (y + sz));
+                c.drawBitmap(mutationsAtlas, SRC, DST, p);
+                p.setAntiAlias(prevAA);
+                p.setFilterBitmap(prevFilter);
+                return;
+            }
             p.setAntiAlias(prevAA);
             p.setFilterBitmap(prevFilter);
-            return;
         }
         fillRect(c, p, x + sz * 0.2f, y + sz * 0.2f, x + sz * 0.8f, y + sz * 0.8f, mut.primaryColor);
     }
 
     /**
-     * Renders realistic PNG sprite overlays + dynamic glowing particle effects over crops for all 20 mutations.
+     * Renders realistic PNG sprite overlays + dynamic glowing particle effects over crops for all 35 mutations.
      */
-    public static void drawMutationOverlay(Canvas c, Paint p, int mutationsMask,
+    public static void drawMutationOverlay(Canvas c, Paint p, long mutationsMask,
                                            float x, float y, float w, float h,
                                            float elapsedSec, int seed) {
-        int clean = mutationsMask & GardenModels.MUTATION_MASK_ALL;
-        if (clean == 0 || w <= 2f || h <= 2f) return;
+        long clean = mutationsMask & GardenModels.MUTATION_MASK_ALL;
+        if (clean == 0L || w <= 2f || h <= 2f) return;
 
         boolean prevAA = p.isAntiAlias();
         boolean prevFilter = p.isFilterBitmap();
@@ -1147,7 +1151,7 @@ public final class PixelArtDraw {
         int drawnAuras = 0;
         GardenModels.MutationType[] allMuts = GardenModels.MutationType.values();
         for (GardenModels.MutationType m : allMuts) {
-            if ((clean & m.bit()) == 0) continue;
+            if ((clean & m.bit()) == 0L) continue;
             if (drawnAuras < 3) {
                 float pulse = elapsedSec > 0f ? (float) (0.75 + 0.25 * Math.sin(phase + m.ordinal())) : 0.9f;
                 int auraAlpha = (int) (34 * pulse);
@@ -1164,12 +1168,14 @@ public final class PixelArtDraw {
             p.setColor(0xFFFFFFFF);
             int maxLayers = 8;
             int layer = 0;
+            int atlasH = mutationsAtlas.getHeight();
             for (int i = allMuts.length - 1; i >= 0 && layer < maxLayers; i--) {
                 GardenModels.MutationType m = allMuts[i];
-                if ((clean & m.bit()) == 0) continue;
+                if ((clean & m.bit()) == 0L) continue;
                 int frame = (elapsedSec > 0f && (((int) (elapsedSec * 4.2f + seed + i)) % 2 == 1)) ? 1 : 0;
                 int sx = frame * 32;
                 int sy = i * 32;
+                if (sy + 32 > atlasH) continue;
                 float bob = elapsedSec > 0f ? (float) Math.sin(phase * 1.15f + i) * (h * 0.035f) : 0f;
                 float pad = w * 0.04f;
                 SRC.set(sx, sy, sx + 32, sy + 32);
@@ -1185,7 +1191,7 @@ public final class PixelArtDraw {
         // 3. Realistic animated micro-particles & highlights over crop
         float rBase = Math.min(w, h);
         for (GardenModels.MutationType m : allMuts) {
-            if ((clean & m.bit()) == 0) continue;
+            if ((clean & m.bit()) == 0L) continue;
             float t = elapsedSec > 0f ? ((elapsedSec * 1.6f + m.ordinal() * 0.31f + seed * 0.17f) % 1.0f) : 0.35f;
             float px = x + w * (0.20f + 0.60f * ((m.ordinal() * 37 + seed * 13) % 10) / 10f);
             float py = y + h * (0.82f - t * 0.65f);
@@ -1490,5 +1496,34 @@ public final class PixelArtDraw {
             }
         }
         p.setAntiAlias(prevAA);
+    }
+
+    public static void drawPadlockIcon(Canvas c, Paint p, float x, float y, float sz, boolean locked) {
+        if (sz <= 2f) return;
+        float u = sz / 16f;
+        int shackleCol = locked ? 0xffe4ecf2 : 0xffa6b8a8;
+        int bodyCol = locked ? 0xffffcb47 : 0xff738775;
+        int bodyHi = locked ? 0xfffff099 : 0xffa0b8a2;
+        int bodySh = locked ? 0xffc7851c : 0xff49574b;
+        int keyCol = locked ? 0xff3b240c : 0xff263028;
+        // Shackle
+        if (locked) {
+            fillRect(c, p, x + 4.5f * u, y + 1.5f * u, x + 11.5f * u, y + 3.2f * u, shackleCol);
+            fillRect(c, p, x + 4.0f * u, y + 2.5f * u, x + 5.8f * u, y + 7.5f * u, shackleCol);
+            fillRect(c, p, x + 10.2f * u, y + 2.5f * u, x + 12.0f * u, y + 7.5f * u, shackleCol);
+        } else {
+            // Open shackle shifted right/up
+            fillRect(c, p, x + 9.0f * u, y + 0.8f * u, x + 14.5f * u, y + 2.5f * u, shackleCol);
+            fillRect(c, p, x + 8.6f * u, y + 1.8f * u, x + 10.4f * u, y + 7.2f * u, shackleCol);
+            fillRect(c, p, x + 13.0f * u, y + 1.8f * u, x + 14.8f * u, y + 5.2f * u, shackleCol);
+        }
+        // Body
+        fillRect(c, p, x + 2.5f * u, y + 6.8f * u, x + 13.5f * u, y + 14.8f * u, 0xff181c17);
+        fillRect(c, p, x + 3.2f * u, y + 7.4f * u, x + 12.8f * u, y + 14.0f * u, bodyCol);
+        fillRect(c, p, x + 3.2f * u, y + 7.4f * u, x + 12.8f * u, y + 8.8f * u, bodyHi);
+        fillRect(c, p, x + 3.2f * u, y + 12.6f * u, x + 12.8f * u, y + 14.0f * u, bodySh);
+        // Keyhole
+        fillRect(c, p, x + 7.1f * u, y + 9.4f * u, x + 8.9f * u, y + 11.1f * u, keyCol);
+        fillRect(c, p, x + 7.4f * u, y + 10.8f * u, x + 8.6f * u, y + 12.5f * u, keyCol);
     }
 }

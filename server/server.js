@@ -17,8 +17,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 const PORT = Number(process.env.PORT || 3000);
 const MONGO_URI = (process.env.URI || process.env.MONGODB_URI || '').trim();
 const DB_NAME = (process.env.MONGODB_DB_NAME || 'garden_sim').trim();
-const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 15)));
-const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.7.0').trim();
+const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 16)));
+const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.8.0').trim();
 const UPDATE_DOWNLOAD_URL = (process.env.UPDATE_DOWNLOAD_URL || '').trim();
 const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || 'AzukiGardenAdmin2026!').trim();
 const ADMIN_SESSION_TTL_MS = 4 * 60 * 60 * 1000;
@@ -29,12 +29,28 @@ const CLOUD_ID_RE = /^GDN-[A-Z0-9]{6}$/;
 const ALLOWED_GIFT_TYPES = new Set(['COINS', 'SEEDS', 'COMPOST', 'CROP']);
 const ALLOWED_QUALITIES = new Set(['LIGHT', 'NORMAL', 'PLUMP', 'GIANT']);
 const MAX_CROP_INDEX = 60;
-const MAX_MUTATION_MASK = 1073741823; // 0x3FFFFFFF (30 mutations)
+const MAX_MUTATION_MASK = 34359738367; // 0x7FFFFFFFF (35 mutations)
+const MAX_MUTATION_MASK_BIG = 0x7FFFFFFFFn;
+const MAX_EVENT_INDEX = 34;
+const EVENT_LABELS = [
+  'RAINSTORM', 'FROST CHILL', 'GOLDEN SUN', 'HONEY BREEZE', 'STARFALL',
+  'BLOOD MOON', 'THUNDER', 'AURORA', 'PRISM RAIN', 'ECLIPSE',
+  'MORNING MIST', 'SPORE BLOOM', 'GALE WINDS', 'SAKURA WIND', 'HEAT MIRAGE',
+  'BLIZZARD', 'ASH FALL', 'METEOR RAIN', 'SOLAR FLARE', 'VOID RIFT',
+  'SUPERNOVA', 'QUANTUM STORM', 'ASTRAL ALIGN', 'CHRONO SURGE', 'HYPERION DAWN',
+  'SINGULARITY', 'DIVINE GRACE', 'OMEGA TEMPEST', 'INFINITY SKY', 'GENESIS DAWN',
+  'SUPER THUNDER', 'TORNADO', 'SOLAR ERUPTION', 'METEOR IMPACT', 'VOID VORTEX',
+];
 const CHAT_COOLDOWN_MS = 5000;
 const DM_COOLDOWN_MS = 1500;
 
 const adminSessions = new Map();
 const adminLoginAttempts = new Map();
+const liveState = {
+  adminBroadcast: null,
+  adminAbuseEvents: [],
+  endAllSeq: 0,
+};
 
 let db = null;
 let playersCol = null;
@@ -42,6 +58,42 @@ let giftsCol = null;
 let friendsCol = null;
 let chatCol = null;
 let dmCol = null;
+let stateCol = null;
+
+function sanitizeMutationMask(raw) {
+  const n = Number(raw || 0);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Number(BigInt(Math.floor(n)) & MAX_MUTATION_MASK_BIG);
+}
+
+function pruneLiveState(nowMs = Date.now()) {
+  if (liveState.adminBroadcast && Number(liveState.adminBroadcast.expiresAtMs || 0) <= nowMs) {
+    liveState.adminBroadcast = null;
+  }
+  liveState.adminAbuseEvents = (liveState.adminAbuseEvents || []).filter(
+    (ev) => ev && Number(ev.endsAtMs || 0) > nowMs
+  );
+}
+
+async function persistLiveState() {
+  if (!stateCol) return;
+  try {
+    await stateCol.updateOne(
+      { _id: 'global_live_state' },
+      {
+        $set: {
+          adminBroadcast: liveState.adminBroadcast,
+          adminAbuseEvents: liveState.adminAbuseEvents,
+          endAllSeq: liveState.endAllSeq,
+          updatedAt: new Date(),
+        },
+      },
+      { upsert: true }
+    );
+  } catch (err) {
+    console.warn('Live state persist warning:', err.message);
+  }
+}
 
 function hashToken(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -125,12 +177,14 @@ async function connectMongo() {
   if (!names.has('friends')) await db.createCollection('friends');
   if (!names.has('global_chat')) await db.createCollection('global_chat');
   if (!names.has('private_messages')) await db.createCollection('private_messages');
+  if (!names.has('server_state')) await db.createCollection('server_state');
 
   playersCol = db.collection('players');
   giftsCol = db.collection('gifts');
   friendsCol = db.collection('friends');
   chatCol = db.collection('global_chat');
   dmCol = db.collection('private_messages');
+  stateCol = db.collection('server_state');
 
   await playersCol.createIndex({ cloudId: 1 }, { unique: true });
   await playersCol.createIndex({ 'farmState.level': -1 });
@@ -142,6 +196,14 @@ async function connectMongo() {
   await friendsCol.createIndex({ requesterCloudId: 1, status: 1, updatedAt: -1 });
   await chatCol.createIndex({ createdAt: -1 });
   await dmCol.createIndex({ pairKey: 1, createdAt: -1 });
+
+  const savedLive = await stateCol.findOne({ _id: 'global_live_state' });
+  if (savedLive) {
+    liveState.adminBroadcast = savedLive.adminBroadcast || null;
+    liveState.adminAbuseEvents = Array.isArray(savedLive.adminAbuseEvents) ? savedLive.adminAbuseEvents : [];
+    liveState.endAllSeq = Number(savedLive.endAllSeq) || 0;
+    pruneLiveState(Date.now());
+  }
   console.log(`Connected to MongoDB database "${DB_NAME}" (collections & indexes ready).`);
 }
 
@@ -1202,9 +1264,8 @@ app.post('/api/gifts/send', requireDb, async (req, res) => {
       const quality = typeof raw.quality === 'string' && ALLOWED_QUALITIES.has(raw.quality.toUpperCase())
         ? raw.quality.toUpperCase()
         : 'NORMAL';
-      const rawMask = Number(raw.mutationsMask || 0);
-      const mutationsMask = giftType === 'CROP' && Number.isFinite(rawMask)
-        ? Math.max(0, Math.min(MAX_MUTATION_MASK, Math.floor(rawMask) & MAX_MUTATION_MASK))
+      const mutationsMask = giftType === 'CROP'
+        ? sanitizeMutationMask(raw.mutationsMask)
         : 0;
 
       docs.push({
@@ -2067,9 +2128,8 @@ app.post('/api/admin/gift', requireAdmin, requireDb, async (req, res) => {
     const quality = typeof body.quality === 'string' && ALLOWED_QUALITIES.has(body.quality.toUpperCase())
       ? body.quality.toUpperCase()
       : 'GIANT';
-    const rawMask = Number(body.mutationsMask || 0);
-    const mutationsMask = giftType === 'CROP' && Number.isFinite(rawMask)
-      ? Math.max(0, Math.min(MAX_MUTATION_MASK, Math.floor(rawMask) & MAX_MUTATION_MASK))
+    const mutationsMask = giftType === 'CROP'
+      ? sanitizeMutationMask(body.mutationsMask)
       : 0;
     const msg = sanitizeMessage(body.message) || 'Admin Gift';
 
@@ -2104,6 +2164,125 @@ app.post('/api/admin/gift', requireAdmin, requireDb, async (req, res) => {
   } catch (err) {
     console.error('Admin gift error:', err);
     return res.status(500).json({ error: 'Failed to send admin gift' });
+  }
+});
+
+/**
+ * Poll compact on-screen Admin Global Chat + Admin Abuse live events across all players.
+ */
+app.get('/api/live-state', (req, res) => {
+  const nowMs = Date.now();
+  pruneLiveState(nowMs);
+  return res.json(attachUpdateCheck(req, {
+    ok: true,
+    serverNowMs: nowMs,
+    endAllSeq: liveState.endAllSeq,
+    adminBroadcast: liveState.adminBroadcast,
+    adminAbuseEvents: liveState.adminAbuseEvents,
+  }));
+});
+
+/**
+ * Broadcast a compact global on-screen message (e.g. "Dan: <message>") to all active players.
+ */
+app.post('/api/admin/chat', requireAdmin, async (req, res) => {
+  try {
+    const body = req.body;
+    if (!isPlainObject(body)) return res.status(400).json({ error: 'Invalid request body' });
+
+    const rawSender = typeof body.senderName === 'string' ? body.senderName : 'Dan';
+    const senderName = rawSender.replace(/[^\w\s.\-!]/g, '').trim().slice(0, 16) || 'Dan';
+    const message = sanitizeChatMessage(body.message).slice(0, 140);
+    if (!message) {
+      return res.status(400).json({ error: 'Broadcast message cannot be empty' });
+    }
+    const rawDur = Number(body.durationSec ?? 45);
+    const durationSec = Number.isFinite(rawDur) ? Math.max(5, Math.min(3600, Math.floor(rawDur))) : 45;
+    const nowMs = Date.now();
+    const broadcast = {
+      id: 'bcast_' + nowMs + '_' + crypto.randomBytes(3).toString('hex'),
+      senderName,
+      message,
+      createdAtMs: nowMs,
+      expiresAtMs: nowMs + durationSec * 1000,
+    };
+    liveState.adminBroadcast = broadcast;
+    await persistLiveState();
+    return res.json({ ok: true, adminBroadcast: broadcast });
+  } catch (err) {
+    console.error('Admin chat error:', err);
+    return res.status(500).json({ error: 'Failed to broadcast admin message' });
+  }
+});
+
+/**
+ * Trigger a limited or regular Admin Abuse event across all connected players with timer.
+ */
+app.post('/api/admin/abuse', requireAdmin, async (req, res) => {
+  try {
+    const body = req.body;
+    if (!isPlainObject(body)) return res.status(400).json({ error: 'Invalid request body' });
+
+    const rawIdx = Number(body.eventIndex);
+    if (!Number.isFinite(rawIdx) || rawIdx < 0 || rawIdx > MAX_EVENT_INDEX) {
+      return res.status(400).json({ error: 'Invalid eventIndex' });
+    }
+    const eventIndex = Math.floor(rawIdx);
+    const rawDur = Number(body.durationSec ?? 90);
+    const durationSec = Number.isFinite(rawDur) ? Math.max(5, Math.min(3600, Math.floor(rawDur))) : 90;
+    const durationMs = durationSec * 1000;
+    const nowMs = Date.now();
+
+    pruneLiveState(nowMs);
+    const label = EVENT_LABELS[eventIndex] || ('EVENT #' + eventIndex);
+    const existingIdx = liveState.adminAbuseEvents.findIndex((ev) => ev.eventIndex === eventIndex);
+    const item = {
+      id: 'abuse_' + nowMs + '_' + eventIndex + '_' + crypto.randomBytes(2).toString('hex'),
+      eventIndex,
+      label,
+      durationMs,
+      startedAtMs: nowMs,
+      endsAtMs: nowMs + durationMs,
+    };
+    if (existingIdx >= 0) {
+      liveState.adminAbuseEvents[existingIdx] = item;
+    } else {
+      liveState.adminAbuseEvents.push(item);
+    }
+    if (liveState.adminAbuseEvents.length > 10) {
+      liveState.adminAbuseEvents = liveState.adminAbuseEvents.slice(-10);
+    }
+    await persistLiveState();
+    return res.json({
+      ok: true,
+      eventIndex,
+      label,
+      durationSec,
+      event: item,
+      adminAbuseEvents: liveState.adminAbuseEvents,
+    });
+  } catch (err) {
+    console.error('Admin abuse error:', err);
+    return res.status(500).json({ error: 'Failed to trigger admin abuse event' });
+  }
+});
+
+/**
+ * End all active Admin Abuse & global events immediately across all players.
+ */
+app.post('/api/admin/abuse/end', requireAdmin, async (req, res) => {
+  try {
+    liveState.adminAbuseEvents = [];
+    liveState.endAllSeq = Number(liveState.endAllSeq || 0) + 1;
+    await persistLiveState();
+    return res.json({
+      ok: true,
+      endAllSeq: liveState.endAllSeq,
+      adminAbuseEvents: [],
+    });
+  } catch (err) {
+    console.error('End all abuse events error:', err);
+    return res.status(500).json({ error: 'Failed to end events' });
   }
 });
 

@@ -49,14 +49,14 @@ public final class CloudGiftClient {
         public final float weightKg;
         public final String quality;
         public final int basketIndex;
-        public final int mutationsMask;
+        public final long mutationsMask;
 
         public GiftDraft(String giftType, int cropIndex, double amount, float weightKg, String quality, int basketIndex) {
-            this(giftType, cropIndex, amount, weightKg, quality, basketIndex, 0);
+            this(giftType, cropIndex, amount, weightKg, quality, basketIndex, 0L);
         }
 
         public GiftDraft(String giftType, int cropIndex, double amount, float weightKg, String quality,
-                         int basketIndex, int mutationsMask) {
+                         int basketIndex, long mutationsMask) {
             this.giftType = giftType;
             this.cropIndex = cropIndex;
             this.amount = amount;
@@ -76,18 +76,18 @@ public final class CloudGiftClient {
         public final double amount;
         public final float weightKg;
         public final String quality;
-        public final int mutationsMask;
+        public final long mutationsMask;
         public final String message;
 
         public InboxGift(String giftId, String senderCloudId, String senderDisplayName,
                          String giftType, int cropIndex, double amount, float weightKg,
                          String quality, String message) {
-            this(giftId, senderCloudId, senderDisplayName, giftType, cropIndex, amount, weightKg, quality, 0, message);
+            this(giftId, senderCloudId, senderDisplayName, giftType, cropIndex, amount, weightKg, quality, 0L, message);
         }
 
         public InboxGift(String giftId, String senderCloudId, String senderDisplayName,
                          String giftType, int cropIndex, double amount, float weightKg,
-                         String quality, int mutationsMask, String message) {
+                         String quality, long mutationsMask, String message) {
             this.giftId = giftId;
             this.senderCloudId = senderCloudId;
             this.senderDisplayName = senderDisplayName;
@@ -233,6 +233,53 @@ public final class CloudGiftClient {
 
     public interface AutoOutdatedListener {
         void onOutdatedDetected(UpdateInfo info);
+    }
+
+    public static final class AdminBroadcast {
+        public final String id;
+        public final String senderName;
+        public final String message;
+        public final long expiresAtMs;
+
+        public AdminBroadcast(String id, String senderName, String message, long expiresAtMs) {
+            this.id = id;
+            this.senderName = senderName;
+            this.message = message;
+            this.expiresAtMs = expiresAtMs;
+        }
+    }
+
+    public static final class ServerAbuseEvent {
+        public final String id;
+        public final int eventIndex;
+        public final long startedAtMs;
+        public final long endsAtMs;
+
+        public ServerAbuseEvent(String id, int eventIndex, long startedAtMs, long endsAtMs) {
+            this.id = id;
+            this.eventIndex = eventIndex;
+            this.startedAtMs = startedAtMs;
+            this.endsAtMs = endsAtMs;
+        }
+    }
+
+    public static final class LiveStateInfo {
+        public final AdminBroadcast adminBroadcast;
+        public final List<ServerAbuseEvent> abuseEvents;
+        public final int endAllSeq;
+        public final long serverNowMs;
+
+        public LiveStateInfo(AdminBroadcast adminBroadcast, List<ServerAbuseEvent> abuseEvents,
+                             int endAllSeq, long serverNowMs) {
+            this.adminBroadcast = adminBroadcast;
+            this.abuseEvents = abuseEvents;
+            this.endAllSeq = endAllSeq;
+            this.serverNowMs = serverNowMs;
+        }
+    }
+
+    public interface LiveStateCallback {
+        void onComplete(boolean ok, LiveStateInfo info);
     }
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -430,7 +477,7 @@ public final class CloudGiftClient {
                                 Math.max(1.0, g.optDouble("amount", 1.0)),
                                 (float) g.optDouble("weightKg", 0.5),
                                 g.optString("quality", "NORMAL"),
-                                g.optInt("mutationsMask", 0),
+                                g.optLong("mutationsMask", 0L),
                                 g.optString("message", "")
                         ));
                     }
@@ -512,7 +559,7 @@ public final class CloudGiftClient {
                         Math.max(1.0, g.optDouble("amount", 1.0)),
                         (float) g.optDouble("weightKg", 0.5),
                         g.optString("quality", "NORMAL"),
-                        g.optInt("mutationsMask", 0),
+                        g.optLong("mutationsMask", 0L),
                         g.optString("message", "")
                 );
                 post(() -> cb.onComplete(true, claimed, "Gift claimed!"));
@@ -852,7 +899,7 @@ public final class CloudGiftClient {
 
     public void sendAdminGift(String adminToken, String recipientCloudId, String giftType,
                               int cropIndex, double amount, float weightKg, String quality,
-                              int mutationsMask, String message, AdminActionCallback cb) {
+                              long mutationsMask, String message, AdminActionCallback cb) {
         executor.execute(() -> {
             try {
                 JSONObject body = new JSONObject();
@@ -867,6 +914,95 @@ public final class CloudGiftClient {
                 JSONObject res = requestJson("POST", "/api/admin/gift", body, adminToken);
                 String recName = res.optString("recipientDisplayName", recipientCloudId);
                 post(() -> cb.onComplete(true, "Sent " + giftType + " to " + recName + "!"));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, formatError(e)));
+            }
+        });
+    }
+
+    public void fetchLiveState(LiveStateCallback cb) {
+        executor.execute(() -> {
+            try {
+                JSONObject res = requestJson("GET", "/api/live-state", null, null);
+                long serverNow = res.optLong("serverNowMs", System.currentTimeMillis());
+                int endSeq = res.optInt("endAllSeq", 0);
+                AdminBroadcast broadcast = null;
+                JSONObject bObj = res.optJSONObject("adminBroadcast");
+                if (bObj != null) {
+                    String msg = bObj.optString("message", "").trim();
+                    long exp = bObj.optLong("expiresAtMs", 0L);
+                    if (!msg.isEmpty() && exp > serverNow) {
+                        long localExp = System.currentTimeMillis() + Math.max(1000L, exp - serverNow);
+                        broadcast = new AdminBroadcast(
+                                bObj.optString("id", ""),
+                                bObj.optString("senderName", "Dan"),
+                                msg,
+                                localExp
+                        );
+                    }
+                }
+                List<ServerAbuseEvent> evs = new ArrayList<>();
+                JSONArray arr = res.optJSONArray("adminAbuseEvents");
+                if (arr != null) {
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject eo = arr.optJSONObject(i);
+                        if (eo == null) continue;
+                        long endsAt = eo.optLong("endsAtMs", 0L);
+                        if (endsAt <= serverNow) continue;
+                        long remMs = Math.max(1000L, endsAt - serverNow);
+                        long nowLocal = System.currentTimeMillis();
+                        evs.add(new ServerAbuseEvent(
+                                eo.optString("id", ""),
+                                eo.optInt("eventIndex", 0),
+                                nowLocal,
+                                nowLocal + remMs
+                        ));
+                    }
+                }
+                LiveStateInfo info = new LiveStateInfo(broadcast, evs, endSeq, serverNow);
+                post(() -> cb.onComplete(true, info));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, null));
+            }
+        });
+    }
+
+    public void sendAdminChat(String adminToken, String senderName, String message,
+                              int durationSec, AdminActionCallback cb) {
+        executor.execute(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("senderName", senderName != null ? senderName.trim() : "Dan");
+                body.put("message", message != null ? message.trim() : "");
+                body.put("durationSec", Math.max(5, Math.min(3600, durationSec)));
+                requestJson("POST", "/api/admin/chat", body, adminToken);
+                post(() -> cb.onComplete(true, "Broadcast sent: " + (senderName == null || senderName.trim().isEmpty() ? "Dan" : senderName.trim()) + ": " + message));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, formatError(e)));
+            }
+        });
+    }
+
+    public void triggerAdminAbuse(String adminToken, int eventIndex, int durationSec, AdminActionCallback cb) {
+        executor.execute(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("eventIndex", eventIndex);
+                body.put("durationSec", Math.max(5, Math.min(3600, durationSec)));
+                JSONObject res = requestJson("POST", "/api/admin/abuse", body, adminToken);
+                String lbl = res.optString("label", "Event");
+                post(() -> cb.onComplete(true, "Triggered " + lbl + " for " + durationSec + "s!"));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, formatError(e)));
+            }
+        });
+    }
+
+    public void endAllAdminEvents(String adminToken, AdminActionCallback cb) {
+        executor.execute(() -> {
+            try {
+                requestJson("POST", "/api/admin/abuse/end", new JSONObject(), adminToken);
+                post(() -> cb.onComplete(true, "Ended all active server & plot events!"));
             } catch (Exception e) {
                 post(() -> cb.onComplete(false, formatError(e)));
             }

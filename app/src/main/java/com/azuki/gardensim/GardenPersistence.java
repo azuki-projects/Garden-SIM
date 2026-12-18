@@ -41,6 +41,7 @@ public final class GardenPersistence {
         public int level = 1;
         public int unlockedPlotPermits = 2; // Free starter buildable plots!
         public int selectedSeed = 0;
+        public boolean hotbarLocked = false;
         public int basketTier = 0;
         public int fertilizerCount = 3;
         public boolean soundEnabled = true;
@@ -313,6 +314,7 @@ public final class GardenPersistence {
         d.unlockedPlotPermits = prefs.getInt("plot_permits", 2);
         int cropLen = GardenModels.CropType.values().length;
         d.selectedSeed = Math.max(0, Math.min(cropLen - 1, prefs.getInt("selected_seed", 0)));
+        d.hotbarLocked = prefs.getBoolean("hotbar_locked", false);
         d.basketTier = Math.max(0, Math.min(GardenModels.BasketTier.values().length - 1, prefs.getInt("basket_tier", 0)));
         d.fertilizerCount = prefs.getInt("fertilizer_count", 3);
         d.soundEnabled = prefs.getBoolean("sound_enabled", true);
@@ -384,7 +386,7 @@ public final class GardenPersistence {
                     ps.watered = o.optBoolean("w", false);
                     ps.fertilized = o.optBoolean("f", false);
                     ps.hasWeed = o.optBoolean("d", false);
-                    ps.mutationsMask = ps.cropIndex >= 0 ? (o.optInt("m", 0) & GardenModels.MUTATION_MASK_ALL) : 0;
+                    ps.mutationsMask = ps.cropIndex >= 0 ? (o.optLong("m", 0L) & GardenModels.MUTATION_MASK_ALL) : 0L;
                     d.plots.add(ps);
                 }
             } catch (Exception ignored) {}
@@ -490,7 +492,7 @@ public final class GardenPersistence {
                         float kg = Float.parseFloat(parts[1]);
                         int qualIdx = Integer.parseInt(parts[2]);
                         boolean fav = parts.length >= 4 && "1".equals(parts[3]);
-                        int mutMask = parts.length >= 5 ? (Integer.parseInt(parts[4]) & GardenModels.MUTATION_MASK_ALL) : 0;
+                        long mutMask = parts.length >= 5 ? (Long.parseLong(parts[4]) & GardenModels.MUTATION_MASK_ALL) : 0L;
                         if (typeIdx >= 0 && typeIdx < cropLen && qualIdx >= 0 && qualIdx < GardenModels.QualityTier.values().length) {
                             d.basket.add(new GardenModels.HarvestItem(
                                     GardenModels.CropType.values()[typeIdx],
@@ -545,6 +547,7 @@ public final class GardenPersistence {
                 .putInt("level", d.level)
                 .putInt("plot_permits", d.unlockedPlotPermits)
                 .putInt("selected_seed", d.selectedSeed)
+                .putBoolean("hotbar_locked", d.hotbarLocked)
                 .putInt("basket_tier", d.basketTier)
                 .putInt("fertilizer_count", d.fertilizerCount)
                 .putBoolean("sound_enabled", d.soundEnabled)
@@ -669,6 +672,7 @@ public final class GardenPersistence {
         state.put("plotCount", d.plots.size());
         state.put("unlockedPlotPermits", d.unlockedPlotPermits);
         state.put("selectedSeed", d.selectedSeed);
+        state.put("hotbarLocked", d.hotbarLocked);
         state.put("basketTier", d.basketTier);
         state.put("fertilizerCount", d.fertilizerCount);
         state.put("questIndex", d.questIndex);
@@ -769,6 +773,7 @@ public final class GardenPersistence {
         int decorLen = GardenModels.DecorType.values().length;
         int sprinklerLen = GardenModels.SprinklerType.values().length;
         d.selectedSeed = Math.max(0, Math.min(cropLen - 1, state.optInt("selectedSeed", d.selectedSeed)));
+        d.hotbarLocked = state.optBoolean("hotbarLocked", d.hotbarLocked);
         d.basketTier = Math.max(0, Math.min(GardenModels.BasketTier.values().length - 1, state.optInt("basketTier", d.basketTier)));
         d.fertilizerCount = Math.max(0, state.optInt("fertilizerCount", d.fertilizerCount));
         d.questIndex = Math.max(0, Math.min(GardenModels.QUEST_POOL.length - 1, state.optInt("questIndex", d.questIndex)));
@@ -813,7 +818,7 @@ public final class GardenPersistence {
                 p.watered = po.optBoolean("w", false);
                 p.fertilized = po.optBoolean("f", false);
                 p.hasWeed = po.optBoolean("d", false);
-                p.mutationsMask = p.cropIndex >= 0 ? (po.optInt("m", 0) & GardenModels.MUTATION_MASK_ALL) : 0;
+                p.mutationsMask = p.cropIndex >= 0 ? (po.optLong("m", 0L) & GardenModels.MUTATION_MASK_ALL) : 0L;
                 d.plots.add(p);
             }
         }
@@ -886,7 +891,7 @@ public final class GardenPersistence {
                                 kg,
                                 GardenModels.QualityTier.values()[qIdx],
                                 bo.optBoolean("fav", false),
-                                bo.optInt("m", 0)
+                                bo.optLong("m", 0L)
                         ));
                     }
                 }

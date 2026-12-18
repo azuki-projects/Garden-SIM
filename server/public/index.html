@@ -428,8 +428,8 @@
       </div>
       <h1>GARDEN SIMULATOR</h1>
       <p>
-        Plant 61 pixel crops (including 5 Admin-Exclusive Limited Seeds!) across 50 fixed plots, stack 30 OP mutations from
-        simultaneous world events, use the 1M Harvest All stand, and climb the live leaderboards!
+        Plant 61 pixel crops (including 5 Admin-Exclusive Limited Seeds!) across 50 fixed plots, lock your bottom crop bar,
+        stack 35 mutations (up to x5000 Abyssal Rift!), watch live plot-anchored tornadoes &amp; thunder strikes, and climb the leaderboards!
       </p>
 
       <div class="download-zone">
@@ -491,12 +491,12 @@
           <p>Grow 56 shop crops up to Paradise Lotus plus 5 Admin-Exclusive OP Limited Seeds (Worldtree Fruit up to Genesis Peach!).</p>
         </div>
         <div class="feature-card">
-          <h3>30 MUTATIONS &amp; OP EVENTS</h3>
-          <p>Stack 30 weather &amp; cosmic mutations up to Genesis (x750) across simultaneous world events with animated 32x32 overlays.</p>
+          <h3>35 MUTATIONS &amp; ADMIN ABUSE</h3>
+          <p>Stack 35 weather &amp; limited Admin Abuse mutations up to Abyssal Rift (x5000) with localized plot thunder, tornadoes, meteors &amp; rifts!</p>
         </div>
         <div class="feature-card">
-          <h3>SERVER-AUTH ADMIN PANEL</h3>
-          <p>Authenticate with the server password in-game or via this portal to gift custom weight/mutated crops, coins, or Limited Seeds.</p>
+          <h3>BAR LOCK &amp; ADMIN CHAT</h3>
+          <p>Lock your bottom hotbar crop while farming, broadcast compact on-screen Admin notices (Dan: &lt;message&gt;), and manage live timers.</p>
         </div>
         <div class="feature-card">
           <h3>PIXEL EMOJIS, DMs &amp; RANKINGS</h3>
@@ -607,9 +607,9 @@
               </div>
             </div>
             <div class="admin-row" style="margin-bottom:6px;">
-              <span class="admin-label" style="margin:0;">MUTATIONS (30)</span>
-              <button class="btn-pixel btn-wood" id="admin-mut-op-btn" type="button" style="padding:5px 10px; font-size:11px;">ALL 10 OP</button>
-              <button class="btn-pixel btn-wood" id="admin-mut-all-btn" type="button" style="padding:5px 10px; font-size:11px;">ALL 30</button>
+              <span class="admin-label" style="margin:0;">MUTATIONS (35)</span>
+              <button class="btn-pixel btn-wood" id="admin-mut-op-btn" type="button" style="padding:5px 10px; font-size:11px;">OP + LIM</button>
+              <button class="btn-pixel btn-wood" id="admin-mut-all-btn" type="button" style="padding:5px 10px; font-size:11px;">ALL 35</button>
               <button class="btn-pixel btn-wood" id="admin-mut-clear-btn" type="button" style="padding:5px 10px; font-size:11px;">CLEAR</button>
             </div>
             <div class="mut-grid" id="admin-mut-grid"></div>
@@ -641,6 +641,45 @@
                 </div>
               </div>
               <button class="btn-pixel" id="admin-send-seed-btn" type="button" style="padding:10px 18px; font-size:14px;">SEND LIMITED SEED</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top:16px;">
+          <div class="feature-card">
+            <h3>ON-SCREEN ADMIN CHAT</h3>
+            <div class="admin-row">
+              <div>
+                <label class="admin-label" for="admin-chat-sender">NAME</label>
+                <input class="admin-input" id="admin-chat-sender" type="text" value="Dan" maxlength="16" style="width:110px;" />
+              </div>
+              <div style="flex:1;">
+                <label class="admin-label" for="admin-chat-msg">GLOBAL MESSAGE</label>
+                <input class="admin-input" id="admin-chat-msg" type="text" placeholder="Super Thunder incoming!" maxlength="140" style="width:100%;" />
+              </div>
+              <div>
+                <label class="admin-label" for="admin-chat-dur">SEC</label>
+                <input class="admin-input" id="admin-chat-dur" type="number" min="5" max="3600" value="45" style="width:82px;" />
+              </div>
+            </div>
+            <button class="btn-pixel" id="admin-chat-send-btn" type="button" style="padding:10px 18px; font-size:14px;">BROADCAST ON SCREEN</button>
+          </div>
+
+          <div class="feature-card">
+            <h3>ADMIN ABUSE (LIMITED EVENTS)</h3>
+            <div class="admin-row">
+              <div style="flex:1;">
+                <label class="admin-label" for="admin-abuse-select">LIMITED PLOT EVENT</label>
+                <select class="admin-select" id="admin-abuse-select" style="width:100%;"></select>
+              </div>
+              <div>
+                <label class="admin-label" for="admin-abuse-dur">TIMER (SEC)</label>
+                <input class="admin-input" id="admin-abuse-dur" type="number" min="5" max="3600" value="90" style="width:105px;" />
+              </div>
+            </div>
+            <div class="admin-row" style="margin-bottom:0;">
+              <button class="btn-pixel" id="admin-abuse-spawn-btn" type="button" style="padding:10px 18px; font-size:14px;">TRIGGER EVENT</button>
+              <button class="btn-pixel btn-wood" id="admin-abuse-end-btn" type="button" style="padding:10px 18px; font-size:14px;">END ALL EVENTS</button>
             </div>
           </div>
         </div>
@@ -818,7 +857,15 @@
       ['Aurora',5],['Prismatic',6],['Celestial',8],['Dewkissed',1.8],['Mossy',2.2],['Windswept',2.5],
       ['Blossomed',3],['Sandwashed',3.2],['Glacial',4.5],['Magma',5.5],['Meteoric',7],['Solarflare',9],['Voidborn',10],
       ['Supernova',15],['Quantum',22],['Astral Core',35],['Chronoshift',50],['Hyperion',75],['Singularity',110],
-      ['Divine Grace',160],['Omega Surge',250],['Infinite',400],['Genesis',750]
+      ['Divine Grace',160],['Omega Surge',250],['Infinite',400],['Genesis',750],
+      ['[LIM] Supercharged',1200],['[LIM] Cyclonic',1500],['[LIM] Solar Blazed',2000],['[LIM] Meteor Struck',3000],['[LIM] Abyssal Rift',5000]
+    ];
+    const ADMIN_ABUSE_EVENTS = [
+      [30, 'SUPER THUNDER (Plot Lightning R:1.65 • Supercharged x1200)'],
+      [31, 'TORNADO (Roams Plots R:1.45 • Cyclonic x1500)'],
+      [32, 'SOLAR ERUPTION (Solar Pillars R:1.75 • Solar Blazed x2000)'],
+      [33, 'METEOR IMPACT (Plot Craters R:1.85 • Meteor Struck x3000)'],
+      [34, 'VOID VORTEX (Abyssal Rift R:1.80 • Abyssal Rift x5000)']
     ];
     let adminToken = '';
 
@@ -838,6 +885,7 @@
       const cropSel = document.getElementById('admin-crop-select');
       const limSel = document.getElementById('admin-limited-select');
       const mutGrid = document.getElementById('admin-mut-grid');
+      const abuseSel = document.getElementById('admin-abuse-select');
       if (!cropSel || !limSel || !mutGrid) return;
 
       ADMIN_CROPS.forEach((name, idx) => {
@@ -866,6 +914,15 @@
         lbl.appendChild(sp);
         mutGrid.appendChild(lbl);
       });
+
+      if (abuseSel) {
+        ADMIN_ABUSE_EVENTS.forEach(([evIdx, label]) => {
+          const opt = document.createElement('option');
+          opt.value = String(evIdx);
+          opt.textContent = label;
+          abuseSel.appendChild(opt);
+        });
+      }
     }
 
     function setAdminUnlocked(unlocked) {
@@ -971,16 +1028,16 @@
     });
 
     document.getElementById('admin-send-crop-btn').addEventListener('click', () => {
-      let mask = 0;
+      let mask = 0n;
       document.querySelectorAll('#admin-mut-grid input[type="checkbox"]').forEach((cb) => {
-        if (cb.checked) mask |= (1 << Number(cb.dataset.mutIdx));
+        if (cb.checked) mask |= (1n << BigInt(Number(cb.dataset.mutIdx)));
       });
       sendAdminGift({
         giftType: 'CROP',
         cropIndex: Number(document.getElementById('admin-crop-select').value),
         weightKg: Number(document.getElementById('admin-crop-weight').value),
         quality: document.getElementById('admin-crop-quality').value,
-        mutationsMask: mask,
+        mutationsMask: Number(mask),
         message: 'Admin Custom Crop'
       });
     });
@@ -1001,6 +1058,67 @@
         amount: Math.max(1, Math.floor(Number(document.getElementById('admin-seed-qty').value) || 1)),
         message: 'Admin Limited Seed'
       });
+    });
+
+    document.getElementById('admin-chat-send-btn').addEventListener('click', async () => {
+      const status = document.getElementById('admin-action-status');
+      const senderName = document.getElementById('admin-chat-sender').value.trim() || 'Dan';
+      const message = document.getElementById('admin-chat-msg').value.trim();
+      const durationSec = Math.max(5, Math.min(3600, Math.floor(Number(document.getElementById('admin-chat-dur').value) || 45)));
+      if (!message) {
+        status.textContent = 'Enter a message to broadcast on screen';
+        return;
+      }
+      status.textContent = 'Sending global notice...';
+      try {
+        const res = await fetch('/api/admin/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+          body: JSON.stringify({ senderName, message, durationSec })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to broadcast');
+        document.getElementById('admin-chat-msg').value = '';
+        status.textContent = 'Broadcast live: ' + data.adminBroadcast.senderName + ': ' + data.adminBroadcast.message;
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    });
+
+    document.getElementById('admin-abuse-spawn-btn').addEventListener('click', async () => {
+      const status = document.getElementById('admin-action-status');
+      const eventIndex = Number(document.getElementById('admin-abuse-select').value);
+      const durationSec = Math.max(5, Math.min(3600, Math.floor(Number(document.getElementById('admin-abuse-dur').value) || 90)));
+      status.textContent = 'Triggering limited event...';
+      try {
+        const res = await fetch('/api/admin/abuse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+          body: JSON.stringify({ eventIndex, durationSec })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to trigger event');
+        status.textContent = 'Active event: ' + data.label + ' (' + data.durationSec + 's)!';
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    });
+
+    document.getElementById('admin-abuse-end-btn').addEventListener('click', async () => {
+      const status = document.getElementById('admin-action-status');
+      status.textContent = 'Ending all active events...';
+      try {
+        const res = await fetch('/api/admin/abuse/end', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminToken },
+          body: '{}'
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to end events');
+        status.textContent = 'All active server events ended!';
+      } catch (err) {
+        status.textContent = err.message;
+      }
     });
 
     initAdminForm();

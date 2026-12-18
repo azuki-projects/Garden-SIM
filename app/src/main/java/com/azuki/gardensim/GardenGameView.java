@@ -177,7 +177,7 @@ public class GardenGameView extends View {
     private int adminCropIndex = GardenModels.CropType.GENESIS_PEACH.ordinal();
     private float adminCropWeight = 250.0f;
     private int adminCropQualityIdx = GardenModels.QualityTier.GIANT.ordinal();
-    private int adminMutationsMask = 0x3FF00000;
+    private long adminMutationsMask = GardenModels.MUTATION_MASK_OP | GardenModels.MUTATION_MASK_LIMITED;
     private double adminCoinAmount = 100_000_000_000_000.0;
     private int adminSeedQty = 5;
     private boolean adminShowAllSeeds = false;
@@ -185,6 +185,19 @@ public class GardenGameView extends View {
     private final List<CloudGiftClient.AdminPlayerSummary> adminPlayers = new ArrayList<>();
     private String adminStatus = "";
     private boolean adminBusy = false;
+
+    // Admin Global On-Screen Chat & Plot-Anchored Limited Admin Abuse Phenomena
+    private final List<GardenModels.WorldPhenomenon> worldPhenomena = new ArrayList<>();
+    private float liveStatePollAccumSec = 1.0f;
+    private boolean liveStatePolling = false;
+    private String activeBroadcastSender = "";
+    private String activeBroadcastMessage = "";
+    private long activeBroadcastExpiresAtMs = 0L;
+    private int lastEndAllSeq = -1;
+    private final java.util.Set<String> seenAdminAbuseIds = new java.util.HashSet<>();
+    private String adminBroadcastSender = "Dan";
+    private String adminBroadcastDraft = "";
+    private int adminAbuseDurationSec = 90;
 
     private float camX = 0f, camY = 0f;
     private float downX = 0f, downY = 0f, startX = 0f, startY = 0f;
@@ -254,6 +267,12 @@ public class GardenGameView extends View {
     }
 
     private void syncDefaultActiveSlot() {
+        if (data.hotbarLocked && activeSlot != null) {
+            if (activeSlot.kind == GardenModels.InvKind.SEED) {
+                data.selectedSeed = activeSlot.itemIndex;
+            }
+            return;
+        }
         if (!data.dynamicInv.isEmpty()) {
             if (activeSlot != null && GardenPersistence.getCountForSlot(data, activeSlot) > 0) {
                 if (activeSlot.kind == GardenModels.InvKind.SEED) {
@@ -261,11 +280,12 @@ public class GardenGameView extends View {
                 }
                 return;
             }
+            if (data.hotbarLocked) return;
             activeSlot = data.dynamicInv.get(0);
             if (activeSlot.kind == GardenModels.InvKind.SEED) {
                 data.selectedSeed = activeSlot.itemIndex;
             }
-        } else {
+        } else if (!data.hotbarLocked) {
             activeSlot = null;
         }
     }
@@ -333,6 +353,7 @@ public class GardenGameView extends View {
             refreshInboxSilently();
             refreshFriendsSilently();
             refreshGlobalChatSilently();
+            refreshLiveStateSilently();
         }
         if (System.currentTimeMillis() - lastUpdateCheckMs >= UPDATE_CHECK_INTERVAL_MS) {
             checkForUpdates(false);
@@ -509,15 +530,21 @@ public class GardenGameView extends View {
             refreshFriendsSilently();
         }
 
+        liveStatePollAccumSec += dt;
+        if (liveStatePollAccumSec >= 4.0f && !liveStatePolling) {
+            liveStatePollAccumSec = 0f;
+            refreshLiveStateSilently();
+        }
+
         GardenPersistence.pruneExpired(data, now);
 
         if (data.nextEventSpawnAt <= 0L) {
             data.nextEventSpawnAt = now + 7_000L;
         }
         if (now >= data.nextEventSpawnAt && data.activeEvents.size() < 5) {
-            GardenModels.WorldEventType[] allEvs = GardenModels.WorldEventType.values();
+            List<GardenModels.WorldEventType> regEvs = GardenModels.getRegularEvents();
             List<GardenModels.WorldEventType> avail = new ArrayList<>();
-            for (GardenModels.WorldEventType wet : allEvs) {
+            for (GardenModels.WorldEventType wet : regEvs) {
                 boolean already = false;
                 for (GardenModels.ActiveEvent act : data.activeEvents) {
                     if (act.type == wet) {
@@ -558,11 +585,12 @@ public class GardenGameView extends View {
             data.nextEventSpawnAt = now + 15_000L;
         }
 
-        // Periodic luck rolls per active event to stack multiple mutations on crops still on plots
+        // Periodic luck rolls per active regular event to stack multiple mutations on crops still on plots
         for (GardenModels.ActiveEvent ev : data.activeEvents) {
+            if (ev.type.isLimited) continue;
             if (now >= ev.lastMutateAtMs + ev.type.mutateIntervalMs) {
                 ev.lastMutateAtMs = now;
-                int mutBit = ev.type.mutation.bit();
+                long mutBit = ev.type.mutation.bit();
                 List<Integer> candidates = new ArrayList<>();
                 for (int i = 0; i < data.plots.size(); i++) {
                     GardenModels.PlotState p = data.plots.get(i);
@@ -597,6 +625,10 @@ public class GardenGameView extends View {
                 }
             }
         }
+
+        // Sync & animate plot-anchored Limited Admin Abuse Phenomena (localized radius strikes & tornadoes)
+        ensurePhenomenaForActiveLimitedEvents(now);
+        stepWorldPhenomena(dt, now);
 
         if (now - data.surgeChangedAt > 120_000L) {
             data.surgeCropIndex = rng.nextInt(GardenModels.CropType.values().length);
@@ -715,11 +747,14 @@ public class GardenGameView extends View {
 
         worldRenderer.draw(c, paint, kenneyAtlas, extrasAtlas, data, w, h,
                 camX, camY, elapsedSec, selectedPlot, activeTool, activeSlot,
-                draggingPropIdx, farmer, animals, particles, popups);
+                draggingPropIdx, farmer, animals, worldPhenomena, particles, popups);
 
         panelRenderer.drawHudAndNav(c, paint, kenneyAtlas, extrasAtlas, data, w, h,
                 activePanel, activeTool, activeSlot, basketKg, maxKg,
                 inboxGifts.size(), incomingRequests.size(), hasUnreadChat, updateAvailable);
+
+        panelRenderer.drawAdminBroadcastBanner(c, paint, data, w,
+                activeBroadcastSender, activeBroadcastMessage, activeBroadcastExpiresAtMs);
 
         if (activePanel == GardenPanelRenderer.TAB_GARDEN && hotbarDraggingSlot != null) {
             PixelArtDraw.drawPixelFrame(c, paint, dragX - 28, dragY - 28, dragX + 28, dragY + 28,
@@ -750,7 +785,9 @@ public class GardenGameView extends View {
                     !adminToken.isEmpty(), adminSubTab, adminScroll,
                     adminRecipientId, adminCropIndex, adminCropWeight, adminCropQualityIdx,
                     adminMutationsMask, adminCoinAmount, adminSeedQty,
-                    adminShowAllSeeds, adminEventsSubMode, adminPlayers, adminStatus, adminBusy);
+                    adminShowAllSeeds, adminEventsSubMode, adminPlayers,
+                    adminBroadcastSender, adminBroadcastDraft, adminAbuseDurationSec,
+                    adminStatus, adminBusy);
         } else {
             panelRenderer.drawActivePanel(c, paint, kenneyAtlas, extrasAtlas, data, sound, w, h,
                     activePanel, shopSubTab, panelScroll, draggingInvIdx, dragX, dragY,
@@ -807,6 +844,7 @@ public class GardenGameView extends View {
                     refreshFriendsSilently();
                     refreshLeaderboardSilently();
                     refreshGlobalChatSilently();
+                    refreshLiveStateSilently();
                     invalidate();
                 } else if (res == 2) {
                     sound.playClick();
@@ -837,6 +875,12 @@ public class GardenGameView extends View {
                 float pyT = toPopupY(y, h);
                 int cellIdx = hitTestBagCell(pxT, pyT, w, h);
                 if (cellIdx >= 0 && cellIdx < data.dynamicInv.size()) {
+                    if (data.hotbarLocked) {
+                        spawnPopup(w * 0.5f, 100f * ms, "BAR LOCKED! UNLOCK ON DOCK", 0xffffd86b);
+                        sound.playError();
+                        invalidate();
+                        return true;
+                    }
                     draggingInvIdx = cellIdx;
                     dragX = pxT;
                     dragY = pyT;
@@ -883,11 +927,13 @@ public class GardenGameView extends View {
             if (activePanel == GardenPanelRenderer.TAB_GARDEN) {
                 if (y >= dockScreenTopY && y < navScreenTopY) {
                     float vx = x / ms;
-                    int hIdx = hitTestHotbarSlot(vx, w / ms);
-                    if (hIdx >= 0 && hIdx < data.dynamicInv.size()) {
-                        hotbarCandidateSlot = data.dynamicInv.get(hIdx);
-                        dragX = x;
-                        dragY = y;
+                    if (!(vx >= panelRenderer.lockBtnL && vx <= panelRenderer.lockBtnR) && !data.hotbarLocked) {
+                        int hIdx = hitTestHotbarSlot(vx, w / ms);
+                        if (hIdx >= 0 && hIdx < data.dynamicInv.size()) {
+                            hotbarCandidateSlot = data.dynamicInv.get(hIdx);
+                            dragX = x;
+                            dragY = y;
+                        }
                     }
                 } else if (y > topLimitY && y < dockScreenTopY) {
                     int pHit = worldRenderer.hitTestPropIndex(data.placedProps, x, y);
@@ -1359,9 +1405,10 @@ public class GardenGameView extends View {
     private int hitTestHotbarSlot(float vx, float vw) {
         float dockW = Math.min(620f, vw - 20f);
         float sx = (vw - dockW) * 0.5f;
-        float availHotbar = (sx + dockW - 8f) - panelRenderer.hotbarStartX;
-        int maxSlots = Math.max(3, Math.min(5, (int) (availHotbar / 54f)));
-        if (vx < panelRenderer.hotbarStartX) return -1;
+        float lockBtnLeft = sx + dockW - 56f;
+        float availHotbar = (lockBtnLeft - 6f) - panelRenderer.hotbarStartX;
+        int maxSlots = Math.max(3, Math.min(5, (int) (availHotbar / 48f)));
+        if (vx < panelRenderer.hotbarStartX || vx >= lockBtnLeft - 2f) return -1;
         int idx = (int) ((vx - panelRenderer.hotbarStartX) / (panelRenderer.hotbarSlotW + 4f));
         if (idx >= 0 && idx < maxSlots) return idx;
         return -1;
@@ -1540,12 +1587,24 @@ public class GardenGameView extends View {
             return;
         }
 
-        // 5. Bottom Dock: 4 Tools + Dynamic Inventory Hotbar
+        // 5. Bottom Dock: 4 Tools + Dynamic Inventory Hotbar + Crop Lock Toggle
         float dockScreenTopY = h - 122f * ms;
         if (y >= dockScreenTopY && y < navScreenTopY) {
             float vx = x / ms;
             float dockW = Math.min(620f, vw - 20f);
             float sx = (vw - dockW) * 0.5f;
+            if (vx >= panelRenderer.lockBtnL && vx <= panelRenderer.lockBtnR) {
+                data.hotbarLocked = !data.hotbarLocked;
+                if (data.hotbarLocked) {
+                    activeTool = GardenModels.Tool.PLANT_HARVEST;
+                }
+                persistence.save(data);
+                sound.playClick();
+                spawnPopup(w * 0.5f, dockScreenTopY - 12f,
+                        data.hotbarLocked ? "CROP BAR LOCKED!" : "CROP BAR UNLOCKED!",
+                        data.hotbarLocked ? 0xffffe366 : 0xffa6f77b);
+                return;
+            }
             GardenModels.Tool[] tools = GardenModels.Tool.values();
             float toolW = 60f;
             float toolsEnd = sx + 7f + tools.length * (toolW + 3f);
@@ -1553,7 +1612,8 @@ public class GardenGameView extends View {
                 int tIdx = Math.max(0, Math.min(tools.length - 1, (int) ((vx - (sx + 7f)) / (toolW + 3f))));
                 activeTool = tools[tIdx];
                 if (activeTool != GardenModels.Tool.PLANT_HARVEST
-                        && activeSlot != null && activeSlot.kind != GardenModels.InvKind.SEED) {
+                        && activeSlot != null && activeSlot.kind != GardenModels.InvKind.SEED
+                        && !data.hotbarLocked) {
                     activeSlot = null;
                 }
                 sound.playClick();
@@ -1561,6 +1621,11 @@ public class GardenGameView extends View {
             }
             int hIdx = hitTestHotbarSlot(vx, vw);
             if (hIdx >= 0 && hIdx < data.dynamicInv.size()) {
+                if (data.hotbarLocked) {
+                    sound.playError();
+                    spawnPopup(w * 0.5f, dockScreenTopY - 12f, "BAR LOCKED! TAP LOCK TO CHANGE", 0xffffd86b);
+                    return;
+                }
                 equipInventorySlot(data.dynamicInv.get(hIdx));
                 sound.playClick();
                 return;
@@ -2032,9 +2097,11 @@ public class GardenGameView extends View {
                     if (data.coins >= ct.seedCost) {
                         data.coins -= ct.seedCost;
                         data.seeds[ord]++;
-                        data.selectedSeed = ord;
                         GardenPersistence.rebuildDynamicInv(data);
-                        activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SEED, ord);
+                        if (!data.hotbarLocked) {
+                            data.selectedSeed = ord;
+                            activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SEED, ord);
+                        }
                         sound.playClick();
                     } else {
                         sound.playError();
@@ -2044,9 +2111,11 @@ public class GardenGameView extends View {
                     if (data.coins >= cost5) {
                         data.coins -= cost5;
                         data.seeds[ord] += 5;
-                        data.selectedSeed = ord;
                         GardenPersistence.rebuildDynamicInv(data);
-                        activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SEED, ord);
+                        if (!data.hotbarLocked) {
+                            data.selectedSeed = ord;
+                            activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SEED, ord);
+                        }
                         sound.playPlant();
                     } else {
                         sound.playError();
@@ -2059,8 +2128,10 @@ public class GardenGameView extends View {
                         data.coins -= st.cost;
                         data.sprinklerBag[r]++;
                         GardenPersistence.rebuildDynamicInv(data);
-                        activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SPRINKLER, r);
-                        activeTool = GardenModels.Tool.PLANT_HARVEST;
+                        if (!data.hotbarLocked) {
+                            activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.SPRINKLER, r);
+                            activeTool = GardenModels.Tool.PLANT_HARVEST;
+                        }
                         sound.playPlant();
                     } else {
                         sound.playError();
@@ -2073,7 +2144,9 @@ public class GardenGameView extends View {
                         data.coins -= dt.cost;
                         data.decorBag[r]++;
                         GardenPersistence.rebuildDynamicInv(data);
-                        activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.DECOR, r);
+                        if (!data.hotbarLocked) {
+                            activeSlot = new GardenModels.InvSlot(GardenModels.InvKind.DECOR, r);
+                        }
                         sound.playPlant();
                     } else {
                         sound.playError();
@@ -2378,6 +2451,229 @@ public class GardenGameView extends View {
         persistence.save(data);
     }
 
+    private void triggerAdminAbuseEvent(GardenModels.WorldEventType et, int durationSec) {
+        long nowMs = System.currentTimeMillis();
+        long durMs = Math.max(5_000L, Math.min(3_600_000L, durationSec * 1000L));
+        long endsAt = nowMs + durMs;
+        data.activeEvents.removeIf(ev -> ev.type == et);
+        data.activeEvents.add(new GardenModels.ActiveEvent(et, nowMs, endsAt));
+        worldPhenomena.removeIf(ph -> ph.type == et);
+        float gx = 1.2f + rng.nextFloat() * 7.6f;
+        float gy = 1.0f + rng.nextFloat() * 3.0f;
+        boolean moving = (et == GardenModels.WorldEventType.ADMIN_TORNADO
+                || et == GardenModels.WorldEventType.ADMIN_VOID_VORTEX);
+        float vx = moving ? ((rng.nextBoolean() ? 1f : -1f) * (0.85f + rng.nextFloat() * 0.55f)) : 0f;
+        float vy = moving ? ((rng.nextBoolean() ? 1f : -1f) * (0.55f + rng.nextFloat() * 0.35f)) : 0f;
+        worldPhenomena.add(new GardenModels.WorldPhenomenon(
+                et, gx, gy, vx, vy, nowMs, endsAt, nowMs + et.mutateIntervalMs, rng.nextInt(1000)));
+        if (et.autoWaters) {
+            for (GardenModels.PlotState p : data.plots) {
+                if (!p.isEmpty()) p.watered = true;
+            }
+        }
+        adminStatus = "Spawned LIMITED " + et.label + " (" + durationSec + "s)!";
+        spawnPopup(getWidth() * 0.5f, 106f, "[LIMITED] " + et.label + "!", et.mutation.primaryColor);
+        sound.playGiant();
+        persistence.save(data);
+        if (!adminToken.isEmpty() && cloudClient.isConfigured()) {
+            cloudClient.triggerAdminAbuse(adminToken, et.ordinal(), durationSec, (ok, msg) -> {
+                adminStatus = msg;
+                if (ok) {
+                    refreshLiveStateSilently();
+                }
+                invalidate();
+            });
+        }
+    }
+
+    private void endAllActiveEvents(boolean syncToServer) {
+        data.activeEvents.clear();
+        worldPhenomena.clear();
+        data.weatherIndex = GardenModels.WeatherType.SUNNY.ordinal();
+        data.nextEventSpawnAt = System.currentTimeMillis() + 25_000L;
+        persistence.save(data);
+        if (getWidth() > 0) {
+            spawnPopup(getWidth() * 0.5f, 104f, "ALL ACTIVE EVENTS ENDED!", 0xffffa688);
+        }
+        if (syncToServer) {
+            adminStatus = "All active events ended locally";
+            if (!adminToken.isEmpty() && cloudClient.isConfigured()) {
+                cloudClient.endAllAdminEvents(adminToken, (ok, msg) -> {
+                    adminStatus = msg;
+                    if (ok) {
+                        refreshLiveStateSilently();
+                    }
+                    invalidate();
+                });
+            }
+        }
+    }
+
+    private void ensurePhenomenaForActiveLimitedEvents(long now) {
+        worldPhenomena.removeIf(ph -> now >= ph.expiresAtMs || !hasActiveEventType(ph.type));
+        for (GardenModels.ActiveEvent ev : data.activeEvents) {
+            if (!ev.type.isLimited) continue;
+            boolean exists = false;
+            for (GardenModels.WorldPhenomenon ph : worldPhenomena) {
+                if (ph.type == ev.type) {
+                    ph.expiresAtMs = ev.endsAtMs;
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) {
+                float gx = 1.2f + rng.nextFloat() * 7.6f;
+                float gy = 1.0f + rng.nextFloat() * 3.0f;
+                boolean moving = (ev.type == GardenModels.WorldEventType.ADMIN_TORNADO
+                        || ev.type == GardenModels.WorldEventType.ADMIN_VOID_VORTEX);
+                float vx = moving ? ((rng.nextBoolean() ? 1f : -1f) * (0.85f + rng.nextFloat() * 0.55f)) : 0f;
+                float vy = moving ? ((rng.nextBoolean() ? 1f : -1f) * (0.55f + rng.nextFloat() * 0.35f)) : 0f;
+                worldPhenomena.add(new GardenModels.WorldPhenomenon(
+                        ev.type, gx, gy, vx, vy, now, ev.endsAtMs, now + ev.type.mutateIntervalMs, rng.nextInt(1000)));
+            }
+        }
+    }
+
+    private boolean hasActiveEventType(GardenModels.WorldEventType et) {
+        for (GardenModels.ActiveEvent ev : data.activeEvents) {
+            if (ev.type == et) return true;
+        }
+        return false;
+    }
+
+    private void stepWorldPhenomena(float dt, long now) {
+        for (GardenModels.WorldPhenomenon ph : worldPhenomena) {
+            if (Math.abs(ph.vx) > 0.001f || Math.abs(ph.vy) > 0.001f) {
+                ph.gridX += ph.vx * dt;
+                ph.gridY += ph.vy * dt;
+                if (ph.gridX < 0.65f) { ph.gridX = 0.65f; ph.vx = Math.abs(ph.vx); }
+                if (ph.gridX > 9.35f) { ph.gridX = 9.35f; ph.vx = -Math.abs(ph.vx); }
+                if (ph.gridY < 0.65f) { ph.gridY = 0.65f; ph.vy = Math.abs(ph.vy); }
+                if (ph.gridY > 4.35f) { ph.gridY = 4.35f; ph.vy = -Math.abs(ph.vy); }
+            }
+
+            if (now >= ph.nextTickAtMs) {
+                ph.nextTickAtMs = now + ph.type.mutateIntervalMs;
+                long mutBit = ph.type.mutation.bit();
+
+                if (ph.type == GardenModels.WorldEventType.ADMIN_SUPER_THUNDER
+                        || ph.type == GardenModels.WorldEventType.ADMIN_SOLAR_ERUPTION
+                        || ph.type == GardenModels.WorldEventType.ADMIN_METEOR_IMPACT) {
+                    List<GardenModels.PlotState> nonEmpty = new ArrayList<>();
+                    for (GardenModels.PlotState p : data.plots) {
+                        if (!p.isEmpty() && !p.hasWeed) nonEmpty.add(p);
+                    }
+                    if (!nonEmpty.isEmpty()) {
+                        GardenModels.PlotState picked = nonEmpty.get(rng.nextInt(nonEmpty.size()));
+                        ph.gridX = picked.col + 0.35f + rng.nextFloat() * 0.30f;
+                        ph.gridY = picked.row + 0.35f + rng.nextFloat() * 0.30f;
+                    } else if (!data.plots.isEmpty()) {
+                        GardenModels.PlotState picked = data.plots.get(rng.nextInt(data.plots.size()));
+                        ph.gridX = picked.col + 0.5f;
+                        ph.gridY = picked.row + 0.5f;
+                    }
+                }
+
+                float strikeSx = worldRenderer.originX + ph.gridX * worldRenderer.plotW;
+                float strikeSy = worldRenderer.originY + ph.gridY * worldRenderer.plotH;
+                if (worldRenderer.plotW > 1f) {
+                    spawnBurst(strikeSx, strikeSy, ph.type.mutation.primaryColor, 14);
+                }
+
+                int mutatedCount = 0;
+                for (GardenModels.PlotState target : data.plots) {
+                    if (target.isEmpty() || target.hasWeed || (target.mutationsMask & mutBit) != 0) continue;
+                    double dist = Math.hypot((target.col + 0.5f) - ph.gridX, (target.row + 0.5f) - ph.gridY);
+                    if (dist <= ph.type.radiusPlots) {
+                        float chance = ph.type.mutationChance
+                                + (target.fertilized ? 0.12f : 0f)
+                                + (dist < 0.85 ? 0.15f : 0f);
+                        if (rng.nextFloat() < chance) {
+                            target.mutationsMask |= mutBit;
+                            if (worldRenderer.plotW > 1f) {
+                                float px = worldRenderer.originX + target.col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
+                                float py = worldRenderer.originY + target.row * worldRenderer.plotH + worldRenderer.plotH * 0.35f;
+                                spawnBurst(px, py, ph.type.mutation.primaryColor, 12);
+                                spawnPopup(px, py - 10f - (mutatedCount % 3) * 14f,
+                                        ph.type.mutation.displayName.toUpperCase(Locale.US) + " STRIKE!",
+                                        ph.type.mutation.primaryColor);
+                            }
+                            mutatedCount++;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void refreshLiveStateSilently() {
+        if (!cloudClient.isConfigured() || liveStatePolling) return;
+        liveStatePolling = true;
+        cloudClient.fetchLiveState((ok, info) -> {
+            liveStatePolling = false;
+            if (ok && info != null) {
+                applyLiveStateInfo(info, false);
+                invalidate();
+            }
+        });
+    }
+
+    private void applyLiveStateInfo(CloudGiftClient.LiveStateInfo info, boolean fromOwnAdminAction) {
+        if (info == null) return;
+        long now = System.currentTimeMillis();
+        if (info.adminBroadcast != null && !info.adminBroadcast.message.isEmpty() && info.adminBroadcast.expiresAtMs > now) {
+            boolean isNewMsg = !info.adminBroadcast.id.isEmpty()
+                    && !info.adminBroadcast.message.equals(activeBroadcastMessage)
+                    && !fromOwnAdminAction;
+            activeBroadcastSender = info.adminBroadcast.senderName;
+            activeBroadcastMessage = info.adminBroadcast.message;
+            activeBroadcastExpiresAtMs = info.adminBroadcast.expiresAtMs;
+            if (isNewMsg && !inLoading) {
+                sound.playChatNotify();
+            }
+        } else if (now >= activeBroadcastExpiresAtMs) {
+            activeBroadcastMessage = "";
+        }
+
+        if (lastEndAllSeq >= 0 && info.endAllSeq > lastEndAllSeq) {
+            endAllActiveEvents(false);
+        }
+        lastEndAllSeq = info.endAllSeq;
+
+        if (info.abuseEvents != null) {
+            GardenModels.WorldEventType[] allTypes = GardenModels.WorldEventType.values();
+            for (CloudGiftClient.ServerAbuseEvent sa : info.abuseEvents) {
+                if (sa == null || sa.endsAtMs <= now) continue;
+                if (sa.eventIndex < 0 || sa.eventIndex >= allTypes.length) continue;
+                GardenModels.WorldEventType evType = allTypes[sa.eventIndex];
+                GardenModels.ActiveEvent existing = null;
+                for (GardenModels.ActiveEvent ev : data.activeEvents) {
+                    if (ev.type == evType) {
+                        existing = ev;
+                        break;
+                    }
+                }
+                if (existing == null) {
+                    data.activeEvents.add(new GardenModels.ActiveEvent(evType, sa.startedAtMs > 0 ? sa.startedAtMs : now, sa.endsAtMs));
+                } else if (sa.endsAtMs > existing.endsAtMs) {
+                    existing.endsAtMs = sa.endsAtMs;
+                }
+                if (evType.autoWaters) {
+                    for (GardenModels.PlotState p : data.plots) {
+                        if (!p.isEmpty()) p.watered = true;
+                    }
+                }
+                if (!sa.id.isEmpty() && seenAdminAbuseIds.add(sa.id) && !fromOwnAdminAction && !inLoading) {
+                    sound.playGiant();
+                    if (getWidth() > 0) {
+                        spawnPopup(getWidth() * 0.5f, 106f, "[ADMIN EVENT] " + evType.label + "!", evType.mutation.primaryColor);
+                    }
+                }
+            }
+            ensurePhenomenaForActiveLimitedEvents(now);
+        }
+    }
+
     private void handleAdminTap(float x, float y, int w, int h) {
         float px = adminRenderer.panelX(w), py = adminRenderer.panelY(h);
         float pw = adminRenderer.panelW(w), ph = adminRenderer.panelH(h);
@@ -2418,10 +2714,10 @@ public class GardenGameView extends View {
             return;
         }
 
-        // Sub-tabs
-        float tabY = py + 56f, tabH = 34f, tabW = (pw - 40f) / 4f;
+        // Sub-tabs (5 tabs)
+        float tabY = py + 56f, tabH = 34f, tabW = (pw - 44f) / 5f;
         if (y >= tabY && y <= tabY + tabH) {
-            int idx = Math.max(0, Math.min(3, (int) ((x - (px + 14f)) / (tabW + 4f))));
+            int idx = Math.max(0, Math.min(4, (int) ((x - (px + 14f)) / (tabW + 4f))));
             adminSubTab = idx;
             adminScroll = 0f;
             sound.playClick();
@@ -2526,13 +2822,13 @@ public class GardenGameView extends View {
             float r3T = py + 216f, r3B = r3T + 28f;
             if (y >= r3T && y <= r3B) {
                 if (x >= px + pw - 196f && x <= px + pw - 134f) {
-                    adminMutationsMask = 0x3FF00000; // All 10 OP mutations
+                    adminMutationsMask = GardenModels.MUTATION_MASK_OP | GardenModels.MUTATION_MASK_LIMITED;
                     sound.playClick();
                 } else if (x >= px + pw - 128f && x <= px + pw - 74f) {
                     adminMutationsMask = GardenModels.MUTATION_MASK_ALL;
                     sound.playClick();
                 } else if (x >= px + pw - 68f && x <= px + pw - 14f) {
-                    adminMutationsMask = 0;
+                    adminMutationsMask = 0L;
                     sound.playClick();
                 }
                 return;
@@ -2622,7 +2918,7 @@ public class GardenGameView extends View {
                 adminBusy = true;
                 adminStatus = "Sending coins...";
                 cloudClient.sendAdminGift(adminToken, rec, "COINS", 0, adminCoinAmount,
-                        1.0f, "NORMAL", 0, "Admin Coin Gift", (ok, msg) -> {
+                        1.0f, "NORMAL", 0L, "Admin Coin Gift", (ok, msg) -> {
                             adminBusy = false;
                             adminStatus = msg;
                             if (ok) {
@@ -2686,7 +2982,7 @@ public class GardenGameView extends View {
                     adminBusy = true;
                     adminStatus = "Sending " + adminSeedQty + "x " + ct.displayName + "...";
                     cloudClient.sendAdminGift(adminToken, rec, "SEEDS", ct.ordinal(), adminSeedQty,
-                            1.0f, "NORMAL", 0, "Admin Limited Seed", (ok, msg) -> {
+                            1.0f, "NORMAL", 0L, "Admin Limited Seed", (ok, msg) -> {
                                 adminBusy = false;
                                 adminStatus = msg;
                                 if (ok) {
@@ -2697,6 +2993,114 @@ public class GardenGameView extends View {
                                 }
                                 invalidate();
                             });
+                }
+            }
+            return;
+        }
+
+        if (adminSubTab == AdminPanelRenderer.SUB_ADMIN_ABUSE) {
+            float r1T = py + 132f, r1B = r1T + 36f;
+            if (y >= r1T && y <= r1B) {
+                if (x >= px + 14f && x <= px + 114f && inputDelegate != null) {
+                    inputDelegate.promptInlineText("Broadcast Name", adminBroadcastSender, false, false,
+                            16, false, true,
+                            toScreenX(px + 14f, w), toScreenY(r1T, h),
+                            toScreenX(px + 114f, w), toScreenY(r1B, h), val -> {
+                                if (val != null && !val.trim().isEmpty()) {
+                                    adminBroadcastSender = val.trim();
+                                    sound.playClick();
+                                }
+                                invalidate();
+                            });
+                } else if (x >= px + 118f && x <= px + pw - 88f && inputDelegate != null) {
+                    inputDelegate.promptInlineText("On-screen global notice...", adminBroadcastDraft, false, false,
+                            140, false, true,
+                            toScreenX(px + 118f, w), toScreenY(r1T, h),
+                            toScreenX(px + pw - 88f, w), toScreenY(r1B, h), val -> {
+                                if (val != null) {
+                                    adminBroadcastDraft = val.trim();
+                                    sound.playClick();
+                                }
+                                invalidate();
+                            });
+                } else if (!adminBusy && x >= px + pw - 82f && x <= px + pw - 14f) {
+                    String msgClean = adminBroadcastDraft == null ? "" : adminBroadcastDraft.trim();
+                    if (msgClean.isEmpty()) {
+                        adminStatus = "Type an on-screen message first!";
+                        sound.playError();
+                        return;
+                    }
+                    String senderClean = (adminBroadcastSender == null || adminBroadcastSender.trim().isEmpty())
+                            ? "Dan" : adminBroadcastSender.trim();
+                    activeBroadcastSender = senderClean;
+                    activeBroadcastMessage = msgClean;
+                    activeBroadcastExpiresAtMs = System.currentTimeMillis() + Math.max(20_000L, adminAbuseDurationSec * 1000L);
+                    adminBroadcastDraft = "";
+                    sound.playLevelUp();
+                    if (cloudClient.isConfigured() && !adminToken.isEmpty()) {
+                        adminBusy = true;
+                        adminStatus = "Broadcasting global notice...";
+                        cloudClient.sendAdminChat(adminToken, senderClean, msgClean,
+                                Math.max(20, Math.min(300, adminAbuseDurationSec)), (ok, msg) -> {
+                                    adminBusy = false;
+                                    adminStatus = msg;
+                                    if (ok) {
+                                        refreshLiveStateSilently();
+                                    }
+                                    invalidate();
+                                });
+                    } else {
+                        adminStatus = "Displayed locally as " + senderClean;
+                    }
+                }
+                return;
+            }
+
+            float r2T = py + 174f, r2B = r2T + 34f;
+            if (y >= r2T && y <= r2B) {
+                int[] presetSecs = {30, 60, 180, 300};
+                float btnW = 48f;
+                for (int i = 0; i < 4; i++) {
+                    float bx = px + 14f + i * (btnW + 4f);
+                    if (x >= bx && x <= bx + btnW) {
+                        adminAbuseDurationSec = presetSecs[i];
+                        sound.playClick();
+                        return;
+                    }
+                }
+                float customL = px + 14f + 4 * (btnW + 4f);
+                float endL = px + pw - 148f;
+                if (x >= customL && x <= endL - 6f && inputDelegate != null) {
+                    inputDelegate.promptInlineText("Event Timer (5 - 3600s)", String.valueOf(adminAbuseDurationSec),
+                            false, true, 4, false, true,
+                            toScreenX(customL, w), toScreenY(r2T, h),
+                            toScreenX(endL - 6f, w), toScreenY(r2B, h), val -> {
+                                try {
+                                    int s = Integer.parseInt(val.trim());
+                                    if (s >= 5) adminAbuseDurationSec = Math.min(3600, s);
+                                    sound.playClick();
+                                } catch (Exception ignored) {
+                                    sound.playError();
+                                }
+                                invalidate();
+                            });
+                } else if (!adminBusy && x >= endL && x <= px + pw - 14f) {
+                    endAllActiveEvents(true);
+                    sound.playClick();
+                }
+                return;
+            }
+
+            float listT = py + 216f, listB = py + ph - 24f;
+            float cardR = px + pw - 32f;
+            if (!adminBusy && y >= listT && y <= listB && x >= cardR - 92f && x <= cardR - 6f) {
+                List<GardenModels.WorldEventType> limEvs = GardenModels.getLimitedAdminEvents();
+                float maxScroll = adminRenderer.computeMaxScroll(w, h, adminSubTab, adminShowAllSeeds, adminEventsSubMode, adminPlayers.size());
+                float scroll = Math.max(0f, Math.min(maxScroll, adminScroll));
+                float relY = (y - listT) + scroll;
+                int row = (int) (relY / 54f);
+                if (row >= 0 && row < limEvs.size() && (relY - row * 54f) <= 48f) {
+                    triggerAdminAbuseEvent(limEvs.get(row), adminAbuseDurationSec);
                 }
             }
             return;
@@ -2716,9 +3120,11 @@ public class GardenGameView extends View {
                 sound.playClick();
             } else {
                 if (adminEventsSubMode) {
-                    GardenModels.WorldEventType[] evs = GardenModels.WorldEventType.values();
-                    int pick = 20 + rng.nextInt(Math.max(1, evs.length - 20));
-                    spawnAdminEvent(evs[pick]);
+                    List<GardenModels.WorldEventType> evs = GardenModels.getRegularEvents();
+                    if (!evs.isEmpty()) {
+                        int pick = Math.min(evs.size() - 1, 20 + rng.nextInt(Math.max(1, evs.size() - 20)));
+                        spawnAdminEvent(evs.get(pick));
+                    }
                 } else {
                     loadAdminPlayers();
                     sound.playClick();
@@ -2737,9 +3143,9 @@ public class GardenGameView extends View {
             if ((relY - row * 54f) > 48f) return;
 
             if (adminEventsSubMode) {
-                GardenModels.WorldEventType[] evs = GardenModels.WorldEventType.values();
-                if (row >= 0 && row < evs.length && x >= cardR - 92f) {
-                    spawnAdminEvent(evs[evs.length - 1 - row]);
+                List<GardenModels.WorldEventType> evs = GardenModels.getRegularEvents();
+                if (row >= 0 && row < evs.size() && x >= cardR - 92f) {
+                    spawnAdminEvent(evs.get(evs.size() - 1 - row));
                 }
             } else if (row >= 0 && row < adminPlayers.size()) {
                 CloudGiftClient.AdminPlayerSummary pl = adminPlayers.get(row);
