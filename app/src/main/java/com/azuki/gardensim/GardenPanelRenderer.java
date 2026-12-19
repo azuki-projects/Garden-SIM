@@ -42,7 +42,12 @@ public final class GardenPanelRenderer {
     public float toolStripTopY = 0f;
     public float hotbarStartX = 0f;
     public float hotbarSlotW = 54f;
+    public float dockToolW = 50f;
+    public float dockWCache = 620f;
     public float lockBtnL, lockBtnT, lockBtnR, lockBtnB;
+    public float zoomSliderL, zoomSliderT, zoomSliderR, zoomSliderB;
+    public float zoomTrackT, zoomTrackB;
+    public float zoomResetL, zoomResetT, zoomResetR, zoomResetB;
 
     public float panelX(int w) { return (w - panelW(w)) * 0.5f; }
     public float panelY(int h) { return (h - panelH(h)) * 0.5f - 6f; }
@@ -275,41 +280,59 @@ public final class GardenPanelRenderer {
 
         if (activePanel == TAB_GARDEN) {
             toolStripTopY = navTopY - 62f;
-            float dockW = Math.min(620f, vw - 20f);
+            float dockW = Math.min(720f, vw - 16f);
+            dockWCache = dockW;
             float sx = (vw - dockW) * 0.5f;
             PixelArtDraw.drawWoodPanel(c, p, sx, toolStripTopY, sx + dockW, navTopY - 3f, 3f);
 
             GardenModels.Tool[] tools = GardenModels.Tool.values();
-            float toolW = 60f;
+            float toolW = dockW < 620f ? 44f : 52f;
+            dockToolW = toolW;
             for (int i = 0; i < tools.length; i++) {
                 float tx = sx + 7f + i * (toolW + 3f);
                 boolean isSel = activeTool == tools[i] && (tools[i] != GardenModels.Tool.PLANT_HARVEST || activeSlot == null || activeSlot.kind == GardenModels.InvKind.SEED);
                 PixelArtDraw.drawWoodButton(c, p, tx, toolStripTopY + 5, tx + toolW, navTopY - 8, isSel, false);
-                float iconX = tx + (toolW - 26f) * 0.5f;
+                float iconSz = 24f;
+                float iconX = tx + (toolW - iconSz) * 0.5f;
                 float iconY = toolStripTopY + 8f;
                 if (tools[i] == GardenModels.Tool.PLANT_HARVEST) {
                     GardenModels.CropType selCrop = GardenModels.CropType.values()[data.selectedSeed];
-                    PixelArtDraw.drawCropStage(c, kenney, extras, selCrop, 4, iconX, iconY, 26, 26, p);
+                    PixelArtDraw.drawCropStage(c, kenney, extras, selCrop, 4, iconX, iconY, iconSz, iconSz, p);
                 } else if (tools[i] == GardenModels.Tool.WATER) {
-                    PixelArtDraw.drawKenneyTile(c, kenney, 84, iconX, iconY, 26, 26, p);
+                    PixelArtDraw.drawKenneyTile(c, kenney, 84, iconX, iconY, iconSz, iconSz, p);
+                } else if (tools[i] == GardenModels.Tool.LOCK) {
+                    PixelArtDraw.drawPadlockIcon(c, p, iconX + 2f, iconY + 1f, 20f, isSel);
+                } else if (tools[i] == GardenModels.Tool.INFO) {
+                    float icx = tx + toolW * 0.5f;
+                    float icy = iconY + 12f;
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(isSel ? 0xff4ab8f5 : 0xff2f6f99);
+                    c.drawCircle(icx, icy, 10.5f, p);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(1.6f);
+                    p.setColor(0xffd8f4ff);
+                    c.drawCircle(icx, icy, 10.5f, p);
+                    p.setStyle(Paint.Style.FILL);
+                    PixelArtDraw.drawPixelText(c, p, "i", icx, icy + 5f, 14f, 0xffffffff, true, true);
                 } else if (tools[i] == GardenModels.Tool.BUILD_PLOT) {
-                    PixelArtDraw.drawExtraIcon(c, extras, 5, 2, iconX, iconY, 26, 26, p);
+                    PixelArtDraw.drawExtraIcon(c, extras, 5, 2, iconX, iconY, iconSz, iconSz, p);
                 } else {
-                    PixelArtDraw.drawKenneyTile(c, kenney, 88, iconX, iconY, 26, 26, p);
+                    PixelArtDraw.drawKenneyTile(c, kenney, 88, iconX, iconY, iconSz, iconSz, p);
                 }
-                PixelArtDraw.drawPixelText(c, p, tools[i].label, tx + toolW * 0.5f, navTopY - 10f, 10.2f, 0xfffff0c2, true, true);
+                PixelArtDraw.drawPixelText(c, p, tools[i].label, tx + toolW * 0.5f, navTopY - 10f,
+                        toolW < 48f ? 8.6f : 9.6f, isSel ? 0xffffea78 : 0xfffff0c2, true, true);
             }
 
             hotbarStartX = sx + 12f + tools.length * (toolW + 3f);
-            float lockW = 50f;
+            float lockW = 46f;
             lockBtnL = sx + dockW - lockW - 6f;
             lockBtnT = toolStripTopY + 5f;
             lockBtnR = sx + dockW - 6f;
             lockBtnB = navTopY - 8f;
 
             float availHotbar = (lockBtnL - 6f) - hotbarStartX;
-            int maxSlots = Math.max(3, Math.min(5, (int) (availHotbar / 48f)));
-            hotbarSlotW = Math.min(58f, (availHotbar - (maxSlots - 1) * 4f) / maxSlots);
+            int maxSlots = Math.max(2, Math.min(5, (int) (availHotbar / 44f)));
+            hotbarSlotW = Math.min(56f, (availHotbar - (maxSlots - 1) * 4f) / maxSlots);
 
             for (int i = 0; i < maxSlots; i++) {
                 float hx = hotbarStartX + i * (hotbarSlotW + 4f);
@@ -328,12 +351,68 @@ public final class GardenPanelRenderer {
             }
 
             PixelArtDraw.drawWoodButton(c, p, lockBtnL, lockBtnT, lockBtnR, lockBtnB, data.hotbarLocked, false);
-            PixelArtDraw.drawPadlockIcon(c, p, (lockBtnL + lockBtnR) * 0.5f - 9f, lockBtnT + 5f, 18f, data.hotbarLocked);
-            PixelArtDraw.drawPixelText(c, p, data.hotbarLocked ? "LOCKED" : "LOCK",
-                    (lockBtnL + lockBtnR) * 0.5f, lockBtnB - 5f, 9.2f,
+            PixelArtDraw.drawPadlockIcon(c, p, (lockBtnL + lockBtnR) * 0.5f - 8f, lockBtnT + 6f, 16f, data.hotbarLocked);
+            PixelArtDraw.drawPixelText(c, p, data.hotbarLocked ? "BAR!" : "BAR",
+                    (lockBtnL + lockBtnR) * 0.5f, lockBtnB - 5f, 8.8f,
                     data.hotbarLocked ? 0xffffe878 : 0xffdbe8cf, true, true);
         }
         c.restore();
+    }
+
+    /**
+     * Draws a compact vertical world zoom slider on the middle-left edge of the garden screen.
+     */
+    public void drawZoomSlider(Canvas c, Paint p, GardenPersistence.GameData data,
+                               int w, int h, float camZoom, float minZoom, float maxZoom) {
+        float ms = Math.max(0.75f, Math.min(1.30f, data.mainUiScale));
+        float topLimit = 80f * ms;
+        float botLimit = h - 126f * ms;
+        float midY = (topLimit + botLimit) * 0.5f;
+        float sliderH = Math.max(120f, Math.min(168f, botLimit - topLimit - 24f));
+        float sliderW = 38f;
+        float sl = 10f;
+        float st = midY - sliderH * 0.5f;
+        float sr = sl + sliderW;
+        float sb = st + sliderH;
+
+        zoomSliderL = sl;
+        zoomSliderT = st;
+        zoomSliderR = sr;
+        zoomSliderB = sb;
+
+        // Wood-framed vertical pill container
+        PixelArtDraw.drawPixelFrame(c, p, sl, st, sr, sb,
+                0xd8213623, 0xff111d13, 0xff629152, 0xff162618, 2.5f);
+
+        // "+" icon at top
+        PixelArtDraw.drawPixelText(c, p, "+", (sl + sr) * 0.5f, st + 16f, 15f, 0xffffea82, true, true);
+
+        // Vertical slider track
+        zoomTrackT = st + 24f;
+        zoomTrackB = sb - 42f;
+        float trackCx = (sl + sr) * 0.5f;
+        PixelArtDraw.fillRect(c, p, trackCx - 3f, zoomTrackT, trackCx + 3f, zoomTrackB, 0xff111d13);
+
+        float t = Math.max(0f, Math.min(1f, (camZoom - minZoom) / Math.max(0.01f, maxZoom - minZoom)));
+        float knobY = zoomTrackB - t * (zoomTrackB - zoomTrackT);
+
+        // Filled lower portion
+        PixelArtDraw.fillRect(c, p, trackCx - 2.5f, knobY, trackCx + 2.5f, zoomTrackB, 0xff8ce05a);
+
+        // Draggable golden knob
+        PixelArtDraw.drawPixelFrame(c, p, sl + 6f, knobY - 7f, sr - 6f, knobY + 7f,
+                0xffffd859, 0xff422d0b, 0xfffff4b8, 0xffb3861e, 1.8f);
+
+        // "-" icon below track
+        PixelArtDraw.drawPixelText(c, p, "-", trackCx, zoomTrackB + 15f, 16f, 0xffffea82, true, true);
+
+        // Percent readout (tap to reset to 100%)
+        zoomResetL = sl;
+        zoomResetT = sb - 22f;
+        zoomResetR = sr;
+        zoomResetB = sb;
+        int pct = Math.round(camZoom * 100f);
+        PixelArtDraw.drawPixelText(c, p, pct + "%", trackCx, sb - 7f, 9.0f, 0xffeef7df, true, true);
     }
 
     public void drawAdminBroadcastBanner(Canvas c, Paint p, GardenPersistence.GameData data,

@@ -87,9 +87,15 @@ public final class LoadingSceneRenderer {
             float px = lp.xRatio * w - plotSize * 0.5f;
             float py = gardenY + ((int) (lp.xRatio * 10) % 2) * (plotSize * 0.16f);
 
-            // Soil tile under each background plant
-            PixelArtDraw.drawSoilPlot(c, p, px, py + plotSize * 0.28f,
-                    px + plotSize, py + plotSize * 1.13f, false, (int) (lp.xRatio * 10));
+            // 3D extruded soil block under each background plant
+            float stX = px;
+            float stY = py + plotSize * 0.44f;
+            float skew = 6f;
+            World3DDraw.drawSoilPlot3D(c, p,
+                    stX + skew, stY, stX + plotSize + skew, stY,
+                    stX + plotSize - skew, stY + plotSize * 0.62f,
+                    stX - skew, stY + plotSize * 0.62f,
+                    false, (int) (lp.xRatio * 10) % 3 == 0, (int) (lp.xRatio * 10), elapsedSec, false);
 
             // Cycle growth smoothly from 0 -> 1 -> hold ripe -> repeat
             float cycle = (elapsedSec * lp.speed + lp.phaseOffset) % 1.35f;
@@ -98,7 +104,7 @@ public final class LoadingSceneRenderer {
             float scale;
             if (g < 0.22f) {
                 stage = 0;
-                scale = 0.55f + (g / 0.22f) * 0.20f;
+                scale = 0.62f + (g / 0.22f) * 0.16f;
             } else if (g < 0.62f) {
                 stage = 1;
                 scale = 0.78f + ((g - 0.22f) / 0.40f) * 0.16f;
@@ -107,13 +113,11 @@ public final class LoadingSceneRenderer {
                 scale = 0.96f + (float) Math.sin(elapsedSec * 4.5f + lp.phaseOffset * 8f) * 0.04f;
             }
             float cw = plotSize * scale;
-            float ch = plotSize * scale;
-            float bob = stage == 2 ? (float) Math.sin(elapsedSec * 4.0f + lp.phaseOffset * 10f) * 2.5f : 0f;
             GardenModels.CropType ct = GardenModels.CropType.values()[lp.cropOrdinal % GardenModels.CropType.values().length];
-            PixelArtDraw.drawCropStage(c, kenney, extras, ct, stage,
-                    px + (plotSize - cw) * 0.5f,
-                    py + plotSize * 0.56f - ch * 0.72f + bob,
-                    cw, ch, p);
+            World3DDraw.drawCrop3D(c, p, kenney, extras, ct, stage,
+                    px + plotSize * 0.5f, stY + plotSize * 0.36f, cw,
+                    stage == 2 && ((int) (lp.xRatio * 10) % 4 == 0) ? GardenModels.MutationType.AURORA.bit() : 0L,
+                    elapsedSec, (int) (lp.xRatio * 100), stage == 2);
 
             // Tiny sparkle above ripe plants
             if (stage == 2 && ((int) ((elapsedSec * 5f + lp.phaseOffset * 10f)) % 3 == 0)) {
@@ -192,12 +196,10 @@ public final class LoadingSceneRenderer {
             PixelArtDraw.fillRect(c, p, barX + 5, barY + 5, barX + 5 + fillW, barY + barH - 5, 0xff7cc949);
             PixelArtDraw.fillRect(c, p, barX + 5, barY + 5, barX + 5 + fillW, barY + 10, 0xffb3ef7c);
 
-            // Walking farmer sprite riding along progress bar!
-            float farmerSize = 34f;
-            float walkBob = (float) Math.abs(Math.sin(elapsedSec * 9f)) * 4f;
-            PixelArtDraw.drawKenneyTile(c, kenney, 109,
-                    barX + 5 + fillW - farmerSize * 0.5f, barY - farmerSize + 4 - walkBob,
-                    farmerSize, farmerSize, p);
+            // 3D walking farmer riding along progress bar!
+            World3DDraw.drawFarmer3D(c, p,
+                    barX + 5 + fillW, barY + 2f,
+                    true, elapsedSec * 1.8f, false, GardenModels.Tool.WATER, elapsedSec);
 
             String pctText = (int) (loadProgress * 100f) + "%";
             PixelArtDraw.drawPixelText(c, p, pctText, w * 0.5f, barY + barH + 22f,
@@ -250,8 +252,8 @@ public final class LoadingSceneRenderer {
         PixelArtDraw.fillRect(c, p, newBannerL, newBannerT, newBannerR, newBannerB, 0xd8213a23);
         PixelArtDraw.strokeRect(c, p, newBannerL, newBannerT, newBannerR, newBannerB, 0xff7cc949, 2f);
         PixelArtDraw.drawPixelText(c, p,
-                "NEW IN v" + BuildConfig.VERSION_NAME + ": 10+ OP Crops • 5 Limited Seeds • 10 OP Events • Admin Panel  (Tap)",
-                w * 0.5f, newBannerT + 18f, 11.2f, 0xfffff0a8, true, true);
+                "NEW IN v" + BuildConfig.VERSION_NAME + ": Complete 3D World • 3D Plot Events • Saved Admin Session  (Tap)",
+                w * 0.5f, newBannerT + 18f, 11.0f, 0xfffff0a8, true, true);
 
         PixelArtDraw.fillRect(c, p, fx, fy, fx + footW, fy + footH, 0xcc18281a);
         PixelArtDraw.strokeRect(c, p, fx, fy, fx + footW, fy + footH, 0xff496e46, 2f);
@@ -288,17 +290,17 @@ public final class LoadingSceneRenderer {
                 closeWhatsNewT + 24f, 15f, 0xffffffff, true, true);
 
         float cy = my + 82f;
-        PixelArtDraw.drawPixelText(c, p, "1. Bottom Bar Crop Lock", mx + 24, cy, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Tap the dock LOCK button to lock your crop & hotbar while planting!",
-                mx + 24, cy + 20f, 12.0f, 0xfff2f6ea, false, false);
+        PixelArtDraw.drawPixelText(c, p, "1. Complete 3D Farm World", mx + 24, cy, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "3D Barn + Silo, Storage, Soil Blocks, Seeds, Crops, Farmer, Animals & Props!",
+                mx + 24, cy + 20f, 11.6f, 0xfff2f6ea, false, false);
 
-        PixelArtDraw.drawPixelText(c, p, "2. Compact On-Screen Admin Chat", mx + 24, cy + 56f, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Live admin messages (e.g. Dan: <msg>) appear cleanly on screen!",
-                mx + 24, cy + 76f, 12.0f, 0xfff2f6ea, false, false);
+        PixelArtDraw.drawPixelText(c, p, "2. All 35 Events Anchored On Map Plots", mx + 24, cy + 56f, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "No screen overlays — clouds, rain, lightning, aurora & tornadoes sit on plots!",
+                mx + 24, cy + 76f, 11.6f, 0xfff2f6ea, false, false);
 
-        PixelArtDraw.drawPixelText(c, p, "3. Admin Abuse: 5 Plot Events & Limited Mutations", mx + 24, cy + 112f, 14.5f, 0xffa8f57b, true, false);
-        PixelArtDraw.drawPixelText(c, p, "Plot-anchored Super Thunder, Tornado, Solar, Meteor & Void Vortex (up to 5000x)!",
-                mx + 24, cy + 132f, 12.0f, 0xfff2f6ea, false, false);
+        PixelArtDraw.drawPixelText(c, p, "3. Saved Admin Panel Session", mx + 24, cy + 112f, 14.5f, 0xffa8f57b, true, false);
+        PixelArtDraw.drawPixelText(c, p, "Your admin unlock stays saved securely across restarts until you tap LOCK.",
+                mx + 24, cy + 132f, 11.6f, 0xfff2f6ea, false, false);
 
         PixelArtDraw.drawPixelText(c, p, "Tap anywhere to close", w * 0.5f, my + mh - 24f,
                 13f, 0xffd7f3b4, false, true);

@@ -17,8 +17,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 const PORT = Number(process.env.PORT || 3000);
 const MONGO_URI = (process.env.URI || process.env.MONGODB_URI || '').trim();
 const DB_NAME = (process.env.MONGODB_DB_NAME || 'garden_sim').trim();
-const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 16)));
-const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.8.0').trim();
+const LATEST_VERSION_CODE = Math.max(1, Math.floor(Number(process.env.LATEST_VERSION_CODE || 17)));
+const LATEST_VERSION_NAME = (process.env.LATEST_VERSION_NAME || '5.9.0').trim();
 const UPDATE_DOWNLOAD_URL = (process.env.UPDATE_DOWNLOAD_URL || '').trim();
 const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || 'AzukiGardenAdmin2026!').trim();
 const ADMIN_SESSION_TTL_MS = 4 * 60 * 60 * 1000;
@@ -2031,6 +2031,15 @@ app.post('/api/admin/logout', (req, res) => {
     adminSessions.delete(hashToken(token));
   }
   return res.json({ ok: true });
+});
+
+app.get('/api/admin/session', requireAdmin, (req, res) => {
+  const token = extractBearer(req);
+  const sess = token ? adminSessions.get(hashToken(token)) : null;
+  return res.json({
+    ok: true,
+    expiresAtMs: sess ? sess.expiresAt : (Date.now() + ADMIN_SESSION_TTL_MS),
+  });
 });
 
 /**

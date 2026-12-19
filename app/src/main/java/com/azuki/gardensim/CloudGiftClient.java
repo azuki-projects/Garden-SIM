@@ -833,6 +833,14 @@ public final class CloudGiftClient {
         void onComplete(boolean ok, String token, String message);
     }
 
+    public interface AdminAuthExpiryCallback {
+        void onComplete(boolean ok, String token, long expiresAtMs, String message);
+    }
+
+    public interface AdminSessionCallback {
+        void onComplete(boolean ok, boolean unauthorized, long expiresAtMs, String message);
+    }
+
     public interface AdminPlayersCallback {
         void onComplete(boolean ok, List<AdminPlayerSummary> players, String message);
     }
@@ -841,20 +849,51 @@ public final class CloudGiftClient {
         void onComplete(boolean ok, String message);
     }
 
+    public static boolean isUnauthorizedMessage(String msg) {
+        if (msg == null) return false;
+        String lower = msg.toLowerCase(java.util.Locale.US);
+        return lower.contains("401") || lower.contains("unauthorized")
+                || lower.contains("session expired") || lower.contains("invalid admin");
+    }
+
     public void adminLogin(String password, AdminAuthCallback cb) {
+        adminLoginWithExpiry(password, (ok, tok, exp, msg) -> cb.onComplete(ok, tok, msg));
+    }
+
+    public void adminLoginWithExpiry(String password, AdminAuthExpiryCallback cb) {
         executor.execute(() -> {
             try {
                 JSONObject body = new JSONObject();
                 body.put("password", password != null ? password : "");
                 JSONObject res = requestJson("POST", "/api/admin/login", body, null);
                 String tok = res.optString("token", "");
+                long exp = res.optLong("expiresAtMs", System.currentTimeMillis() + 4L * 60L * 60L * 1000L);
                 if (tok.isEmpty()) {
-                    post(() -> cb.onComplete(false, "", "Server returned empty admin token"));
+                    post(() -> cb.onComplete(false, "", 0L, "Server returned empty admin token"));
                     return;
                 }
-                post(() -> cb.onComplete(true, tok, "Admin unlocked!"));
+                post(() -> cb.onComplete(true, tok, exp, "Admin unlocked!"));
             } catch (Exception e) {
-                post(() -> cb.onComplete(false, "", formatError(e)));
+                post(() -> cb.onComplete(false, "", 0L, formatError(e)));
+            }
+        });
+    }
+
+    public void verifyAdminSession(String adminToken, AdminSessionCallback cb) {
+        if (adminToken == null || adminToken.isEmpty()) {
+            post(() -> cb.onComplete(false, true, 0L, "No saved session"));
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                JSONObject res = requestJson("GET", "/api/admin/session", null, adminToken);
+                long exp = res.optLong("expiresAtMs", System.currentTimeMillis() + 4L * 60L * 60L * 1000L);
+                post(() -> cb.onComplete(true, false, exp, "Admin session restored!"));
+            } catch (ServerApiException se) {
+                boolean unauth = se.statusCode == 401 || se.statusCode == 403;
+                post(() -> cb.onComplete(false, unauth, 0L, formatError(se)));
+            } catch (Exception e) {
+                post(() -> cb.onComplete(false, false, 0L, formatError(e)));
             }
         });
     }
@@ -891,6 +930,9 @@ public final class CloudGiftClient {
                     }
                 }
                 post(() -> cb.onComplete(true, list, "Loaded " + list.size() + " synced players"));
+            } catch (ServerApiException se) {
+                String prefix = (se.statusCode == 401 || se.statusCode == 403) ? "401 " : "";
+                post(() -> cb.onComplete(false, new ArrayList<>(), prefix + formatError(se)));
             } catch (Exception e) {
                 post(() -> cb.onComplete(false, new ArrayList<>(), formatError(e)));
             }
@@ -914,6 +956,9 @@ public final class CloudGiftClient {
                 JSONObject res = requestJson("POST", "/api/admin/gift", body, adminToken);
                 String recName = res.optString("recipientDisplayName", recipientCloudId);
                 post(() -> cb.onComplete(true, "Sent " + giftType + " to " + recName + "!"));
+            } catch (ServerApiException se) {
+                String prefix = (se.statusCode == 401 || se.statusCode == 403) ? "401 " : "";
+                post(() -> cb.onComplete(false, prefix + formatError(se)));
             } catch (Exception e) {
                 post(() -> cb.onComplete(false, formatError(e)));
             }
@@ -977,6 +1022,9 @@ public final class CloudGiftClient {
                 body.put("durationSec", Math.max(5, Math.min(3600, durationSec)));
                 requestJson("POST", "/api/admin/chat", body, adminToken);
                 post(() -> cb.onComplete(true, "Broadcast sent: " + (senderName == null || senderName.trim().isEmpty() ? "Dan" : senderName.trim()) + ": " + message));
+            } catch (ServerApiException se) {
+                String prefix = (se.statusCode == 401 || se.statusCode == 403) ? "401 " : "";
+                post(() -> cb.onComplete(false, prefix + formatError(se)));
             } catch (Exception e) {
                 post(() -> cb.onComplete(false, formatError(e)));
             }
@@ -992,6 +1040,9 @@ public final class CloudGiftClient {
                 JSONObject res = requestJson("POST", "/api/admin/abuse", body, adminToken);
                 String lbl = res.optString("label", "Event");
                 post(() -> cb.onComplete(true, "Triggered " + lbl + " for " + durationSec + "s!"));
+            } catch (ServerApiException se) {
+                String prefix = (se.statusCode == 401 || se.statusCode == 403) ? "401 " : "";
+                post(() -> cb.onComplete(false, prefix + formatError(se)));
             } catch (Exception e) {
                 post(() -> cb.onComplete(false, formatError(e)));
             }
@@ -1003,6 +1054,9 @@ public final class CloudGiftClient {
             try {
                 requestJson("POST", "/api/admin/abuse/end", new JSONObject(), adminToken);
                 post(() -> cb.onComplete(true, "Ended all active server & plot events!"));
+            } catch (ServerApiException se) {
+                String prefix = (se.statusCode == 401 || se.statusCode == 403) ? "401 " : "";
+                post(() -> cb.onComplete(false, prefix + formatError(se)));
             } catch (Exception e) {
                 post(() -> cb.onComplete(false, formatError(e)));
             }

@@ -169,7 +169,8 @@ public class GardenGameView extends View {
     private float dmPollAccumSec = 0f;
     private boolean dmPolling = false;
 
-    // Server-authenticated Admin Panel state (token kept strictly in memory)
+    // Server-authenticated Admin Panel state (encrypted bearer token persisted via AndroidKeyStore)
+    private AdminSessionStore adminSessionStore;
     private String adminToken = "";
     private int adminSubTab = AdminPanelRenderer.SUB_CUSTOM_CROP;
     private float adminScroll = 0f;
@@ -199,10 +200,37 @@ public class GardenGameView extends View {
     private String adminBroadcastDraft = "";
     private int adminAbuseDurationSec = 90;
 
+    private static final float MIN_ZOOM = 0.65f;
+    private static final float MAX_ZOOM = 1.85f;
     private float camX = 0f, camY = 0f;
+    private float camZoom = 1.0f;
+    private boolean draggingZoomSlider = false;
+    private final CropInfoRenderer cropInfoRenderer = new CropInfoRenderer();
+    private int infoPlotIdx = -1;
+    private float cropInfoScroll = 0f;
+    private boolean scrollingCropInfo = false;
+    private float cropInfoDragStartY = 0f;
+    private float cropInfoScrollStart = 0f;
     private float downX = 0f, downY = 0f, startX = 0f, startY = 0f;
     private boolean moved = false;
     private boolean paused = false;
+
+    private float toWorldX(float sx, int w) {
+        float cx = w * 0.5f;
+        return cx + (sx - cx) / camZoom;
+    }
+
+    private float toWorldY(float sy, int h) {
+        float cy = h * 0.5f;
+        return cy + (sy - cy) / camZoom;
+    }
+
+    private void applyZoomFromTouchY(float ty) {
+        float trackT = panelRenderer.zoomTrackT;
+        float trackB = panelRenderer.zoomTrackB;
+        float frac = 1f - Math.max(0f, Math.min(1f, (ty - trackT) / Math.max(1f, trackB - trackT)));
+        camZoom = MIN_ZOOM + frac * (MAX_ZOOM - MIN_ZOOM);
+    }
 
     private final Runnable loop = new Runnable() {
         @Override
@@ -261,9 +289,43 @@ public class GardenGameView extends View {
         lastFrameMs = System.currentTimeMillis();
         handler.post(loop);
 
+        // Restore encrypted server-issued admin session token if unexpired
+        adminSessionStore = new AdminSessionStore(context);
+        AdminSessionStore.Session savedAdmin = adminSessionStore.loadValid();
+        if (savedAdmin != null && !savedAdmin.token.isEmpty()) {
+            adminToken = savedAdmin.token;
+            adminStatus = "Restored saved admin session";
+            if (cloudClient.isConfigured()) {
+                cloudClient.verifyAdminSession(savedAdmin.token, (ok, unauthorized, exp, msg) -> {
+                    if (unauthorized) {
+                        clearAdminSession("Saved admin session expired — please unlock again");
+                    } else if (ok && !adminToken.isEmpty()) {
+                        adminSessionStore.save(adminToken, exp);
+                        adminStatus = "Admin session active";
+                    }
+                    invalidate();
+                });
+            }
+        }
+
         // Auto-check update on launch and every 10 minutes in background
         checkForUpdates(false);
         handler.postDelayed(backgroundUpdateRunnable, UPDATE_CHECK_INTERVAL_MS);
+    }
+
+    private void clearAdminSession(String statusMessage) {
+        adminToken = "";
+        adminPlayers.clear();
+        if (adminSessionStore != null) {
+            adminSessionStore.clear();
+        }
+        adminStatus = statusMessage != null ? statusMessage : "Admin locked";
+    }
+
+    private void handleAdminUnauthorizedIfNeeded(String msg) {
+        if (CloudGiftClient.isUnauthorizedMessage(msg)) {
+            clearAdminSession("Session expired — please unlock again");
+        }
     }
 
     private void syncDefaultActiveSlot() {
@@ -614,8 +676,8 @@ public class GardenGameView extends View {
                             + multiSynergy;
                     if (rng.nextFloat() < luckChance) {
                         target.mutationsMask |= mutBit;
-                        float px = worldRenderer.originX + target.col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
-                        float py = worldRenderer.originY + target.row * worldRenderer.plotH + worldRenderer.plotH * 0.35f;
+                        float px = worldRenderer.gridToScreenX(target.col + 0.5f, target.row + 0.5f);
+                        float py = worldRenderer.gridToScreenY(target.row + 0.35f);
                         int totalMut = GardenModels.MutationType.count(target.mutationsMask);
                         String mutTag = ev.type.mutation.displayName.toUpperCase(Locale.US)
                                 + (totalMut > 1 ? (" x" + totalMut + " MUTATED!") : " MUTATION!");
@@ -745,13 +807,20 @@ public class GardenGameView extends View {
         float basketKg = currentBasketKg();
         float maxKg = maxBasketKg();
 
+        c.save();
+        c.scale(camZoom, camZoom, w * 0.5f, h * 0.5f);
         worldRenderer.draw(c, paint, kenneyAtlas, extrasAtlas, data, w, h,
-                camX, camY, elapsedSec, selectedPlot, activeTool, activeSlot,
+                camX, camY, camZoom, elapsedSec, selectedPlot, activeTool, activeSlot,
                 draggingPropIdx, farmer, animals, worldPhenomena, particles, popups);
+        c.restore();
 
         panelRenderer.drawHudAndNav(c, paint, kenneyAtlas, extrasAtlas, data, w, h,
                 activePanel, activeTool, activeSlot, basketKg, maxKg,
                 inboxGifts.size(), incomingRequests.size(), hasUnreadChat, updateAvailable);
+
+        if (activePanel == GardenPanelRenderer.TAB_GARDEN && infoPlotIdx < 0) {
+            panelRenderer.drawZoomSlider(c, paint, data, w, h, camZoom, MIN_ZOOM, MAX_ZOOM);
+        }
 
         panelRenderer.drawAdminBroadcastBanner(c, paint, data, w,
                 activeBroadcastSender, activeBroadcastMessage, activeBroadcastExpiresAtMs);
@@ -792,6 +861,13 @@ public class GardenGameView extends View {
             panelRenderer.drawActivePanel(c, paint, kenneyAtlas, extrasAtlas, data, sound, w, h,
                     activePanel, shopSubTab, panelScroll, draggingInvIdx, dragX, dragY,
                     basketKg, maxKg, loadingRenderer);
+        }
+
+        if (activePanel == GardenPanelRenderer.TAB_GARDEN
+                && infoPlotIdx >= 0 && infoPlotIdx < data.plots.size()
+                && !data.plots.get(infoPlotIdx).isEmpty()) {
+            cropInfoRenderer.draw(c, paint, kenneyAtlas, extrasAtlas, data,
+                    data.plots.get(infoPlotIdx), w, h, cropInfoScroll, elapsedSec);
         }
 
         if (showUpdateModal && pendingUpdateInfo != null) {
@@ -924,6 +1000,17 @@ public class GardenGameView extends View {
                 }
             }
 
+            if (activePanel == GardenPanelRenderer.TAB_GARDEN && infoPlotIdx >= 0 && infoPlotIdx < data.plots.size()) {
+                if (y >= cropInfoRenderer.mutListT && y <= cropInfoRenderer.mutListB
+                        && x >= cropInfoRenderer.panelX(w) + 12f
+                        && x <= cropInfoRenderer.panelX(w) + cropInfoRenderer.panelW(w) - 12f) {
+                    scrollingCropInfo = true;
+                    cropInfoDragStartY = y;
+                    cropInfoScrollStart = cropInfoScroll;
+                }
+                return true;
+            }
+
             if (activePanel == GardenPanelRenderer.TAB_GARDEN) {
                 if (y >= dockScreenTopY && y < navScreenTopY) {
                     float vx = x / ms;
@@ -935,8 +1022,21 @@ public class GardenGameView extends View {
                             dragY = y;
                         }
                     }
+                } else if (x >= panelRenderer.zoomSliderL - 8f && x <= panelRenderer.zoomSliderR + 14f
+                        && y >= panelRenderer.zoomSliderT - 6f && y <= panelRenderer.zoomSliderB + 6f) {
+                    if (y >= panelRenderer.zoomResetT && y <= panelRenderer.zoomResetB) {
+                        camZoom = 1.0f;
+                        sound.playClick();
+                        invalidate();
+                        return true;
+                    }
+                    draggingZoomSlider = true;
+                    applyZoomFromTouchY(y);
+                    invalidate();
+                    return true;
                 } else if (y > topLimitY && y < dockScreenTopY) {
-                    int pHit = worldRenderer.hitTestPropIndex(data.placedProps, x, y);
+                    float wx = toWorldX(x, w), wy = toWorldY(y, h);
+                    int pHit = worldRenderer.hitTestPropIndex(data.placedProps, wx, wy);
                     if (pHit >= 0 && activeTool != GardenModels.Tool.CLEAR) {
                         draggingPropIdx = pHit;
                     }
@@ -986,6 +1086,25 @@ public class GardenGameView extends View {
                 return true;
             }
 
+            if (activePanel == GardenPanelRenderer.TAB_GARDEN && infoPlotIdx >= 0 && infoPlotIdx < data.plots.size()) {
+                if (scrollingCropInfo) {
+                    if (Math.abs(y - startY) > 8f) moved = true;
+                    if (moved) {
+                        float maxS = cropInfoRenderer.computeMaxScroll(h, data.plots.get(infoPlotIdx).mutationsMask);
+                        float delta = cropInfoDragStartY - y;
+                        cropInfoScroll = Math.max(0f, Math.min(maxS, cropInfoScrollStart + delta));
+                        invalidate();
+                    }
+                }
+                return true;
+            }
+
+            if (draggingZoomSlider) {
+                applyZoomFromTouchY(y);
+                invalidate();
+                return true;
+            }
+
             if (activePanel == GardenPanelRenderer.TAB_GARDEN) {
                 if (hotbarCandidateSlot != null) {
                     if (y < dockScreenTopY - 4f || Math.hypot(x - startX, y - startY) > 18f) {
@@ -1002,14 +1121,12 @@ public class GardenGameView extends View {
                         propDragged = true;
                     }
                     if (propDragged) {
-                        float propSize = Math.min(worldRenderer.plotW, worldRenderer.plotH) * 0.68f;
+                        float wx = toWorldX(x, w), wy = toWorldY(y, h);
                         float pwGrid = worldRenderer.propSizeGridW();
                         float phGrid = worldRenderer.propSizeGridH();
                         GardenModels.DecorProp pr = data.placedProps.get(draggingPropIdx);
-                        float candX = Math.max(-4.5f, Math.min(13.5f,
-                                (x - propSize * 0.5f - worldRenderer.originX) / worldRenderer.plotW));
-                        float candY = Math.max(-1.5f, Math.min(6.5f,
-                                (y - propSize * 0.5f - worldRenderer.originY) / worldRenderer.plotH));
+                        float candY = Math.max(-1.5f, Math.min(6.5f, worldRenderer.screenToGridY(wy) - phGrid));
+                        float candX = Math.max(-4.5f, Math.min(13.5f, worldRenderer.screenToGridX(wx, wy) - pwGrid * 0.5f));
                         if (!worldRenderer.collidesWithWorld(data.placedProps, draggingPropIdx, candX, candY, pwGrid, phGrid, true)) {
                             pr.gridX = candX;
                             pr.gridY = candY;
@@ -1024,11 +1141,11 @@ public class GardenGameView extends View {
                 }
 
                 if (startY > topLimitY && startY < dockScreenTopY) {
-                    float dx = x - downX, dy = y - downY;
+                    float dx = (x - downX) / camZoom, dy = (y - downY) / camZoom;
                     if (Math.abs(x - startX) > 8f || Math.abs(y - startY) > 8f) moved = true;
                     if (moved) {
-                        camX = Math.max(-360f, Math.min(360f, camX + dx));
-                        camY = Math.max(-200f, Math.min(200f, camY + dy));
+                        camX = Math.max(-480f, Math.min(480f, camX + dx));
+                        camY = Math.max(-280f, Math.min(280f, camY + dy));
                         invalidate();
                     }
                     downX = x;
@@ -1041,6 +1158,22 @@ public class GardenGameView extends View {
         if (action == MotionEvent.ACTION_UP) {
             scrollingPopup = false;
             draggingScrollbar = false;
+            if (draggingZoomSlider) {
+                draggingZoomSlider = false;
+                sound.playClick();
+                invalidate();
+                return true;
+            }
+            if (activePanel == GardenPanelRenderer.TAB_GARDEN && infoPlotIdx >= 0 && infoPlotIdx < data.plots.size()) {
+                boolean wasMoved = moved;
+                scrollingCropInfo = false;
+                if (!wasMoved) {
+                    handleCropInfoTap(x, y, w, h);
+                    persistence.save(data);
+                }
+                invalidate();
+                return true;
+            }
 
             if (activePanel == GardenPanelRenderer.TAB_BAG && draggingInvIdx >= 0) {
                 float pxT = toPopupX(x, w);
@@ -1077,7 +1210,7 @@ public class GardenGameView extends View {
             }
 
             if (activePanel == GardenPanelRenderer.TAB_GARDEN && hotbarDraggingSlot != null) {
-                applyDraggedHotbarSlot(hotbarDraggingSlot, x, y);
+                applyDraggedHotbarSlot(hotbarDraggingSlot, toWorldX(x, w), toWorldY(y, h), y);
                 hotbarCandidateSlot = null;
                 hotbarDraggingSlot = null;
                 persistence.save(data);
@@ -1274,15 +1407,15 @@ public class GardenGameView extends View {
         }
     }
 
-    private void applyDraggedHotbarSlot(GardenModels.InvSlot slot, float x, float y) {
+    private void applyDraggedHotbarSlot(GardenModels.InvSlot slot, float x, float y, float rawScreenY) {
         float ms = mainScale();
-        if (y <= 78f * ms || y >= getHeight() - 122f * ms) return;
+        if (rawScreenY <= 78f * ms || rawScreenY >= getHeight() - 122f * ms) return;
         if (slot.kind == GardenModels.InvKind.SEED) {
             int plotIdx = worldRenderer.hitTestPlotIndex(data.plots, x, y);
             if (plotIdx >= 0) {
                 GardenModels.PlotState p = data.plots.get(plotIdx);
-                float px = worldRenderer.originX + p.col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
-                float py = worldRenderer.originY + p.row * worldRenderer.plotH + worldRenderer.plotH * 0.4f;
+                float px = worldRenderer.gridToScreenX(p.col + 0.5f, p.row + 0.5f);
+                float py = worldRenderer.gridToScreenY(p.row + 0.4f);
                 if (p.hasWeed) {
                     spawnPopup(px, py - 10f, "CLEAR WEED FIRST!", 0xffffb38a);
                     sound.playError();
@@ -1311,8 +1444,8 @@ public class GardenGameView extends View {
             int plotIdx = worldRenderer.hitTestPlotIndex(data.plots, x, y);
             if (plotIdx >= 0) {
                 GardenModels.PlotState p = data.plots.get(plotIdx);
-                float px = worldRenderer.originX + p.col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
-                float py = worldRenderer.originY + p.row * worldRenderer.plotH + worldRenderer.plotH * 0.4f;
+                float px = worldRenderer.gridToScreenX(p.col + 0.5f, p.row + 0.5f);
+                float py = worldRenderer.gridToScreenY(p.row + 0.4f);
                 if (p.fertilized) {
                     spawnPopup(px, py - 10f, "ALREADY BOOSTED", 0xffffe582);
                     sound.playClick();
@@ -1342,8 +1475,8 @@ public class GardenGameView extends View {
             sound.playError();
             return;
         }
-        float gx = Math.max(0.15f, Math.min(9.85f, (x - worldRenderer.originX) / worldRenderer.plotW));
-        float gy = Math.max(0.15f, Math.min(4.85f, (y - worldRenderer.originY) / worldRenderer.plotH));
+        float gx = Math.max(0.15f, Math.min(9.85f, worldRenderer.screenToGridX(x, y)));
+        float gy = Math.max(0.15f, Math.min(4.85f, worldRenderer.screenToGridY(y)));
         GardenModels.SprinklerType st = GardenModels.SprinklerType.values()[sprinklerIdx];
         long now = System.currentTimeMillis();
         data.sprinklerBag[sprinklerIdx]--;
@@ -1366,9 +1499,10 @@ public class GardenGameView extends View {
 
     private void placeDecorAt(int decorIdx, float x, float y) {
         if (decorIdx < 0 || decorIdx >= data.decorBag.length || data.decorBag[decorIdx] <= 0) return;
-        float propSize = Math.min(worldRenderer.plotW, worldRenderer.plotH) * 0.68f;
-        float gx = Math.max(-4.5f, Math.min(13.5f, (x - propSize * 0.5f - worldRenderer.originX) / worldRenderer.plotW));
-        float gy = Math.max(-1.5f, Math.min(6.5f, (y - propSize * 0.5f - worldRenderer.originY) / worldRenderer.plotH));
+        float pwg = worldRenderer.propSizeGridW();
+        float phg = worldRenderer.propSizeGridH();
+        float gy = Math.max(-1.5f, Math.min(6.5f, worldRenderer.screenToGridY(y) - phg));
+        float gx = Math.max(-4.5f, Math.min(13.5f, worldRenderer.screenToGridX(x, y) - pwg * 0.5f));
         if (worldRenderer.collidesWithWorld(data.placedProps, -1, gx, gy,
                 worldRenderer.propSizeGridW(), worldRenderer.propSizeGridH(), true)) {
             spawnPopup(x, y - 10f, "BLOCKED BY BUILDING, PLOT OR PROP!", 0xffffb38a);
@@ -1403,15 +1537,60 @@ public class GardenGameView extends View {
     }
 
     private int hitTestHotbarSlot(float vx, float vw) {
-        float dockW = Math.min(620f, vw - 20f);
+        float dockW = Math.min(720f, vw - 16f);
         float sx = (vw - dockW) * 0.5f;
-        float lockBtnLeft = sx + dockW - 56f;
+        float lockBtnLeft = sx + dockW - 52f;
         float availHotbar = (lockBtnLeft - 6f) - panelRenderer.hotbarStartX;
-        int maxSlots = Math.max(3, Math.min(5, (int) (availHotbar / 48f)));
+        int maxSlots = Math.max(2, Math.min(5, (int) (availHotbar / 44f)));
         if (vx < panelRenderer.hotbarStartX || vx >= lockBtnLeft - 2f) return -1;
         int idx = (int) ((vx - panelRenderer.hotbarStartX) / (panelRenderer.hotbarSlotW + 4f));
         if (idx >= 0 && idx < maxSlots) return idx;
         return -1;
+    }
+
+    private void handleCropInfoTap(float x, float y, int w, int h) {
+        if (infoPlotIdx < 0 || infoPlotIdx >= data.plots.size()) {
+            infoPlotIdx = -1;
+            return;
+        }
+        GardenModels.PlotState pl = data.plots.get(infoPlotIdx);
+        float px = cropInfoRenderer.panelX(w), py = cropInfoRenderer.panelY(h);
+        float pw = cropInfoRenderer.panelW(w), ph = cropInfoRenderer.panelH(h);
+        if (x < px || x > px + pw || y < py || y > py + ph) {
+            infoPlotIdx = -1;
+            sound.playClick();
+            return;
+        }
+        if (x >= cropInfoRenderer.closeL - 8f && x <= cropInfoRenderer.closeR + 8f
+                && y >= cropInfoRenderer.closeT - 8f && y <= cropInfoRenderer.closeB + 8f) {
+            infoPlotIdx = -1;
+            sound.playClick();
+            return;
+        }
+        if (x >= cropInfoRenderer.lockBtnL && x <= cropInfoRenderer.lockBtnR
+                && y >= cropInfoRenderer.lockBtnT && y <= cropInfoRenderer.lockBtnB) {
+            pl.locked = !pl.locked;
+            float cx = worldRenderer.gridToScreenX(pl.col + 0.5f, pl.row + 0.5f);
+            float cy = worldRenderer.gridToScreenY(pl.row + 0.35f);
+            spawnPopup(cx, cy - 10f, pl.locked ? "CROP LOCKED!" : "CROP UNLOCKED!",
+                    pl.locked ? 0xffffe366 : 0xffa6f77b);
+            sound.playClick();
+            return;
+        }
+        if (x >= cropInfoRenderer.harvestBtnL && x <= cropInfoRenderer.harvestBtnR
+                && y >= cropInfoRenderer.harvestBtnT && y <= cropInfoRenderer.harvestBtnB) {
+            if (pl.locked) {
+                sound.playError();
+                return;
+            }
+            if (pl.isRipe()) {
+                int target = infoPlotIdx;
+                infoPlotIdx = -1;
+                harvestSinglePlot(target);
+            } else {
+                sound.playClick();
+            }
+        }
     }
 
     private boolean handlePopupHeaderButtons(float pxT, float pyT, float rightX, float topY) {
@@ -1587,11 +1766,11 @@ public class GardenGameView extends View {
             return;
         }
 
-        // 5. Bottom Dock: 4 Tools + Dynamic Inventory Hotbar + Crop Lock Toggle
+        // 5. Bottom Dock: 6 Tools (HAND, WATER, LOCK, INFO, BUILD, CLEAR) + Dynamic Inventory Hotbar + Bar Lock
         float dockScreenTopY = h - 122f * ms;
         if (y >= dockScreenTopY && y < navScreenTopY) {
             float vx = x / ms;
-            float dockW = Math.min(620f, vw - 20f);
+            float dockW = Math.min(720f, vw - 16f);
             float sx = (vw - dockW) * 0.5f;
             if (vx >= panelRenderer.lockBtnL && vx <= panelRenderer.lockBtnR) {
                 data.hotbarLocked = !data.hotbarLocked;
@@ -1601,12 +1780,12 @@ public class GardenGameView extends View {
                 persistence.save(data);
                 sound.playClick();
                 spawnPopup(w * 0.5f, dockScreenTopY - 12f,
-                        data.hotbarLocked ? "CROP BAR LOCKED!" : "CROP BAR UNLOCKED!",
+                        data.hotbarLocked ? "HOTBAR LOCKED!" : "HOTBAR UNLOCKED!",
                         data.hotbarLocked ? 0xffffe366 : 0xffa6f77b);
                 return;
             }
             GardenModels.Tool[] tools = GardenModels.Tool.values();
-            float toolW = 60f;
+            float toolW = dockW < 620f ? 44f : 52f;
             float toolsEnd = sx + 7f + tools.length * (toolW + 3f);
             if (vx >= sx + 7f && vx <= toolsEnd) {
                 int tIdx = Math.max(0, Math.min(tools.length - 1, (int) ((vx - (sx + 7f)) / (toolW + 3f))));
@@ -1623,7 +1802,7 @@ public class GardenGameView extends View {
             if (hIdx >= 0 && hIdx < data.dynamicInv.size()) {
                 if (data.hotbarLocked) {
                     sound.playError();
-                    spawnPopup(w * 0.5f, dockScreenTopY - 12f, "BAR LOCKED! TAP LOCK TO CHANGE", 0xffffd86b);
+                    spawnPopup(w * 0.5f, dockScreenTopY - 12f, "HOTBAR LOCKED! TAP BAR TO CHANGE", 0xffffd86b);
                     return;
                 }
                 equipInventorySlot(data.dynamicInv.get(hIdx));
@@ -1633,69 +1812,73 @@ public class GardenGameView extends View {
             return;
         }
 
+        // Convert screen coordinates to zoomed 3D world coordinates for ALL world taps!
+        float wx = toWorldX(x, w);
+        float wy = toWorldY(y, h);
+
         // 6. World Taps (Sprinkler free-place on plots -> Plots -> Barn -> Market -> Props -> Build Plot / Place Decor -> Animals -> Walk)
-        if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.SPRINKLER && worldRenderer.hitTestPlotBed(x, y)) {
-            placeSprinklerAt(activeSlot.itemIndex, x, y);
+        if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.SPRINKLER && worldRenderer.hitTestPlotBed(wx, wy)) {
+            placeSprinklerAt(activeSlot.itemIndex, wx, wy);
             return;
         }
-        int plotIdx = worldRenderer.hitTestPlotIndex(data.plots, x, y);
+        int plotIdx = worldRenderer.hitTestPlotIndex(data.plots, wx, wy);
         if (plotIdx >= 0) {
             interactWithPlot(plotIdx);
             return;
         }
-        if (worldRenderer.hitTestBarn(x, y)) {
-            farmer.targetX = ((worldRenderer.barnL + worldRenderer.barnR) * 0.5f - worldRenderer.originX) / worldRenderer.plotW;
-            farmer.targetY = (worldRenderer.barnB - worldRenderer.originY) / worldRenderer.plotH + 0.35f;
+        if (worldRenderer.hitTestBarn(wx, wy)) {
+            farmer.targetX = worldRenderer.screenToGridX((worldRenderer.barnL + worldRenderer.barnR) * 0.5f, worldRenderer.barnB);
+            farmer.targetY = worldRenderer.screenToGridY(worldRenderer.barnB) + 0.35f;
             activePanel = GardenPanelRenderer.PANEL_ALMANAC;
             panelScroll = 0f;
             sound.playClick();
             return;
         }
-        if (worldRenderer.hitTestMarket(x, y)) {
-            farmer.targetX = ((worldRenderer.marketL + worldRenderer.marketR) * 0.5f - worldRenderer.originX) / worldRenderer.plotW;
-            farmer.targetY = (worldRenderer.marketB - worldRenderer.originY) / worldRenderer.plotH + 0.35f;
+        if (worldRenderer.hitTestMarket(wx, wy)) {
+            farmer.targetX = worldRenderer.screenToGridX((worldRenderer.marketL + worldRenderer.marketR) * 0.5f, worldRenderer.marketB);
+            farmer.targetY = worldRenderer.screenToGridY(worldRenderer.marketB) + 0.35f;
             activePanel = GardenPanelRenderer.TAB_MARKET;
             sound.playClick();
             return;
         }
-        if (worldRenderer.hitTestHarvestStand(x, y)) {
-            farmer.targetX = ((worldRenderer.standL + worldRenderer.standR) * 0.5f - worldRenderer.originX) / worldRenderer.plotW;
-            farmer.targetY = (worldRenderer.standB - worldRenderer.originY) / worldRenderer.plotH + 0.35f;
+        if (worldRenderer.hitTestHarvestStand(wx, wy)) {
+            farmer.targetX = worldRenderer.screenToGridX((worldRenderer.standL + worldRenderer.standR) * 0.5f, worldRenderer.standB);
+            farmer.targetY = worldRenderer.screenToGridY(worldRenderer.standB) + 0.35f;
             triggerHarvestAllStand();
             return;
         }
 
-        int propIdx = worldRenderer.hitTestPropIndex(data.placedProps, x, y);
+        int propIdx = worldRenderer.hitTestPropIndex(data.placedProps, wx, wy);
         if (propIdx >= 0 && activeTool == GardenModels.Tool.CLEAR) {
             GardenModels.DecorProp removed = data.placedProps.remove(propIdx);
             data.decorBag[removed.type.ordinal()]++;
             GardenPersistence.rebuildDynamicInv(data);
             syncDefaultActiveSlot();
-            spawnBurst(x, y, 0xffffe27a, 8);
-            spawnPopup(x, y - 12f, "STORED " + removed.type.displayName.toUpperCase(Locale.US), 0xffffe599);
+            spawnBurst(wx, wy, 0xffffe27a, 8);
+            spawnPopup(wx, wy - 12f, "STORED " + removed.type.displayName.toUpperCase(Locale.US), 0xffffe599);
             sound.playClick();
             return;
         }
 
         if (activeTool == GardenModels.Tool.BUILD_PLOT) {
-            tryBuildPlotAt(x, y);
+            tryBuildPlotAt(wx, wy);
             return;
         }
 
         if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.DECOR) {
-            placeDecorAt(activeSlot.itemIndex, x, y);
+            placeDecorAt(activeSlot.itemIndex, wx, wy);
             return;
         }
         if (activeSlot != null && activeSlot.kind == GardenModels.InvKind.SPRINKLER) {
-            placeSprinklerAt(activeSlot.itemIndex, x, y);
+            placeSprinklerAt(activeSlot.itemIndex, wx, wy);
             return;
         }
 
         long now = System.currentTimeMillis();
         for (GardenModels.AnimalEntity a : animals) {
-            float ax = worldRenderer.originX + a.xNorm * worldRenderer.plotW;
-            float ay = worldRenderer.originY + a.yNorm * worldRenderer.plotH;
-            if (Math.abs(x - ax) <= 28f && Math.abs(y - ay) <= 28f) {
+            float ax = worldRenderer.gridToScreenX(a.xNorm, a.yNorm);
+            float ay = worldRenderer.gridToScreenY(a.yNorm);
+            if (Math.abs(wx - ax) <= 28f && Math.abs(wy - ay) <= 28f) {
                 a.bubbleUntil = now + 1800L;
                 spawnBurst(ax, ay - 12f, 0xffff8899, 6);
                 sound.playClick();
@@ -1703,11 +1886,9 @@ public class GardenGameView extends View {
             }
         }
 
-        // Walk farmer toward tapped grass position (no collision blocking)
-        float tapGx = (x - worldRenderer.originX) / worldRenderer.plotW;
-        float tapGy = (y - worldRenderer.originY) / worldRenderer.plotH;
-        farmer.targetX = tapGx;
-        farmer.targetY = tapGy;
+        // Walk farmer toward tapped 3D ground position (no collision blocking)
+        farmer.targetX = worldRenderer.screenToGridX(wx, wy);
+        farmer.targetY = worldRenderer.screenToGridY(wy);
     }
 
     private void tryBuildPlotAt(float x, float y) {
@@ -1716,7 +1897,7 @@ public class GardenGameView extends View {
             sound.playError();
             return;
         }
-        int col = worldRenderer.hitTestGridCol(x);
+        int col = worldRenderer.hitTestGridCol(x, y);
         int row = worldRenderer.hitTestGridRow(y);
         if (!GardenModels.isValidFixedPlotCell(col, row)) {
             spawnPopup(x, y - 12f, "TAP ONE OF THE 50 FIXED '+' SLOTS", 0xffffc988);
@@ -1749,8 +1930,8 @@ public class GardenGameView extends View {
         farmer.targetY = row + 0.72f;
         addXp(15);
 
-        float cx = worldRenderer.originX + col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
-        float cy = worldRenderer.originY + row * worldRenderer.plotH + worldRenderer.plotH * 0.5f;
+        float cx = worldRenderer.gridToScreenX(col + 0.5f, row + 0.5f);
+        float cy = worldRenderer.gridToScreenY(row + 0.5f);
         spawnBurst(cx, cy, 0xff9ef06b, 14);
         spawnPopup(cx, cy - 12f, usedPermit ? "PLOT BUILT! (PERMIT)" : ("PLOT BUILT! -" + GardenModels.formatCoins(cost)), 0xffa6f57d);
         sound.playPlant();
@@ -1761,8 +1942,8 @@ public class GardenGameView extends View {
         GardenModels.PlotState p = data.plots.get(idx);
         farmer.targetX = p.col + 0.14f;
         farmer.targetY = p.row + 0.72f;
-        float px = worldRenderer.originX + p.col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
-        float py = worldRenderer.originY + p.row * worldRenderer.plotH + worldRenderer.plotH * 0.4f;
+        float px = worldRenderer.gridToScreenX(p.col + 0.5f, p.row + 0.5f);
+        float py = worldRenderer.gridToScreenY(p.row + 0.4f);
 
         if (activeTool == GardenModels.Tool.WATER) {
             if (!p.watered) {
@@ -1773,6 +1954,32 @@ public class GardenGameView extends View {
                 sound.playWater();
             } else {
                 spawnPopup(px, py - 10f, "ALREADY WET", 0xffbfe8ff);
+                sound.playClick();
+            }
+            return;
+        }
+
+        if (activeTool == GardenModels.Tool.LOCK) {
+            if (p.isEmpty()) {
+                spawnPopup(px, py - 10f, "NO CROP TO LOCK", 0xffffd888);
+                sound.playError();
+            } else {
+                p.locked = !p.locked;
+                spawnBurst(px, py, p.locked ? 0xffffd859 : 0xffa6f77b, 10);
+                spawnPopup(px, py - 10f, p.locked ? "CROP LOCKED!" : "CROP UNLOCKED!",
+                        p.locked ? 0xffffe366 : 0xffa6f77b);
+                sound.playClick();
+            }
+            return;
+        }
+
+        if (activeTool == GardenModels.Tool.INFO) {
+            if (p.isEmpty()) {
+                spawnPopup(px, py - 10f, "EMPTY PLOT", 0xffd7e8cc);
+                sound.playClick();
+            } else {
+                infoPlotIdx = idx;
+                cropInfoScroll = 0f;
                 sound.playClick();
             }
             return;
@@ -1793,10 +2000,16 @@ public class GardenGameView extends View {
                 spawnPopup(px, py - 10f, "+4G WEED CLEARED", 0xffb3ff88);
                 sound.playHarvest();
             } else if (!p.isEmpty()) {
+                if (p.locked) {
+                    spawnPopup(px, py - 10f, "LOCKED! UNLOCK FIRST", 0xffffd859);
+                    sound.playError();
+                    return;
+                }
                 p.cropIndex = -1;
                 p.progress = 0f;
                 p.fertilized = false;
                 p.mutationsMask = 0;
+                p.locked = false;
                 spawnBurst(px, py, 0xffa87349, 8);
                 spawnPopup(px, py - 10f, "CLEARED", 0xffffd2a6);
                 sound.playClick();
@@ -1863,56 +2076,78 @@ public class GardenGameView extends View {
         }
 
         if (p.isRipe()) {
-            if (data.basket.size() >= GardenModels.MAX_STORAGE) {
-                spawnPopup(px, py - 12f, "STORAGE FULL! (" + GardenModels.MAX_STORAGE + "/" + GardenModels.MAX_STORAGE + ")", 0xffff7e6b);
+            if (p.locked) {
+                infoPlotIdx = idx;
+                cropInfoScroll = 0f;
+                spawnPopup(px, py - 12f, "CROP LOCKED!", 0xffffe366);
                 sound.playError();
                 return;
             }
-
-            GardenModels.CropType ct = GardenModels.CropType.values()[p.cropIndex];
-            GardenModels.SprinklerEffect spFx = GardenModels.computePlotSprinklerEffect(
-                    data.placedSprinklers, p.col, p.row, nowMs);
-            GardenModels.HarvestItem item = GardenModels.rollHarvest(
-                    ct, p.watered, p.fertilized, p.mutationsMask, spFx, data.activeEvents, weather, rng);
-            data.basket.add(item);
-
-            data.totalKgHarvested += item.weightKg;
-            data.harvestCounts[ct.ordinal()]++;
-            boolean newRecord = item.weightKg > data.bestWeightKg[ct.ordinal()];
-            if (newRecord) {
-                data.bestWeightKg[ct.ordinal()] = item.weightKg;
-            }
-
-            p.cropIndex = -1;
-            p.progress = 0f;
-            p.watered = autoWater;
-            p.fertilized = false;
-            p.mutationsMask = 0;
-
-            addXp(item.quality == GardenModels.QualityTier.GIANT ? 24 : 10);
-            advanceQuest(0, ct.ordinal(), 1f);
-            if (item.quality == GardenModels.QualityTier.PLUMP || item.quality == GardenModels.QualityTier.GIANT) {
-                advanceQuest(2, -1, 1f);
-            }
-
-            String mutBadge = item.mutationsMask != 0
-                    ? (" [" + GardenModels.MutationType.count(item.mutationsMask) + "M]")
-                    : "";
-            String label = String.format(Locale.US, "%s %.2f KG%s", item.quality.tag, item.weightKg, mutBadge);
-            if (newRecord) {
-                label = "RECORD! " + String.format(Locale.US, "%.2f KG%s", item.weightKg, mutBadge);
-            }
-            spawnPopup(px, py - 10f, label, item.quality.color);
-            spawnBurst(px, py, item.quality == GardenModels.QualityTier.GIANT ? 0xffffde59 : 0xff9ef06b,
-                    item.quality == GardenModels.QualityTier.GIANT ? 18 : 10);
-
-            if (item.quality == GardenModels.QualityTier.GIANT) sound.playGiant();
-            else sound.playHarvest();
+            harvestSinglePlot(idx);
         } else {
-            int pct = (int) (p.progress * 100f);
-            spawnPopup(px, py - 10f, pct + "% GROWN", 0xffeef7df);
+            infoPlotIdx = idx;
+            cropInfoScroll = 0f;
             sound.playClick();
         }
+    }
+
+    private void harvestSinglePlot(int idx) {
+        if (idx < 0 || idx >= data.plots.size()) return;
+        GardenModels.PlotState p = data.plots.get(idx);
+        if (p.isEmpty() || !p.isRipe() || p.locked) return;
+        float px = worldRenderer.gridToScreenX(p.col + 0.5f, p.row + 0.5f);
+        float py = worldRenderer.gridToScreenY(p.row + 0.4f);
+        long nowMs = System.currentTimeMillis();
+        GardenModels.WeatherType weather = GardenModels.WeatherType.values()[data.weatherIndex];
+        boolean autoWater = GardenModels.hasAutoWaterEvent(data.activeEvents, weather)
+                || GardenModels.computePlotSprinklerEffect(data.placedSprinklers, p.col, p.row, nowMs).count > 0;
+
+        if (data.basket.size() >= GardenModels.MAX_STORAGE) {
+            spawnPopup(px, py - 12f, "STORAGE FULL! (" + GardenModels.MAX_STORAGE + "/" + GardenModels.MAX_STORAGE + ")", 0xffff7e6b);
+            sound.playError();
+            return;
+        }
+
+        GardenModels.CropType ct = GardenModels.CropType.values()[p.cropIndex];
+        GardenModels.SprinklerEffect spFx = GardenModels.computePlotSprinklerEffect(
+                data.placedSprinklers, p.col, p.row, nowMs);
+        GardenModels.HarvestItem item = GardenModels.rollHarvest(
+                ct, p.watered, p.fertilized, p.mutationsMask, spFx, data.activeEvents, weather, rng);
+        data.basket.add(item);
+
+        data.totalKgHarvested += item.weightKg;
+        data.harvestCounts[ct.ordinal()]++;
+        boolean newRecord = item.weightKg > data.bestWeightKg[ct.ordinal()];
+        if (newRecord) {
+            data.bestWeightKg[ct.ordinal()] = item.weightKg;
+        }
+
+        p.cropIndex = -1;
+        p.progress = 0f;
+        p.watered = autoWater;
+        p.fertilized = false;
+        p.mutationsMask = 0;
+        p.locked = false;
+
+        addXp(item.quality == GardenModels.QualityTier.GIANT ? 24 : 10);
+        advanceQuest(0, ct.ordinal(), 1f);
+        if (item.quality == GardenModels.QualityTier.PLUMP || item.quality == GardenModels.QualityTier.GIANT) {
+            advanceQuest(2, -1, 1f);
+        }
+
+        String mutBadge = item.mutationsMask != 0
+                ? (" [" + GardenModels.MutationType.count(item.mutationsMask) + "M]")
+                : "";
+        String label = String.format(Locale.US, "%s %.2f KG%s", item.quality.tag, item.weightKg, mutBadge);
+        if (newRecord) {
+            label = "RECORD! " + String.format(Locale.US, "%.2f KG%s", item.weightKg, mutBadge);
+        }
+        spawnPopup(px, py - 10f, label, item.quality.color);
+        spawnBurst(px, py, item.quality == GardenModels.QualityTier.GIANT ? 0xffffde59 : 0xff9ef06b,
+                item.quality == GardenModels.QualityTier.GIANT ? 18 : 10);
+
+        if (item.quality == GardenModels.QualityTier.GIANT) sound.playGiant();
+        else sound.playHarvest();
     }
 
     private void triggerHarvestAllStand() {
@@ -1920,13 +2155,17 @@ public class GardenGameView extends View {
         float popY = worldRenderer.standT - 8f;
 
         int ripeCount = 0;
+        int lockedSkipped = 0;
         for (GardenModels.PlotState pl : data.plots) {
             if (!pl.isEmpty() && !pl.hasWeed && pl.isRipe()) {
-                ripeCount++;
+                if (pl.locked) lockedSkipped++;
+                else ripeCount++;
             }
         }
         if (ripeCount == 0) {
-            spawnPopup(popX, popY, "NO RIPE CROPS TO HARVEST!", 0xffffc988);
+            spawnPopup(popX, popY,
+                    lockedSkipped > 0 ? ("ALL " + lockedSkipped + " RIPE CROPS LOCKED!") : "NO RIPE CROPS TO HARVEST!",
+                    0xffffc988);
             sound.playError();
             return;
         }
@@ -1949,7 +2188,7 @@ public class GardenGameView extends View {
         int harvested = 0;
         boolean storageReachedCap = false;
         for (GardenModels.PlotState pl : data.plots) {
-            if (pl.isEmpty() || pl.hasWeed || !pl.isRipe()) continue;
+            if (pl.isEmpty() || pl.hasWeed || !pl.isRipe() || pl.locked) continue;
             if (data.basket.size() >= GardenModels.MAX_STORAGE) {
                 storageReachedCap = true;
                 break;
@@ -1973,6 +2212,7 @@ public class GardenGameView extends View {
             pl.watered = autoWater;
             pl.fertilized = false;
             pl.mutationsMask = 0;
+            pl.locked = false;
 
             addXp(item.quality == GardenModels.QualityTier.GIANT ? 24 : 10);
             advanceQuest(0, ct.ordinal(), 1f);
@@ -1980,8 +2220,8 @@ public class GardenGameView extends View {
                 advanceQuest(2, -1, 1f);
             }
 
-            float px = worldRenderer.originX + pl.col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
-            float py = worldRenderer.originY + pl.row * worldRenderer.plotH + worldRenderer.plotH * 0.4f;
+            float px = worldRenderer.gridToScreenX(pl.col + 0.5f, pl.row + 0.5f);
+            float py = worldRenderer.gridToScreenY(pl.row + 0.4f);
             spawnBurst(px, py, item.quality == GardenModels.QualityTier.GIANT ? 0xffffde59 : 0xff9ef06b, 8);
             harvested++;
         }
@@ -1989,6 +2229,9 @@ public class GardenGameView extends View {
         if (harvested > 0) {
             spawnBurst(popX, worldRenderer.standT + 28f, 0xffffe57a, 18);
             String msg = "HARVESTED " + harvested + " CROP(S)! -1M";
+            if (lockedSkipped > 0) {
+                msg += " (" + lockedSkipped + " LOCKED)";
+            }
             if (storageReachedCap) {
                 msg += " (STORAGE " + GardenModels.MAX_STORAGE + "/" + GardenModels.MAX_STORAGE + "!)";
             }
@@ -2435,8 +2678,11 @@ public class GardenGameView extends View {
             if (ok) {
                 adminPlayers.clear();
                 adminPlayers.addAll(players);
+                adminStatus = msg;
+            } else {
+                adminStatus = msg;
+                handleAdminUnauthorizedIfNeeded(msg);
             }
-            adminStatus = msg;
             invalidate();
         });
     }
@@ -2480,6 +2726,8 @@ public class GardenGameView extends View {
                 adminStatus = msg;
                 if (ok) {
                     refreshLiveStateSilently();
+                } else {
+                    handleAdminUnauthorizedIfNeeded(msg);
                 }
                 invalidate();
             });
@@ -2502,6 +2750,8 @@ public class GardenGameView extends View {
                     adminStatus = msg;
                     if (ok) {
                         refreshLiveStateSilently();
+                    } else {
+                        handleAdminUnauthorizedIfNeeded(msg);
                     }
                     invalidate();
                 });
@@ -2512,7 +2762,6 @@ public class GardenGameView extends View {
     private void ensurePhenomenaForActiveLimitedEvents(long now) {
         worldPhenomena.removeIf(ph -> now >= ph.expiresAtMs || !hasActiveEventType(ph.type));
         for (GardenModels.ActiveEvent ev : data.activeEvents) {
-            if (!ev.type.isLimited) continue;
             boolean exists = false;
             for (GardenModels.WorldPhenomenon ph : worldPhenomena) {
                 if (ph.type == ev.type) {
@@ -2522,12 +2771,15 @@ public class GardenGameView extends View {
                 }
             }
             if (!exists) {
-                float gx = 1.2f + rng.nextFloat() * 7.6f;
-                float gy = 1.0f + rng.nextFloat() * 3.0f;
-                boolean moving = (ev.type == GardenModels.WorldEventType.ADMIN_TORNADO
-                        || ev.type == GardenModels.WorldEventType.ADMIN_VOID_VORTEX);
-                float vx = moving ? ((rng.nextBoolean() ? 1f : -1f) * (0.85f + rng.nextFloat() * 0.55f)) : 0f;
-                float vy = moving ? ((rng.nextBoolean() ? 1f : -1f) * (0.55f + rng.nextFloat() * 0.35f)) : 0f;
+                float gx = 1.6f + rng.nextFloat() * 6.8f;
+                float gy = 1.1f + rng.nextFloat() * 2.8f;
+                boolean moving = ev.type.isLimited
+                        ? (ev.type == GardenModels.WorldEventType.ADMIN_TORNADO
+                        || ev.type == GardenModels.WorldEventType.ADMIN_VOID_VORTEX)
+                        : true;
+                float speedScale = ev.type.isLimited ? 1.0f : 0.45f;
+                float vx = moving ? ((rng.nextBoolean() ? 1f : -1f) * (0.65f + rng.nextFloat() * 0.45f) * speedScale) : 0f;
+                float vy = moving ? ((rng.nextBoolean() ? 1f : -1f) * (0.40f + rng.nextFloat() * 0.25f) * speedScale) : 0f;
                 worldPhenomena.add(new GardenModels.WorldPhenomenon(
                         ev.type, gx, gy, vx, vy, now, ev.endsAtMs, now + ev.type.mutateIntervalMs, rng.nextInt(1000)));
             }
@@ -2552,6 +2804,8 @@ public class GardenGameView extends View {
                 if (ph.gridY > 4.35f) { ph.gridY = 4.35f; ph.vy = -Math.abs(ph.vy); }
             }
 
+            if (!ph.type.isLimited) continue;
+
             if (now >= ph.nextTickAtMs) {
                 ph.nextTickAtMs = now + ph.type.mutateIntervalMs;
                 long mutBit = ph.type.mutation.bit();
@@ -2574,8 +2828,8 @@ public class GardenGameView extends View {
                     }
                 }
 
-                float strikeSx = worldRenderer.originX + ph.gridX * worldRenderer.plotW;
-                float strikeSy = worldRenderer.originY + ph.gridY * worldRenderer.plotH;
+                float strikeSx = worldRenderer.gridToScreenX(ph.gridX, ph.gridY);
+                float strikeSy = worldRenderer.gridToScreenY(ph.gridY);
                 if (worldRenderer.plotW > 1f) {
                     spawnBurst(strikeSx, strikeSy, ph.type.mutation.primaryColor, 14);
                 }
@@ -2591,8 +2845,8 @@ public class GardenGameView extends View {
                         if (rng.nextFloat() < chance) {
                             target.mutationsMask |= mutBit;
                             if (worldRenderer.plotW > 1f) {
-                                float px = worldRenderer.originX + target.col * worldRenderer.plotW + worldRenderer.plotW * 0.5f;
-                                float py = worldRenderer.originY + target.row * worldRenderer.plotH + worldRenderer.plotH * 0.35f;
+                                float px = worldRenderer.gridToScreenX(target.col + 0.5f, target.row + 0.5f);
+                                float py = worldRenderer.gridToScreenY(target.row + 0.35f);
                                 spawnBurst(px, py, ph.type.mutation.primaryColor, 12);
                                 spawnPopup(px, py - 10f - (mutatedCount % 3) * 14f,
                                         ph.type.mutation.displayName.toUpperCase(Locale.US) + " STRIKE!",
@@ -2695,11 +2949,14 @@ public class GardenGameView extends View {
                                 adminBusy = true;
                                 adminStatus = "Authenticating with server...";
                                 invalidate();
-                                cloudClient.adminLogin(clean, (ok, tok, msg) -> {
+                                cloudClient.adminLoginWithExpiry(clean, (ok, tok, exp, msg) -> {
                                     adminBusy = false;
                                     if (ok && !tok.isEmpty()) {
                                         adminToken = tok;
-                                        adminStatus = msg;
+                                        if (adminSessionStore != null) {
+                                            adminSessionStore.save(tok, exp);
+                                        }
+                                        adminStatus = msg + " (session saved)";
                                         sound.playLevelUp();
                                         loadAdminPlayers();
                                     } else {
@@ -2761,8 +3018,7 @@ public class GardenGameView extends View {
             }
             if (x >= px + pw - 58f && x <= px + pw - 14f) {
                 cloudClient.adminLogout(adminToken);
-                adminToken = "";
-                adminStatus = "Admin locked";
+                clearAdminSession("Admin locked");
                 sound.playClick();
                 return;
             }
@@ -2871,6 +3127,7 @@ public class GardenGameView extends View {
                                 sound.playLevelUp();
                                 if (rec.equals(data.cloudId)) refreshInbox(false);
                             } else {
+                                handleAdminUnauthorizedIfNeeded(msg);
                                 sound.playError();
                             }
                             invalidate();
@@ -2925,6 +3182,7 @@ public class GardenGameView extends View {
                                 sound.playLevelUp();
                                 if (rec.equals(data.cloudId)) refreshInbox(false);
                             } else {
+                                handleAdminUnauthorizedIfNeeded(msg);
                                 sound.playError();
                             }
                             invalidate();
@@ -2989,6 +3247,7 @@ public class GardenGameView extends View {
                                     sound.playLevelUp();
                                     if (rec.equals(data.cloudId)) refreshInbox(false);
                                 } else {
+                                    handleAdminUnauthorizedIfNeeded(msg);
                                     sound.playError();
                                 }
                                 invalidate();
@@ -3046,6 +3305,8 @@ public class GardenGameView extends View {
                                     adminStatus = msg;
                                     if (ok) {
                                         refreshLiveStateSilently();
+                                    } else {
+                                        handleAdminUnauthorizedIfNeeded(msg);
                                     }
                                     invalidate();
                                 });

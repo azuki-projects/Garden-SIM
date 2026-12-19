@@ -387,6 +387,7 @@ public final class GardenPersistence {
                     ps.fertilized = o.optBoolean("f", false);
                     ps.hasWeed = o.optBoolean("d", false);
                     ps.mutationsMask = ps.cropIndex >= 0 ? (o.optLong("m", 0L) & GardenModels.MUTATION_MASK_ALL) : 0L;
+                    ps.locked = ps.cropIndex >= 0 && o.optBoolean("lk", false);
                     d.plots.add(ps);
                 }
             } catch (Exception ignored) {}
@@ -597,6 +598,7 @@ public final class GardenPersistence {
                 o.put("f", p.fertilized);
                 o.put("d", p.hasWeed);
                 o.put("m", p.mutationsMask);
+                o.put("lk", p.locked);
                 plotsArr.put(o);
             }
             e.putString("plots_json", plotsArr.toString());
@@ -713,6 +715,7 @@ public final class GardenPersistence {
             po.put("f", p.fertilized);
             po.put("d", p.hasWeed);
             po.put("m", p.mutationsMask);
+            po.put("lk", p.locked);
             plotsArr.put(po);
         }
         state.put("plots", plotsArr);
@@ -819,6 +822,7 @@ public final class GardenPersistence {
                 p.fertilized = po.optBoolean("f", false);
                 p.hasWeed = po.optBoolean("d", false);
                 p.mutationsMask = p.cropIndex >= 0 ? (po.optLong("m", 0L) & GardenModels.MUTATION_MASK_ALL) : 0L;
+                p.locked = p.cropIndex >= 0 && po.optBoolean("lk", false);
                 d.plots.add(p);
             }
         }

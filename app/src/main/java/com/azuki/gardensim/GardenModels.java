@@ -23,6 +23,8 @@ public final class GardenModels {
     public enum Tool {
         PLANT_HARVEST("HAND"),
         WATER("WATER"),
+        LOCK("LOCK"),
+        INFO("INFO"),
         BUILD_PLOT("BUILD"),
         CLEAR("CLEAR");
 
@@ -750,6 +752,7 @@ public final class GardenModels {
         public boolean fertilized = false;
         public boolean hasWeed = false;
         public long mutationsMask = 0L;
+        public boolean locked = false;
 
         public PlotState(int col, int row) {
             this.col = col;
